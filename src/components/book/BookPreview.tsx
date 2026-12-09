@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import {
   DownloadSimple,
   ImagesSquare,
@@ -65,6 +65,7 @@ interface Props {
   variant?: "own" | "sample" | "custom";
   backLabel?: string;
   onResultUpdate?: (result: GenerateResponse) => void;
+  waitingLibrary?: ReactNode;
   sampleBooks?: Array<
     GenerateResponse & {
       sampleMeta?: {
@@ -160,6 +161,7 @@ export default function BookPreview({
   variant = "own",
   backLabel,
   onResultUpdate,
+  waitingLibrary,
   sampleBooks = [],
   onOpenSample,
 }: Props) {
@@ -945,6 +947,7 @@ export default function BookPreview({
         </section>
       ) : null}
 
+      {variant === "own" && hasPendingImages ? waitingLibrary : null}
       {variant === "own" && illustrationQualitySummary ? (
         <section
           className="illustration-progress-card illustration-quality-card"
@@ -1284,7 +1287,7 @@ export default function BookPreview({
         {variant === "own" ? <ShareLinkPanel result={result} /> : null}
       </section> : null}
 
-      {canRegenerateImages && sampleBooks.length > 0 && onOpenSample ? (
+      {canRegenerateImages && !(hasPendingImages && waitingLibrary) && sampleBooks.length > 0 && onOpenSample ? (
         <section
           className="sample-shelf preview-sample-shelf"
           aria-label="精选绘本"

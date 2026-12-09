@@ -8,9 +8,7 @@ import {
   CaretDown,
   DeviceMobile,
   Gift,
-  HeartStraight,
   MagicWand,
-  Plant,
   ShieldCheck,
   X,
 } from "@phosphor-icons/react";
@@ -53,6 +51,9 @@ import type {
 } from "@/types";
 import type { GrowthVersionCreationPreset } from "@/lib/growth-version-creation";
 import { useAuth } from "@/hooks/useAuth";
+import { isFamilyVoiceCloningEnabled } from "@/lib/family-voice";
+import HomeStoryStarters from "@/components/home/HomeStoryStarters";
+import { HOME_STORY_STARTER_GROUPS } from "@/lib/home-story-starters";
 import { recordGuardianConsent } from "@/lib/auth/guardian-consent";
 import {
   MAX_FAMILY_CHARACTER_GENERATIONS,
@@ -343,7 +344,7 @@ const COPY = {
     growthConfirmHint: "AI 只会使用文字事实和允许的想象；现场照片仍只保存在成长记录中。",
     growthConfirmCheck: "我已确认故事想法和上述事实准确，并决定了允许的想象范围。",
     growthConfirmRequired: "请先由家长确认真实事实和允许的想象范围。",
-    growthPrivacy: "当前版本仅保存在本机，可随时查看、修改或删除。",
+    growthPrivacy: "未登录时保存在本机。登录后记录随账号同步，现场照片需要监护人授权。",
     growthLibrary: "查看成长书架",
     growthNameRequired: "保存成长记录前，请确认孩子的姓名。",
     growthChildRequired: "成长记录的主角需要选择为孩子。",
@@ -467,7 +468,7 @@ const COPY = {
     growthConfirmHint: "AI receives only the written facts and approved imagination. Moment photos stay in the record.",
     growthConfirmCheck: "I confirm the story idea and facts are accurate, and I chose the allowed imagination boundary.",
     growthConfirmRequired: "Ask a parent or guardian to confirm the facts and imagination boundary first.",
-    growthPrivacy: "This version stays on this device and can be edited or deleted anytime.",
+    growthPrivacy: "Guest records stay on this device. Sign in to sync records. Photos need guardian consent.",
     growthLibrary: "Open growth shelf",
     growthNameRequired: "Confirm the child's name before saving a growth record.",
     growthChildRequired: "Choose a child as the main character for a growth record.",
@@ -492,7 +493,10 @@ export default function MinimalStoryEntry({
   const familyAccessToken = session?.access_token || "";
   const familyUserId = session?.user.id || "";
   const [promptIndex, setPromptIndex] = useState(0);
+  const [homePrompt, setHomePrompt] = useState({ group: 0, hint: 0 });
   const [idea, setIdea] = useState(initialGrowthDraft?.idea || "");
+  const ideaInputRef = useRef<HTMLInputElement>(null);
+  const [ideaFocused, setIdeaFocused] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
   const [turnstileLoaded, setTurnstileLoaded] = useState(false);
@@ -577,12 +581,17 @@ export default function MinimalStoryEntry({
   const activePersonalizationDraftId = personalizationDraft?.id || "";
   const continuationLoadedRef = useRef("");
 
+  const homeHint = HOME_STORY_STARTER_GROUPS[homePrompt.group][homePrompt.hint][locale].hint;
   useEffect(() => {
+    if (homeHero) return;
+    const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)");
     const interval = window.setInterval(() => {
-      setPromptIndex((current) => (current + 1) % text.prompts.length);
+      if (!document.hidden && !reducedMotion.matches) {
+        setPromptIndex((current) => (current + 1) % text.prompts.length);
+      }
     }, 2600);
     return () => window.clearInterval(interval);
-  }, [text.prompts.length]);
+  }, [homeHero, text.prompts.length]);
 
   useEffect(() => {
     setPromptIndex(0);
@@ -658,13 +667,22 @@ export default function MinimalStoryEntry({
   ]);
 
   useEffect(() => {
+    const field = ideaInputRef.current;
+    if (homeHero && field) {
+      if (document.activeElement === field) setIdeaFocused(true);
+      // Keep a draft typed into the server-rendered field before React attaches.
+      if (field.value) {
+        setIdea(field.value);
+        return;
+      }
+    }
     const sharedIdea = readStoryCreationParameters(new URL(window.location.href))
       .get(DAILY_IDEA_QUERY_KEY)
       ?.trim();
     if (sharedIdea && !initialGrowthVersion) {
       setIdea(sharedIdea.slice(0, 100));
     }
-  }, [initialGrowthVersion]);
+  }, [homeHero, initialGrowthVersion]);
 
   useEffect(() => {
     if (initialGrowthVersion) return;
@@ -1653,6 +1671,25 @@ export default function MinimalStoryEntry({
     ? analyzeStoryProtagonist(pendingIdea, locale).candidateName
     : null;
 
+  function changeHomeGroup(group: number) {
+    setHomePrompt(previous => {
+      if (previous.group === group) return previous;
+      const hint = (previous.hint + 1) % HOME_STORY_STARTER_GROUPS[group].length;
+      return { group, hint };
+    });
+  }
+
+  function changeIdea(value: string) {
+    setIdea(value);
+    if (growthEnabled) {
+      setGrowthFactsConfirmed(false);
+      if (homeHero && growthParentFacts && growthParentFacts === idea.trim()) {
+        setGrowthParentFacts("");
+      }
+    }
+    if (message === text.empty) setMessage(null);
+  }
+
   return (
     <section
       className={`minimal-entry${homeHero ? " minimal-entry-home" : ""}`}
@@ -1684,14 +1721,14 @@ export default function MinimalStoryEntry({
           ? locale === "zh"
             ? (
                 <>
-                  <span>把今天的小事，</span>
-                  <span>写成 AI 儿童绘本</span>
+                  <span>把成长写成 AI 绘本，</span>
+                  <span>让孩子听见自己的故事</span>
                 </>
               )
             : (
                 <>
-                  <span>Turn today’s little moment</span>
-                  <span>into an AI storybook</span>
+                  <span>Make a family storybook.</span>{" "}
+                  <span>Let them hear their story.</span>
                 </>
               )
           : personalizationContext
@@ -1703,19 +1740,13 @@ export default function MinimalStoryEntry({
             : text.title}
       </h1>
       {homeHero ? (
-        <div className="minimal-home-ornament" aria-hidden="true">
-          <span />
-          <Plant weight="fill" />
-          <HeartStraight weight="fill" />
-          <Plant className="minimal-home-ornament-reverse" weight="fill" />
-          <span />
-        </div>
-      ) : null}
-      {homeHero ? (
         <p className="minimal-home-description">
           {locale === "zh"
-            ? "写下一句话，为孩子生成一本可以反复阅读的专属故事。"
-            : "Write one sentence and create a personal story your family can revisit."}
+            ? "写下一件家里的小事，就能生成双语绘本。"
+            : "Turn a family memory into a bilingual picture book."}
+          {isFamilyVoiceCloningEnabled() && (locale === "zh"
+            ? "绘本视频还可以用经授权克隆的家人声音讲述。"
+            : " With permission, you can clone a family member’s voice to narrate the storybook video.")}
         </p>
       ) : null}
 
@@ -1759,16 +1790,19 @@ export default function MinimalStoryEntry({
       <form className="story-search" onSubmit={handleGenerate}>
         {homeHero ? null : <span className="story-search-icon" aria-hidden="true">⌁</span>}
         <input
+          ref={ideaInputRef}
+          id={homeHero ? "home-story-idea" : undefined}
           value={idea}
           readOnly={creatingGrowthVersion}
-          onChange={(event) => {
-            setIdea(event.target.value);
-            if (growthEnabled) setGrowthFactsConfirmed(false);
-          }}
-          placeholder={growthEnabled ? text.growthPlaceholder : text.placeholder}
+          onChange={(event) => changeIdea(event.target.value)}
+          onFocus={homeHero ? () => setIdeaFocused(true) : undefined}
+          onBlur={homeHero ? () => setIdeaFocused(false) : undefined}
+          placeholder={homeHero
+            ? (locale === "zh" ? "例如：" : "") + homeHint
+            : growthEnabled ? text.growthPlaceholder : text.placeholder}
           maxLength={100}
           aria-label={text.title}
-          autoFocus
+          autoFocus={!homeHero}
         />
         <button
           type="submit"
@@ -1810,11 +1844,27 @@ export default function MinimalStoryEntry({
         </button>
       </form>
 
+      {homeHero && (
+        <>
+          <p className="minimal-home-model-note">
+            {locale === "zh"
+              ? "绘本插画已默认使用 GPT Image 生图模型"
+              : "Storybook illustrations use GPT Image by default"}
+          </p>
+          <HomeStoryStarters
+            locale={locale} idea={idea} inputRef={ideaInputRef} onUse={changeIdea}
+            editing={ideaFocused || identityOpen} group={homePrompt.group}
+            onGroupChange={changeHomeGroup}
+          />
+        </>
+      )}
+
       {homeHero ? (
-        <div className="minimal-home-trust" aria-label="创作与数据说明">
+        <div className="minimal-home-trust" aria-label={locale === "zh" ? "创作与数据说明" : "Creation and privacy details"}>
           <span>
             <DeviceMobile aria-hidden="true" />
-            {locale === "zh" ? "默认保存在当前设备" : "Saved on this device"}
+            {session ? (locale === "zh" ? "绘本随账号同步" : "Books sync to your account")
+              : (locale === "zh" ? "未登录时保存在本机" : "Guest books stay on this device")}
           </span>
           <span>
             <ShieldCheck aria-hidden="true" />
@@ -2664,8 +2714,8 @@ export default function MinimalStoryEntry({
                       <span>
                         {growthEnabled
                           ? locale === "zh"
-                            ? "当前开关已开启；故事想法会作为家长确认的事实，记录只保存在当前设备。"
-                            : "This is on now. The story idea becomes a parent-confirmed fact, and the record stays on this device."
+                            ? "故事想法会作为家长确认的事实，登录后成长记录随账号同步。"
+                            : "Your idea becomes a parent-confirmed fact. Sign in to sync the growth record across devices."
                           : locale === "zh"
                             ? "当前开关已关闭；只生成纯绘本，正文用第一人称，不保存成长记录。"
                             : "This is off. Create an imagination-first book in first person without saving a Moment."}

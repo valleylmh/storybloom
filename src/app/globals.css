@@ -566,7 +566,8 @@ body {
 
 .home-creator-pane {
   min-width: 0;
-  padding: 94px clamp(32px, 5vw, 82px) 52px clamp(20px, 4.2vw, 68px);
+  container-type: inline-size;
+  padding: clamp(52px, 5.8vw, 84px) clamp(32px, 5vw, 82px) 48px clamp(20px, 4.2vw, 68px);
 }
 
 .minimal-entry-home {
@@ -578,100 +579,71 @@ body {
 }
 
 .minimal-entry.minimal-entry-home h1 {
-  width: min(640px, 100%);
-  margin: 0 0 32px;
-  color: #171515;
+  --home-title-ink: #362a24;
+  --home-title-accent: #934b33;
+  width: 100%;
+  margin: 0 0 20px;
+  color: var(--home-title-ink);
   font-family: Georgia, "Songti SC", "STSong", serif;
-  font-size: clamp(4rem, 4.8vw, 4.8rem);
+  font-size: clamp(1.65rem, 4.5vw, 3.75rem);
+  font-size: clamp(1.65rem, 9.1cqi, 3.75rem);
   font-weight: 500;
-  line-height: 1.04;
-  letter-spacing: -0.025em;
+  line-height: 1.15;
+  letter-spacing: -0.03em;
+  text-wrap: wrap;
 }
 
-@supports ((-webkit-background-clip: text) or (background-clip: text)) {
-  .minimal-entry.minimal-entry-home h1 {
-    background:
-      linear-gradient(
-        108deg,
-        #171515 0%,
-        #171515 40%,
-        #754631 45%,
-        #d77a4c 48%,
-        #ffe4a8 50%,
-        #d77a4c 52%,
-        #754631 55%,
-        #171515 60%,
-        #171515 100%
-      );
-    background-position: 125% 0;
-    background-size: 260% 100%;
-    color: transparent;
-    animation: home-title-light-sweep 6.2s linear infinite;
-    background-clip: text;
-    -webkit-background-clip: text;
-    -webkit-text-fill-color: transparent;
-  }
-}
-
-@keyframes home-title-light-sweep {
-  0%,
-  14% {
-    background-position: 125% 0;
-  }
-
-  64%,
-  100% {
-    background-position: -35% 0;
-  }
+.minimal-entry.minimal-entry-home:lang(en) h1 {
+  font-size: clamp(1.5rem, 4vw, 3.5rem);
+  font-size: clamp(1.5rem, 8.2cqi, 3.5rem);
 }
 
 .minimal-entry.minimal-entry-home h1 span {
   display: block;
 }
 
-.minimal-home-ornament {
-  display: grid;
-  width: min(520px, 88%);
-  min-height: 18px;
-  grid-template-columns: minmax(24px, 1fr) auto auto auto minmax(24px, 1fr);
-  align-items: center;
-  gap: 9px;
-  margin: 0 0 20px;
-  color: #c48313;
+.minimal-entry-home h1 span:last-child {
+  color: var(--home-title-accent);
 }
 
-.minimal-home-ornament span {
-  height: 1px;
-  background: linear-gradient(90deg, transparent, rgba(196, 131, 19, 0.72));
+@media screen and (prefers-reduced-motion: no-preference) and (forced-colors: none) {
+  @supports ((background-clip: text) or (-webkit-background-clip: text)) {
+    .minimal-entry.minimal-entry-home h1 {
+      background-image:
+        linear-gradient(
+          108deg, transparent 40%, #754631 45%, #d77a4c 48%, #ffe4a8 50%,
+          #d77a4c 52%, #754631 55%, transparent 60%
+        ),
+        linear-gradient(var(--home-title-ink) 50%, var(--home-title-accent) 50%);
+      background-size: 260% 100%, 100% 100%;
+      background-repeat: no-repeat;
+      -webkit-background-clip: text;
+      background-clip: text;
+      color: transparent;
+      -webkit-text-fill-color: transparent;
+      animation: home-title-light-sweep 6.2s linear infinite;
+    }
+
+    .minimal-entry-home h1 span:last-child {
+      color: inherit;
+    }
+  }
 }
 
-.minimal-home-ornament span:last-child {
-  background: linear-gradient(90deg, rgba(196, 131, 19, 0.72), transparent);
-}
-
-.minimal-home-ornament svg {
-  width: 28px;
-  height: 18px;
-}
-
-.minimal-home-ornament svg:nth-of-type(2) {
-  width: 9px;
-  height: 9px;
-}
-
-.minimal-home-ornament svg:first-of-type {
-  transform: rotate(90deg);
-}
-
-.minimal-home-ornament-reverse {
-  transform: rotate(-90deg) scaleX(-1);
+@keyframes home-title-light-sweep {
+  0%, 14% {
+    background-position: 125% 0, 0 0;
+  }
+  64%, 100% {
+    background-position: -35% 0, 0 0;
+  }
 }
 
 .minimal-home-description {
   max-width: 620px;
-  margin: 0 0 36px;
+  margin: 0 0 24px;
   color: #5f544d;
-  font-size: clamp(1.12rem, 1.35vw, 1.25rem);
+  font-size: clamp(1rem, 1.2vw, 1.1rem);
   line-height: 1.6;
 }
 
@@ -710,12 +682,147 @@ body {
   font-size: 1.05rem;
 }
 
-.minimal-home-trust {
+.minimal-home-model-note {
+  margin: 8px 0 0;
+  padding-left: 4px;
+  color: #7c6d63;
+  font-size: 0.78rem;
+  line-height: 1.45;
+}
+
+.home-story-starters {
+  min-width: 0;
+  margin-top: 12px;
+}
+
+.home-starter-track {
   display: grid;
-  grid-template-columns: 0.95fr 1.45fr 0.9fr;
-  margin-top: 24px;
+  grid-auto-flow: column;
+  grid-auto-columns: 100%;
+  width: 100%;
+  overflow-x: auto;
+  overscroll-behavior-x: contain;
+  scroll-snap-type: x mandatory;
+  scrollbar-width: none;
+}
+
+.home-starter-track::-webkit-scrollbar {
+  display: none;
+}
+
+.home-starter-choices {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  align-content: start;
+  gap: 6px;
+  scroll-snap-align: start;
+}
+
+.home-starter-choices button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  min-width: 0;
+  min-height: 38px;
+  padding: 5px 5px;
+  border: 1px solid #dfd1c0;
+  border-radius: 12px;
+  background: #fffbf5;
+  color: #58493e;
+  font: inherit;
+  font-size: 0.82rem;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.home-starter-choices svg {
+  flex: none;
+  width: 16px;
+  height: 16px;
+  color: #995431;
+}
+
+.home-starter-choices button:nth-child(even) svg {
+  color: #547155;
+}
+
+.home-starter-choices button:disabled {
+  opacity: 0.68;
+  cursor: wait;
+}
+
+.home-starter-choices button:enabled:is(:hover, [data-selected]) {
+  border-color: #b48464;
+  background: #f8ecdf;
+  color: #754127;
+}
+
+.home-story-starters button:focus-visible {
+  outline: 2px solid #995431;
+  outline-offset: 3px;
+}
+
+.home-starter-choices button:focus-visible {
+  outline-offset: -3px;
+}
+
+@container (max-width: 34rem) {
+  .home-starter-choices {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+
+@container (max-width: 25rem) {
+  .home-starter-choices button {
+    gap: 4px;
+    min-height: 40px;
+    padding-inline: 4px;
+    font-size: 0.8rem;
+  }
+
+  .home-starter-choices svg {
+    width: 15px;
+    height: 15px;
+  }
+}
+
+@container (max-width: 20rem) {
+  .home-starter-choices svg { display: none; }
+}
+
+.home-starter-preview {
+  margin-top: 10px;
+  padding: 8px 12px;
+  border-left: 2px solid #c6946c;
+  background: #fff8ee;
+  font-size: 0.88rem;
+  line-height: 1.55;
+}
+
+.home-starter-preview p {
+  margin: 0;
+}
+
+.home-starter-preview button {
+  padding: 5px 0;
+  margin-right: 14px;
+  border: 0;
+  background: none;
+  color: #84432c;
+  font: inherit;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  cursor: pointer;
+}
+
+.minimal-home-trust {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 14px;
+  margin-top: 16px;
   color: #6f6259;
-  font-size: 0.86rem;
+  font-size: 0.8rem;
 }
 
 .minimal-home-trust span {
@@ -723,17 +830,9 @@ body {
   min-width: 0;
   align-items: center;
   gap: 7px;
-  padding: 0 16px;
+  padding: 0;
   line-height: 1.55;
   white-space: nowrap;
-}
-
-.minimal-home-trust span:first-child {
-  padding-left: 0;
-}
-
-.minimal-home-trust span + span {
-  border-left: 1px solid rgba(83, 65, 51, 0.12);
 }
 
 .minimal-home-trust svg {
@@ -2443,23 +2542,8 @@ body {
   .home-creator-pane {
     width: min(760px, 100%);
     margin: 0 auto;
-    padding-top: 84px;
+    padding-top: 52px;
     border-right: 0;
-  }
-
-  .minimal-entry-home h1 {
-    width: calc(100% - 14px);
-    margin-left: 14px;
-  }
-
-  .minimal-home-ornament {
-    width: min(496px, calc(88% - 24px));
-    margin-left: 24px;
-  }
-
-  .minimal-home-description {
-    width: calc(100% - 27px);
-    margin-left: 27px;
   }
 
 }
@@ -2594,26 +2678,10 @@ body {
   }
 
   .minimal-entry.minimal-entry-home h1 {
-    width: 100%;
-    margin-left: 0;
     margin-bottom: 12px;
-    font-size: clamp(2.55rem, 10.6vw, 3rem);
-    line-height: 1.12;
-  }
-
-  /* The English headline is longer: size it so each of its two lines fits a phone. */
-  .minimal-entry.minimal-entry-home:lang(en) h1 {
-    font-size: clamp(1.3rem, 6.8vw, 2.4rem);
-  }
-
-  /* Phone first screen: keep the vertical room for the book covers. */
-  .minimal-home-ornament {
-    display: none;
   }
 
   .minimal-home-description {
-    width: 100%;
-    margin-left: 0;
     margin-bottom: 14px;
     font-size: 0.86rem;
   }
@@ -2629,21 +2697,22 @@ body {
     min-height: 44px;
   }
 
+  .minimal-home-model-note {
+    margin-top: 6px;
+    font-size: 0.74rem;
+  }
+
   .minimal-home-trust {
     display: flex;
     flex-wrap: wrap;
     gap: 4px 14px;
-    margin-top: 12px;
+    margin-top: 14px;
     font-size: 0.76rem;
   }
 
   .minimal-home-trust span {
     gap: 5px;
     padding: 0;
-  }
-
-  .minimal-home-trust span + span {
-    border-left: 0;
   }
 
   .minimal-home-trust svg {
@@ -2778,13 +2847,6 @@ body {
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .minimal-entry.minimal-entry-home h1 {
-    background: none;
-    color: #171515;
-    animation: none;
-    -webkit-text-fill-color: #171515;
-  }
-
   .rolling-prompt span,
   .story-search-loader {
     animation: none;
@@ -5344,8 +5406,10 @@ img {
   }
 }
 
+/* Keep recording consent and video downloads reachable above the analytics banner. */
+.family-voice-dialog-backdrop,
 .story-video-dialog-backdrop {
-  z-index: 90;
+  z-index: 130;
 }
 
 .story-video-dialog {
@@ -9254,13 +9318,19 @@ a.library-book-card:hover {
   transform: rotate(4deg);
 }
 
+.home-library-cover-art {
+  position: absolute;
+  inset: 0;
+  display: block;
+}
+
 .home-library-cover-image {
   width: 100%;
   height: 100%;
   object-fit: cover;
 }
 
-.home-library-cover > span {
+.home-library-cover-caption {
   position: absolute;
   right: 10px;
   bottom: 10px;
@@ -9275,19 +9345,19 @@ a.library-book-card:hover {
   backdrop-filter: blur(10px);
 }
 
-.home-library-cover > span small,
-.home-library-cover > span strong {
+.home-library-cover-caption small,
+.home-library-cover-caption strong {
   display: block;
 }
 
-.home-library-cover > span small {
+.home-library-cover-caption small {
   margin-bottom: 2px;
   font-size: 0.66rem;
   font-weight: 800;
   letter-spacing: 0.08em;
 }
 
-.home-library-cover > span strong {
+.home-library-cover-caption strong {
   font-family: "Songti SC", "STSong", "SimSun", serif;
   font-size: 0.88rem;
   font-weight: 700;
@@ -9302,6 +9372,51 @@ a.library-book-card:hover {
   font-size: 0.92rem;
   font-weight: 900;
   text-decoration: none;
+}
+
+.home-library-covers:lang(en) {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: clamp(6px, 1vw, 14px);
+  height: auto;
+  margin-block: 14px 20px;
+}
+
+.home-library-covers:lang(en) .home-library-cover {
+  position: relative;
+  inset: auto;
+  width: 100%;
+  aspect-ratio: auto;
+  background: #fffcf6;
+  box-shadow: 0 7px 18px rgba(49, 39, 30, 0.12);
+  transform: none;
+}
+
+.home-library-covers:lang(en) .home-library-cover:is(:hover, :focus-visible) {
+  transform: translateY(-3px);
+}
+
+.home-library-covers:lang(en) .home-library-cover-art {
+  position: relative;
+  aspect-ratio: 4 / 5;
+}
+
+.home-library-covers:lang(en) .home-library-cover-caption {
+  position: static;
+  display: block;
+  padding: 8px 5px 12px;
+  background: none;
+  backdrop-filter: none;
+}
+
+.home-library-covers:lang(en) .home-library-cover-caption small {
+  letter-spacing: 0;
+}
+
+.home-library-covers:lang(en) .home-library-cover-caption strong {
+  font-family: Georgia, serif;
+  font-size: clamp(0.76rem, 1.05vw, 1rem);
+  line-height: 1.25;
 }
 
 .home-library-link svg {
@@ -12233,6 +12348,8 @@ body:has(.global-mini-audio-player-bar) .site-footer {
 
 .account-sync-status { display: flex; align-items: center; flex-wrap: wrap; gap: 12px; padding: 16px; margin: 16px 0; border: 1px solid #e4d9cc; border-radius: 16px; background: #fffdf8; color: #635448; }
 .account-sync-status p { flex: 1; margin: 0; min-width: 180px; line-height: 1.6; }
+.account-sync-status > div { flex: 1; min-width: min(100%, 180px); }
+.account-sync-status small { color: #75665b; }
 .account-sync-status label { flex-basis: 100%; line-height: 1.7; }
 .account-sync-status button, .unified-story-grid button { min-height: 44px; padding: 8px 14px; border: 1px solid #dcd1c1; border-radius: 12px; background: #fffdf8; cursor: pointer; }
 .account-sync-status button:disabled, .unified-story-grid button:disabled { opacity: .55; cursor: wait; }

@@ -1,6 +1,7 @@
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
+import { HOME_STORY_STARTERS, HOME_STORY_STARTER_GROUPS } from "../src/lib/home-story-starters";
 
 function source(path: string) {
   return readFileSync(fileURLToPath(new URL(path, import.meta.url)), "utf8");
@@ -20,19 +21,47 @@ describe("family story platform navigation", () => {
   it("gives the home page equal reading and creation entry points", () => {
     const home = source("../src/components/home/HomeExperience.tsx");
     const creation = source("../src/components/book/MinimalStoryEntry.tsx");
+    const starters = source("../src/components/home/HomeStoryStarters.tsx");
     expect(home).toContain("今晚读一本");
-    expect(creation).toContain("把今天的小事，");
-    expect(creation).toContain("写成 AI 儿童绘本");
+    expect(creation).toContain("把成长写成 AI 绘本");
+    expect(creation).toContain("让孩子听见自己的故事");
+    expect(creation).toContain("绘本插画已默认使用 GPT Image 生图模型");
+    expect(creation).toContain("经授权克隆的家人声音");
+    expect(starters).not.toContain("home-starter-pager");
+    expect(starters).not.toContain("home-starter-dot");
+    expect(starters).not.toContain("home-starter-rotation");
     expect(home).toContain("home-header-mode-toggle");
     expect(creation).toContain("生成绘本并保存为成长记录");
     expect(creation).toContain('role="switch"');
     expect(creation).not.toContain("minimal-home-growth-option");
     expect(home).toContain('localizedPath("/library", locale)');
-    expect(home).toContain("https://github.com/valleylmh/storybloom");
+    expect(home).toContain("href={PROJECT_REPOSITORY}");
     expect(home).toContain('id="story-creation"');
     expect(home).not.toContain('href="/me/books"');
     expect(home).not.toContain("home-library-listen");
     expect(home).not.toContain("home-privacy-note");
+  });
+
+  it("keeps the homepage light sweep clipped to the title text", () => {
+    const css = source("../src/app/globals.css");
+    expect(css).toMatch(/\.minimal-entry\.minimal-entry-home h1\s*\{[^}]*background-clip:\s*text;[^}]*animation:\s*home-title-light-sweep\b/);
+    expect(css).toContain("@keyframes home-title-light-sweep");
+  });
+
+  it("provides distinct bilingual scene starters that fit the editable idea field", () => {
+    expect(HOME_STORY_STARTER_GROUPS.map(group => group.length)).toEqual([5, 5, 5]);
+    expect(HOME_STORY_STARTER_GROUPS.flat()).toEqual(HOME_STORY_STARTERS);
+    expect(new Set(HOME_STORY_STARTERS.map(starter => starter.id)).size).toBe(15);
+    for (const locale of ["zh", "en"] as const) {
+      const starters = HOME_STORY_STARTERS.map(starter => starter[locale]);
+      expect(new Set(starters.map(starter => starter.label)).size).toBe(starters.length);
+      expect(new Set(starters.map(starter => starter.hint)).size).toBe(starters.length);
+      for (const { hint, idea } of starters) {
+        expect(hint.length).toBeGreaterThan(0);
+        expect(idea.length).toBeGreaterThan(hint.length);
+        expect(idea.length).toBeLessThanOrEqual(100);
+      }
+    }
   });
 
   it("keeps local and private-cloud guidance in My instead of the homepage", () => {

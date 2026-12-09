@@ -43,7 +43,7 @@ export default function sitemap(): MetadataRoute.Sitemap {
   });
 
   const entries: MetadataRoute.Sitemap = [
-    ...["/", "/inspiration", "/library", "/library/topics"].flatMap((path) => bilingualSitemapEntries(path)),
+    ...["/", "/about", "/inspiration", "/library", "/library/topics"].flatMap((path) => bilingualSitemapEntries(path)),
     ...["/custom", "/privacy", "/child-family-data", "/gifts", "/gifts/summer-pocket", "/gifts/joy-day", "/gifts/birthday-star", "/gifts/city-motors", "/gifts/journey-to-the-west"].map((path) => ({ url: toAbsoluteAppUrl(path) })),
     ...topicEntries,
     ...englishTopicEntries,

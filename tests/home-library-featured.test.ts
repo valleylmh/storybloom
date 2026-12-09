@@ -1,8 +1,22 @@
 import { describe, expect, it } from "vitest";
-import { HOME_FEATURED_LIBRARY_BOOKS } from "../src/lib/library/home-featured";
+import { getHomeFeaturedLibraryBooks, HOME_FEATURED_LIBRARY_BOOKS } from "../src/lib/library/home-featured";
 import { getBook, getSeries } from "../src/lib/library";
+import { bookEnglishTitle } from "../src/lib/library/english-titles";
+import { legacyEnglishLibraryPath, libraryBookPath } from "../src/lib/library/paths";
 
 describe("homepage library series selection", () => {
+  it("links both shelves directly to the edition named on each card", () => {
+    for (const locale of ["zh", "en"] as const) {
+      const cards = getHomeFeaturedLibraryBooks(locale);
+      HOME_FEATURED_LIBRARY_BOOKS.forEach(({ seriesId, id }, index) => {
+        const book = getBook(seriesId, id)!;
+        expect(cards[index].title).toBe(locale === "en" ? bookEnglishTitle(book) : book.title);
+        expect(cards[index].href).toBe(libraryBookPath(book, locale));
+        expect(legacyEnglishLibraryPath(cards[index].href)).toBeUndefined();
+      });
+    }
+  });
+
   it("keeps the curated homepage trio and leaves tangshi in the library", () => {
     expect(HOME_FEATURED_LIBRARY_BOOKS).toHaveLength(3);
     expect(
