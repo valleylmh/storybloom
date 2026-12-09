@@ -12,6 +12,7 @@ import type { Session, SupabaseClient, User } from "@supabase/supabase-js";
 
 import { setActiveRecordOwner } from "@/lib/sync/account-ownership";
 import { getSupabaseBrowserClient } from "@/lib/supabase/client";
+import { ACCOUNT_PASSWORD_PATH, buildAuthCallbackUrl } from "@/lib/auth/return-to";
 
 export type AuthContextValue = {
   supabase: SupabaseClient | null;
@@ -21,6 +22,8 @@ export type AuthContextValue = {
   error: string | null;
   sendEmailCode: (email: string) => Promise<void>;
   verifyEmailCode: (email: string, token: string) => Promise<void>;
+  signInWithPassword: (email: string, password: string) => Promise<void>;
+  sendPasswordReset: (email: string) => Promise<void>;
   signOut: () => Promise<void>;
 };
 
@@ -88,6 +91,23 @@ export default function AuthProvider({ children }: { children: ReactNode }) {
     setSession(data.session);
   }, [error, supabase]);
 
+  const signInWithPassword = useCallback(async (email: string, password: string) => {
+    if (!supabase) throw new Error(error || "账户服务尚未准备好，请稍后再试");
+    const { data, error: signInError } = await supabase.auth.signInWithPassword({ email: email.trim(), password });
+    if (signInError) throw signInError;
+    if (!data.session) throw new Error("登录未完成");
+    setActiveRecordOwner(data.session.user.id);
+    setSession(data.session);
+  }, [error, supabase]);
+
+  const sendPasswordReset = useCallback(async (email: string) => {
+    if (!supabase) throw new Error(error || "账户服务尚未准备好，请稍后再试");
+    const { error: resetError } = await supabase.auth.resetPasswordForEmail(email.trim(), {
+      redirectTo: buildAuthCallbackUrl(window.location.origin, ACCOUNT_PASSWORD_PATH),
+    });
+    if (resetError) throw resetError;
+  }, [error, supabase]);
+
   const signOut = useCallback(async () => {
     if (!supabase) return;
     const { error: signOutError } = await supabase.auth.signOut();
@@ -105,9 +125,11 @@ export default function AuthProvider({ children }: { children: ReactNode }) {
       error,
       sendEmailCode,
       verifyEmailCode,
+      signInWithPassword,
+      sendPasswordReset,
       signOut,
     }),
-    [error, loading, session, sendEmailCode, verifyEmailCode, signOut, supabase],
+    [error, loading, session, sendEmailCode, verifyEmailCode, signInWithPassword, sendPasswordReset, signOut, supabase],
   );
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;

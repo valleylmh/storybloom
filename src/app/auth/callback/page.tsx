@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { CheckCircle, SpinnerGap, WarningCircle } from "@phosphor-icons/react";
 import { getSupabaseBrowserClient } from "@/lib/supabase/client";
@@ -9,6 +9,7 @@ import { buildLoginPath, sanitizeReturnTo } from "@/lib/auth/return-to";
 export default function AuthCallbackPage() {
   const [error, setError] = useState("");
   const [returnTo, setReturnTo] = useState("/");
+  const completion = useRef<Promise<string> | null>(null);
 
   useEffect(() => {
     let active = true;
@@ -37,10 +38,14 @@ export default function AuthCallbackPage() {
         if (!data.session) throw new Error("登录链接无效或已过期，请重新发送。");
       }
 
-      if (active) window.location.replace(next);
+      return next;
     }
 
-    void completeSignIn().catch((cause) => {
+    // A PKCE code can be exchanged only once, including during React effect replay.
+    completion.current ??= completeSignIn();
+    void completion.current.then(next => {
+      if (active) window.location.replace(next);
+    }).catch((cause) => {
       if (!active) return;
       setError(cause instanceof Error ? cause.message : "登录失败，请重新发送链接。");
     });
