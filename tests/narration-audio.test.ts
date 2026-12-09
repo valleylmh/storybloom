@@ -100,7 +100,7 @@ describe("narration request resolution", () => {
   });
 
   it("uses a trusted family voice without exposing its provider id", async () => {
-    process.env.BAILIAN_TOKEN_KEY = "test-token";
+    vi.stubEnv("MIMO_API_KEY", "test-key");
     getCachedStoryMock.mockResolvedValue(null);
 
     const request = await resolveNarrationRequest(
@@ -108,14 +108,14 @@ describe("narration request resolution", () => {
       {
         familyVoice: {
           familyCharacterId: "11111111-1111-4111-8111-111111111111",
-          voiceId: "private-provider-voice-id",
+          sample: { path: "owned/sample.wav", sha256: "a".repeat(64) },
           revision: "2026-08-09T00:00:00.000Z",
         },
       },
     );
 
-    expect(request.model).toBe("qwen-audio-3.0-tts-plus");
-    expect(request.voice).toBe("private-provider-voice-id");
+    expect(request.model).toBe("mimo-v2.5-tts-voiceclone");
+    expect(request.familySample?.path).toBe("owned/sample.wav");
     expect(request.publicVoice).toBe("family-voice");
     expect(request.familyCharacterId).toBe(
       "11111111-1111-4111-8111-111111111111",
@@ -123,7 +123,8 @@ describe("narration request resolution", () => {
     expect(request.disablePersistentCache).toBe(true);
   });
 
-  it("requires Token Plan configuration for a family voice", async () => {
+  it("requires MiMo configuration for a family voice", async () => {
+    vi.stubEnv("MIMO_API_KEY", "");
     getCachedStoryMock.mockResolvedValue(null);
 
     await expect(
@@ -132,7 +133,7 @@ describe("narration request resolution", () => {
         {
           familyVoice: {
             familyCharacterId: "11111111-1111-4111-8111-111111111111",
-            voiceId: "private-provider-voice-id",
+            sample: { path: "owned/sample.wav", sha256: "a".repeat(64) },
           },
         },
       ),

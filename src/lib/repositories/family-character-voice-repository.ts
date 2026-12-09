@@ -1,6 +1,8 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import {
   FAMILY_VOICE_MAX_SAMPLE_BYTES,
+  FAMILY_VOICE_TARGET_MODEL,
+  LEGACY_BAILIAN_VOICE_MODEL,
   FAMILY_VOICE_SAMPLE_BUCKET,
   normalizeFamilyVoiceContentType,
 } from "@/lib/family-voice";
@@ -48,7 +50,7 @@ export interface FamilyCharacterVoiceSafeRow {
   user_id: string;
   sample_audio_path: string;
   sample_duration_seconds: number;
-  target_model: "qwen-audio-3.0-tts-plus";
+  target_model: typeof FAMILY_VOICE_TARGET_MODEL | typeof LEGACY_BAILIAN_VOICE_MODEL;
   status: FamilyCharacterVoiceStatus;
   error_message: string | null;
   consent_confirmed_at: string;

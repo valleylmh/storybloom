@@ -6,11 +6,11 @@ export const FAMILY_VOICE_MIN_SAMPLE_RATE_HZ = 16_000;
 export const FAMILY_VOICE_CAPTURE_SAMPLE_RATE_HZ = 48_000;
 export const FAMILY_VOICE_WAV_CHANNELS = 1;
 export const FAMILY_VOICE_WAV_BITS_PER_SAMPLE = 16;
-export const FAMILY_VOICE_SIGNED_URL_TTL_SECONDS = 10 * 60;
 export const FAMILY_VOICE_PROCESSING_STALE_MS = 15 * 60 * 1_000;
 export const FAMILY_VOICE_AMBIGUOUS_ABSENCE_GRACE_MS = 15 * 60 * 1_000;
-export const FAMILY_VOICE_TARGET_MODEL = "qwen-audio-3.0-tts-plus";
-export const FAMILY_VOICE_CONSENT_VERSION = "2026-08";
+export const LEGACY_BAILIAN_VOICE_MODEL = "qwen-audio-3.0-tts-plus";
+export const FAMILY_VOICE_TARGET_MODEL = "mimo-v2.5-tts-voiceclone";
+export const FAMILY_VOICE_CONSENT_VERSION = "mimo-2026-11";
 
 export function isFamilyVoiceCloningEnabled(
   value = process.env.NEXT_PUBLIC_FAMILY_VOICE_CLONING_ENABLED,

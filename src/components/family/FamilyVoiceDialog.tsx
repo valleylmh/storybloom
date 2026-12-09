@@ -52,14 +52,16 @@ export default function FamilyVoiceDialog({
   characterName,
   busy,
   hasExistingVoice,
+  canReuseSample,
   onClose,
   onCreate,
 }: {
   characterName: string;
   busy: boolean;
   hasExistingVoice: boolean;
+  canReuseSample: boolean;
   onClose: () => void;
-  onCreate: (recording: FamilyVoiceRecording) => Promise<void>;
+  onCreate: (recording: FamilyVoiceRecording | null) => Promise<void>;
 }) {
   const [status, setStatus] = useState<
     "idle" | "requesting" | "recording" | "recorded"
@@ -338,7 +340,7 @@ export default function FamilyVoiceDialog({
   async function submit(event: React.FormEvent) {
     event.preventDefault();
     setError("");
-    if (!recording) {
+    if (!recording && !canReuseSample) {
       setError("请先完成一段 10–60 秒的录音。");
       return;
     }
@@ -353,11 +355,12 @@ export default function FamilyVoiceDialog({
     }
   }
 
+  const canSubmit = (recording || canReuseSample) && consentConfirmed && !busy && (status === "idle" || status === "recorded");
   const canStop = elapsedSeconds >= FAMILY_VOICE_MIN_SAMPLE_SECONDS;
 
   return (
     <div
-      className="family-modal"
+      className="family-modal family-voice-dialog-backdrop"
       onMouseDown={(event) => {
         if (event.target === event.currentTarget && !busy && status !== "recording") {
           onClose();
@@ -383,9 +386,9 @@ export default function FamilyVoiceDialog({
           <X />
         </button>
         <p className="family-kicker">PRIVATE FAMILY VOICE</p>
-        <h2 id={titleId}>{hasExistingVoice ? `重新录制「${characterName}」的声音` : `为「${characterName}」创建声音`}</h2>
+        <h2 id={titleId}>{canReuseSample ? `为「${characterName}」授权 MiMo 旁白` : hasExistingVoice ? `重新录制「${characterName}」的声音` : `为「${characterName}」创建声音`}</h2>
         <p className="family-voice-intro">
-          在安静环境中录制 10–60 秒自然说话。录音会保存到家庭私有空间，并通过服务端发送给阿里云百炼完成声音复刻。
+          {canReuseSample ? "可以继续使用已保存的录音，也可以录制一段新的声音。" : "请在安静环境中自然说话 10–60 秒。"}录音保存在家庭私有空间。生成绘本视频时，StoryBloom 会逐页把这段录音和旁白文字发给小米 MiMo。
         </p>
 
         <div className={`family-voice-recorder ${status}`}>
@@ -441,21 +444,23 @@ export default function FamilyVoiceDialog({
           <input
             type="checkbox"
             checked={consentConfirmed}
-            disabled={!recording || busy}
+            disabled={(!recording && !canReuseSample) || busy}
             onChange={(event) => setConsentConfirmed(event.target.checked)}
           />
           <span>
-            我确认这是本人声音，或已获得声音本人／其监护人的明确授权；我同意将录音发送至阿里云百炼，仅用于家庭私有绘本的声音复刻与旁白生成。
+            我确认这是本人声音，或已获得本人或其监护人的明确授权。我同意将这段录音与每页文字发送至小米 MiMo，用于生成家庭绘本视频旁白。
           </span>
         </label>
 
         {error ? <p className="family-dialog-error" role="alert">{error}</p> : null}
         <button
           className="family-primary submit"
-          disabled={busy || !recording || !consentConfirmed || status === "recording"}
+          disabled={!canSubmit}
         >
           {busy ? (
             <><SpinnerGap className="spin" />正在创建声音</>
+          ) : canReuseSample && !recording ? (
+            "授权并使用现有录音"
           ) : hasExistingVoice ? (
             "保存新的真人声音"
           ) : (

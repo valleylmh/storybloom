@@ -201,12 +201,14 @@ async function generatePageAudio({
   page,
   narrationMode,
   familyCharacterId,
+  familyVoiceRevision,
   accessToken,
   signal,
 }: {
   page: StoryPage;
   narrationMode: Exclude<StoryVideoNarrationMode, "none">;
   familyCharacterId?: string;
+  familyVoiceRevision?: string;
   accessToken?: string;
   signal: AbortSignal;
 }) {
@@ -226,6 +228,7 @@ async function generatePageAudio({
       mode: narrationMode,
       sampleRate: 24000,
       familyCharacterId,
+      familyVoiceRevision,
     }),
     signal,
   });
@@ -252,6 +255,7 @@ async function prepareAudioAssets({
   narrationMode,
   cachedAudioAssets,
   familyCharacterId,
+  familyVoiceRevision,
   accessToken,
   signal,
   onProgress,
@@ -260,6 +264,7 @@ async function prepareAudioAssets({
   narrationMode: StoryVideoNarrationMode;
   cachedAudioAssets?: StoryVideoAudioAsset[];
   familyCharacterId?: string;
+  familyVoiceRevision?: string;
   accessToken?: string;
   signal: AbortSignal;
   onProgress?: (progress: StoryVideoProgress) => void;
@@ -285,6 +290,7 @@ async function prepareAudioAssets({
         page,
         narrationMode,
         familyCharacterId,
+        familyVoiceRevision,
         accessToken,
         signal,
       });
@@ -445,6 +451,7 @@ export async function renderStoryVideo({
   narrationMode,
   cachedAudioAssets,
   familyCharacterId,
+  familyVoiceRevision,
   accessToken,
   signal,
   onProgress,
@@ -454,6 +461,7 @@ export async function renderStoryVideo({
   narrationMode: StoryVideoNarrationMode;
   cachedAudioAssets?: StoryVideoAudioAsset[];
   familyCharacterId?: string;
+  familyVoiceRevision?: string;
   accessToken?: string;
   signal: AbortSignal;
   onProgress?: (progress: StoryVideoProgress) => void;
@@ -486,6 +494,7 @@ export async function renderStoryVideo({
       narrationMode,
       cachedAudioAssets,
       familyCharacterId,
+      familyVoiceRevision,
       accessToken,
       signal,
       onProgress,
@@ -517,6 +526,8 @@ export async function renderStoryVideo({
         imageSrc: image.colorUrl,
         grayscaleImageSrc: image.grayscaleUrl,
         audioSrc,
+        // Leave 5 dB of headroom for peaks after MP3 decoding and AAC encoding.
+        audioVolume: familyCharacterId ? 10 ** (-5 / 20) : 1,
         audioDurationSeconds: scene.audioDurationSeconds,
         durationInFrames: scene.durationInFrames,
         startFrame: scene.startFrame,

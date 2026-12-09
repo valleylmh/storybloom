@@ -20,6 +20,7 @@ export type StoryVideoRenderScene = {
   imageSrc: string;
   grayscaleImageSrc: string;
   audioSrc?: string;
+  audioVolume: number;
   audioDurationSeconds: number;
   durationInFrames: number;
   startFrame: number;
@@ -340,7 +341,7 @@ function StoryVideoScene({
             scene.durationInFrames - audioStartFrame,
           )}
         >
-          <Audio src={scene.audioSrc} />
+          <Audio src={scene.audioSrc} volume={scene.audioVolume} />
         </Sequence>
       ) : null}
     </AbsoluteFill>

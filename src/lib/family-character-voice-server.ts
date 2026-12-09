@@ -1,15 +1,16 @@
 import "server-only";
 
 import { getSupabaseAdmin } from "@/lib/email/supabase-admin";
-import { parseFamilyVoiceReadySnapshot } from "@/lib/family-character-voice-private-server";
-import { isFamilyVoiceCloningEnabled } from "@/lib/family-voice";
+import { FAMILY_VOICE_CONSENT_VERSION, FAMILY_VOICE_TARGET_MODEL, isFamilyVoiceCloningEnabled, parseOwnedFamilyVoiceSamplePath } from "@/lib/family-voice";
 import type { TrustedFamilyVoice } from "@/lib/narration-audio-server";
 
 type FamilyCharacterVoiceRow = {
-  voice_id: string | null;
+  sample_audio_path: string;
+  sample_sha256: string | null;
+  consent_version: string;
+  consent_confirmed_at: string;
+  target_model: string;
   status: "processing" | "ready" | "failed" | "deleting";
-  updated_at: string | null;
-  previous_ready_voice: unknown;
 };
 
 type FamilyCharacterKindRow = {
@@ -56,7 +57,7 @@ export async function getFamilyCharacterVoiceForNarration(
   }
   const { data, error } = await getSupabaseAdmin()
     .from("family_character_voices")
-    .select("voice_id,status,updated_at,previous_ready_voice")
+    .select("status,target_model,consent_version,consent_confirmed_at,sample_audio_path,sample_sha256")
     .eq("user_id", userId)
     .eq("family_character_id", familyCharacterId)
     .maybeSingle<FamilyCharacterVoiceRow>();
@@ -76,27 +77,16 @@ export async function getFamilyCharacterVoiceForNarration(
     );
   }
   if (!data) return null;
-  let trustedVoiceId: string;
-  if (data.status === "processing") {
-    const previousReadyVoice = parseFamilyVoiceReadySnapshot(
-      data.previous_ready_voice,
-      userId,
-      familyCharacterId,
-    );
-    if (!previousReadyVoice) {
-      throw new FamilyCharacterVoiceError(
-        "这个家庭角色的声音正在创建，请稍后再试。",
-        409,
-      );
-    }
-    trustedVoiceId = previousReadyVoice.voice_id;
-  } else if (data.status === "ready" && data.voice_id?.trim()) {
-    trustedVoiceId = data.voice_id.trim();
-  } else {
-    throw new FamilyCharacterVoiceError(
-      "这个家庭角色的声音尚未就绪，请重新录制。",
-      409,
-    );
+  if (data.status !== "ready") {
+    throw new FamilyCharacterVoiceError("这个家庭角色的声音尚未就绪，请到家庭角色页查看。", 409);
+  }
+  if (data.target_model !== FAMILY_VOICE_TARGET_MODEL || data.consent_version !== FAMILY_VOICE_CONSENT_VERSION) {
+    throw new FamilyCharacterVoiceError("请先在家庭角色页授权小米 MiMo 使用这段录音。", 409);
+  }
+  const owned = parseOwnedFamilyVoiceSamplePath(data.sample_audio_path, userId, familyCharacterId);
+  if (!owned || !["wav", "mp3"].includes(owned.extension) ||
+      !data.sample_sha256 || !/^[0-9a-f]{64}$/.test(data.sample_sha256)) {
+    throw new FamilyCharacterVoiceError("家庭录音绑定无效，请重新录制。", 409);
   }
 
   const { data: character, error: characterError } = await getSupabaseAdmin()
@@ -121,7 +111,7 @@ export async function getFamilyCharacterVoiceForNarration(
 
   return {
     familyCharacterId,
-    voiceId: trustedVoiceId,
-    revision: data.updated_at || undefined,
+    sample: { path: data.sample_audio_path, sha256: data.sample_sha256 },
+    revision: data.consent_confirmed_at,
   };
 }

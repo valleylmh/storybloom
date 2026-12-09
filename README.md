@@ -189,7 +189,7 @@ StoryBloom 以 MIT 许可证开放应用代码。仓库只保留公开的 AI 生
 
 - 文本模型：`src/lib/story-generator.ts`。通过部署者配置的 OpenAI 兼容端点调用文本模型；默认读取 `CPA_BASE_URL`、`CPA_API_KEY` 和 `STORY_TEXT_MODEL`。将 `STORY_TEXT_PROVIDER` 设为 `agnes` 时，故事文本、每日灵感邮件和角色识别三个文本调用方统一改用 Agnes 官方端点 `https://apihub.agnes-ai.com/v1`；设为 `bailian` 时改用 Token Plan 百炼兼容端点 `https://token-plan.cn-beijing.maas.aliyuncs.com/compatible-mode/v1`，密钥优先取 `BAILIAN_TOKEN_KEY`，也兼容已有的 `DASHSCOPE_TOKEN_KEY`，可用 `BAILIAN_TEXT_BASE_URL` 覆盖，默认模型为 `qwen3.6-flash`。Agnes 密钥取 `AGNES_API_KEY` 的第一把，模型仍由 `STORY_TEXT_MODEL`（或各调用方的专用变量如 `CHARACTER_VISION_MODEL`）指定，未设置时默认 `agnes-2.5-flash`。未配置或服务不可用时使用与用户主题一致的本地兜底故事。
 - 图片模型：`src/lib/image-generator.ts`。普通角色按 `IMAGE_PROVIDER_ORDER` 使用 AGNES、OpenAI 官方（`openai`）、Orbitix 中转（`orbitix`）、DashScope、Hugging Face，或配置为 GPT Image 时使用 CPA；Pollinations 和 Cloudflare 已退出提供商分配与回退。上传参考图、家庭角色卡通形象、故事统一设定稿及包含照片角色的正文页面均使用 `IMAGE_TO_IMAGE_PROVIDER_ORDER`。设定稿按配置顺序尝试可用提供商；正文页面按权重分配，失败时仅在配置的参考图提供商之间回退，不再固定走 CPA。CPA 的 Gemini 图片模型继续使用 `chat/completions`；`gpt-image-*` 带参考图时自动使用支持多图的 `images/edits`，无参考图时使用 `images/generations`。可通过 `CPA_IMAGE_SIZE` 设置 GPT Image 输出尺寸，默认 `1024x1024`。参考图提供商可选择 `agnes`、`cpa`、`openai`、`orbitix`。`AGNES_API_KEY` 可配置多个逗号分隔的 key：绘本页面按页号稳定轮转到各 key（第 1 页用第 1 把、第 2 页用第 2 把），且每把 key 独立限流，从而并行提速并让同一页重试保持同一条生成路径。图片请求按 provider 做限流等待，未配置且允许 demo 时使用本地 SVG 演示图。
-- 音频：普通生成预览使用浏览器内置 `SpeechSynthesis`；绘本馆在用户点击朗读后调用 `src/app/api/audio/route.ts`，配置 `BAILIAN_TOKEN_KEY` 时优先使用 Token Plan 百炼 TTS，失败后直接回退 Edge；未配置 Token Plan 时保留 Gemini 2.5 → Gemini 3.1 → Edge 路由。带旁白视频复用同一音频接口。家庭真人声音默认关闭；显式启用后固定使用百炼 `qwen-audio-3.0-tts-plus`，不会静默替换成其他音色。
+- 音频：普通生成预览使用浏览器内置 `SpeechSynthesis`；绘本馆在用户点击朗读后调用 `src/app/api/audio/route.ts`，配置 `BAILIAN_TOKEN_KEY` 时优先使用 Token Plan 百炼 TTS，失败后直接回退 Edge；未配置 Token Plan 时保留 Gemini 2.5 → Gemini 3.1 → Edge 路由。带旁白视频复用同一音频接口。家庭真人声音默认关闭，启用后使用小米 MiMo 逐页生成视频旁白。
 
 `openai` 与 `orbitix` 使用独立配置，不共用 CPA 密钥；未配置密钥时自动跳过：
 
@@ -208,7 +208,7 @@ StoryBloom 以 MIT 许可证开放应用代码。仓库只保留公开的 AI 生
 | 故事生成 | 部署者配置的 OpenAI 兼容端点，未配置或失败时使用本地 fallback |
 | 插图生成 | AGNES、OpenAI、Orbitix、DashScope、Hugging Face、CPA；照片角色及设定稿按 `IMAGE_TO_IMAGE_PROVIDER_ORDER` 配置 |
 | 网页朗读 | 绘本馆优先 Token Plan 百炼 TTS；普通生成预览使用浏览器本机 SpeechSynthesis |
-| 视频旁白音频 | Token Plan 百炼 TTS（失败直达 Edge）；未配置时 Gemini 2.5 → Gemini 3.1 → Edge；家庭真人声音默认关闭，启用后固定百炼 |
+| 视频旁白音频 | Token Plan 百炼 TTS（失败直达 Edge）；未配置时 Gemini 2.5 → Gemini 3.1 → Edge；家庭真人声音默认关闭，启用后使用小米 MiMo |
 | 导出与分享 | Browser Canvas 长图、图片 ZIP、Supabase 分享快照 |
 | 绘本视频 | Remotion Web Renderer + WebCodecs，浏览器本地输出 MP4 |
 | 邮件订阅 | Resend + Supabase，双重确认与一键退订 |
@@ -274,7 +274,7 @@ pnpm dev
 
 访问 `http://localhost:3000`。
 
-本地不配置 API key 也能跑通基础流程：文本会使用与主题相关的本地 fallback，插图在没有可用提供商时使用 demo SVG，普通生成预览朗读使用当前设备的系统语音；绘本馆朗读和带旁白视频会按需使用无需 key 的 Edge TTS。要看真实文本或图片，需要配置相应 provider key。普通 Token Plan 绘本馆朗读与视频旁白使用独立的 `BAILIAN_TOKEN_KEY`；显式启用声音复刻后使用标准 `DASHSCOPE_API_KEY`，也可通过 `BAILIAN_VOICE_CLONING_API_KEY` 单独覆盖。
+本地不配置 API key 也能跑通基础流程：文本会使用与主题相关的本地 fallback，插图在没有可用提供商时使用 demo SVG，普通生成预览朗读使用当前设备的系统语音；绘本馆朗读和带旁白视频会按需使用无需 key 的 Edge TTS。要看真实文本或图片，需要配置相应 provider key。普通 Token Plan 绘本馆朗读与视频旁白使用独立的 `BAILIAN_TOKEN_KEY`。家庭角色旁白使用独立的服务端 `MIMO_API_KEY`。
 
 无 Key 不等于完全离线：公开图片和 Edge TTS 等仍可能需要网络，真实 AI 插图需要可用的图片服务。Supabase 登录、私有云同步、持久分享和邮件订阅需分别配置对应服务。完整变量说明见 [.env.example](.env.example)，仅在本机 `.env.local` 中填写凭据。
 
@@ -365,7 +365,7 @@ Vercel 需要在 `vercel.json` 中显式配置实际存在且鉴权的 worker/re
 
 配置 `BAILIAN_TOKEN_KEY` 时，视频旁白首先使用 Token Plan 的 `qwen-audio-3.0-tts-plus`：中文默认音色 `longanlingxin`，英文默认音色 `longanlufeng`，输出为 24 kHz MP3。未配置、空字符串或设置 `TOKEN_PLAN_TTS_ENABLED=0` 时会完全跳过；普通 Token Plan 请求失败时直接回退 Edge。可通过 `TOKEN_PLAN_TTS_VOICE_ZH`、`TOKEN_PLAN_TTS_VOICE_EN` 和 `TOKEN_PLAN_TTS_TIMEOUT_MS` 调整行为。服务端只接受可信的北京 OSS 音频地址，下载并验证 MP3 后再写入私有缓存，不会向前端暴露临时签名 URL。
 
-仅当 `NEXT_PUBLIC_FAMILY_VOICE_CLONING_ENABLED=1` 时，绑定真人声音的家庭角色才会进入专用视频旁白路径。视频逐页请求只提交 `familyCharacterId` 和登录令牌；服务端从私有 `family_character_voices` 表读取 `voice_id`，强制传给 `qwen-audio-3.0-tts-plus`。客户端不能提交任意 `voice_id`，响应也只返回安全标签。没有克隆声音或开关关闭时继续沿用原有视频旁白。家庭真人声音失败时会明确报错，不会回退为其他人物或系统音色；重新录制期间旧的已就绪声音仍可使用，生成结果跳过长期 `story-audio` 持久化缓存。
+家庭声音开关为 `NEXT_PUBLIC_FAMILY_VOICE_CLONING_ENABLED=1` 时，视频逐页提交家庭角色 ID、授权版本、登录令牌与本页文字。服务器验证角色归属和当前绑定，从私有 Storage 读取已授权的录音，核对指纹后交给 `mimo-v2.5-tts-voiceclone`。旁白以 24 kHz MP3 返回并跳过长期缓存。录音撤回、版本变化或 MiMo 失败会中止这次导出。
 
 配置 `GEMINI_API_KEY` 时，后续回退默认先使用价格更低的 `gemini-2.5-flash-preview-tts`，失败后尝试 `gemini-3.1-flash-tts-preview`：中文默认音色 `Leda`，英文默认音色 `Aoede`，Google 返回的 24 kHz、16-bit 单声道 PCM 会在服务端封装为 WAV。`GEMINI_API_KEY` 支持用英文逗号配置多个 key，例如 `key-1,key-2,key-3`；系统会去掉空格和重复项，并在每个 Gemini 模型内从左到右依次尝试全部 key。两个 Gemini 模型的全部 key 均失败时，系统自动回退到 `edge-tts`（中文 `zh-CN-XiaoxiaoNeural`、英文 `en-US-AnaNeural`、24 kHz MP3）。
 
@@ -459,7 +459,7 @@ curl -H "Authorization: Bearer YOUR_CRON_SECRET" \
 
 ## 家庭角色库
 
-已登录用户可在 `/family` 建立可复用的家庭角色。参考照片保存在 Supabase 私有 Storage，CPA Nano Banana 会先将照片转换为统一绘本形象。声音复刻默认关闭；只有部署者显式设置 `NEXT_PUBLIC_FAMILY_VOICE_CLONING_ENABLED=1` 并重新构建/部署后，人物角色才会显示录音入口并允许调用付费模型。启用后，浏览器通过 Web Audio 采集 10–60 秒单声道 PCM 并编码为 16-bit WAV，再上传到私有 `family-voice-samples` bucket；服务端会校验真实媒体容器、时长、采样率与 10MB 上限，签发 10 分钟临时 URL，再调用百炼 `voice-enrollment / create_voice`，固定绑定到 `qwen-audio-3.0-tts-plus`。创建返回 `voice_id` 后仍会通过 `query_voice` 等待状态进入 `OK`，`DEPLOYING` 保持审核中，`UNDEPLOYED` 会恢复旧声音或提示重新录制。关闭开关时不会创建音色，也不会在视频旁白中使用已绑定的真人声音；删除既有声音和账户数据清理仍然可用。网络响应中断留下的未引用上传会在 3 分钟安全窗口后自动对账清理。照片与声音都不会发送给 Resend，也不会进入公开分享快照。
+已登录用户可在 `/family` 建立可复用的家庭角色。参考照片保存在 Supabase 私有 Storage，CPA Nano Banana 会先将照片转换为统一绘本形象。声音复刻默认关闭。启用后可录制 10–60 秒的单声道 16 位 WAV。确认小米 MiMo 授权后，录音上传到私有 `family-voice-samples`，服务端校验容器、采样率、时长及 Base64 大小并保存样本指纹。绑定后，该角色作为主角的绘本视频会逐页使用此录音。兼容的旧 WAV 或 MP3 可在家庭角色页重新授权，其他旧格式可重新录制。
 
 1. 在同一个 Supabase 项目依次执行：
 
@@ -467,9 +467,10 @@ curl -H "Authorization: Bearer YOUR_CRON_SECRET" \
 supabase/migrations/202607120002_family_profiles.sql
 supabase/migrations/202608090003_family_character_voices.sql
 supabase/migrations/202608090004_family_character_voice_lifecycle.sql
+supabase/migrations/202611250001_mimo_family_voices.sql
 ```
 
-`202608090003` 新增 `family_character_voices` 和私有 `family-voice-samples` bucket；`202608090004` 是必须继续执行的生命周期升级：收紧为 WAV/MP3/M4A 与 10MB、加入私有样本清理队列和账户删除锁、阻止客户端绕过 provider 撤销直接级联删除角色，并把声音外键改为 `ON DELETE RESTRICT`。如果旧版 `202608090003` 已经手工部署，只需继续执行 `202608090004`，不要期待 Supabase 重跑旧迁移。`voice_id`、并发 claim token、旧音色/样本清理队列与恢复快照只有 service-role 可读写。用户可单独撤回真人声音；重新录制、删除角色和删除账户都会先按阿里云[声音复刻 HTTP API](https://help.aliyun.com/zh/model-studio/voice-clone-design-http-api)调用 `delete_voice`，确认私有样本已删除后才移除本地绑定。
+前三个迁移建立角色、私有声音表、存储策略和撤销队列。`202611250001` 支持 MiMo 的样本指纹与独立授权，保留旧百炼绑定。重新录制时，校验成功才原子替换旧绑定。用户可以撤回声音，删除角色或账户时也会清理私有样本和既有百炼音色。
 
 百炼没有承诺 `delete_voice` 幂等，也没有为当前接口定义“已不存在”的稳定错误码。因此新加入撤销队列的音色不会在同一次请求里仅凭短时 `list_voice` 缺席就视为已删除；失败状态会保留为可重试 tombstone，经过至少 15 分钟的第二观察窗后，后续请求才允许用完整列表缺席完成对账。这样既避免刚创建的音色因最终一致性成为孤儿，也让确实没有产生远端副作用的超时请求最终可以完成声音、角色或账户删除。
 2. 从 Supabase Project Settings → API 获取公开的 anon key（新项目也可能显示为 publishable key），配置其中一个：
@@ -479,10 +480,12 @@ NEXT_PUBLIC_SUPABASE_ANON_KEY=...
 # 或 NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY=...
 ```
 
-3. 为声音复刻配置标准百炼 API Key；浏览器不能接触这些服务端密钥。Token Plan 的 `BAILIAN_TOKEN_KEY` 不能用于 `voice-enrollment`：
+3. 在服务端配置 MiMo 旁白和录音入口。已有百炼音色的查询和撤销仍使用标准 DashScope 凭据。
 
 ```bash
 NEXT_PUBLIC_FAMILY_VOICE_CLONING_ENABLED=1
+MIMO_API_KEY=...
+# 旧百炼音色的状态查询和撤销
 DASHSCOPE_API_KEY=...
 # 可选：与图片等 DashScope 调用分开配置
 BAILIAN_VOICE_CLONING_API_KEY=...

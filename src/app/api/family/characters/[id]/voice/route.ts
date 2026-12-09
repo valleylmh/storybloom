@@ -3,17 +3,13 @@ import { randomUUID } from "node:crypto";
 import { z } from "zod";
 import {
   BailianVoiceCloningError,
-  createBailianClonedVoice,
   deleteBailianClonedVoice,
   discoverBailianClonedVoiceIdsSince,
-  listBailianClonedVoiceIds,
   queryBailianClonedVoice,
 } from "@/lib/bailian-voice-cloning-server";
 import { getSupabaseAdmin } from "@/lib/email/supabase-admin";
 import {
-  createFamilyVoiceReadySnapshot,
   parseFamilyVoiceReadySnapshot,
-  type FamilyVoiceReadySnapshot,
 } from "@/lib/family-character-voice-private-server";
 import {
   FamilyVoiceMediaError,
@@ -24,7 +20,6 @@ import {
   FAMILY_VOICE_AMBIGUOUS_ABSENCE_GRACE_MS,
   FAMILY_VOICE_MAX_SAMPLE_BYTES,
   FAMILY_VOICE_SAMPLE_BUCKET,
-  FAMILY_VOICE_SIGNED_URL_TTL_SECONDS,
   FAMILY_VOICE_TARGET_MODEL,
   areFamilyVoiceTypeAndExtensionCompatible,
   createFamilyVoiceEnrollmentPrefix,
@@ -39,6 +34,7 @@ import {
   AuthenticationError,
   requireAuthenticatedUser,
 } from "@/lib/supabase/server-auth";
+import { MimoFamilyVoiceError, readMimoVoiceSample } from "@/lib/mimo-family-voice-server";
 import { allowIpRequest } from "@/lib/request-rate-limit";
 
 export const runtime = "nodejs";
@@ -49,6 +45,8 @@ const requestSchema = z.object({
   sampleAudioPath: z.string().trim().min(1).max(512),
   sampleDurationSeconds: z.number().finite().min(10).max(60),
   consentConfirmed: z.literal(true),
+  consentVersion: z.literal(FAMILY_VOICE_CONSENT_VERSION),
+  reuseExisting: z.boolean().optional(),
 });
 
 const VOICE_SELECT = [
@@ -57,6 +55,7 @@ const VOICE_SELECT = [
   "user_id",
   "sample_audio_path",
   "sample_duration_seconds",
+  "sample_sha256",
   "voice_id",
   "target_model",
   "status",
@@ -85,6 +84,7 @@ type FamilyCharacterVoice = {
   user_id: string;
   sample_audio_path: string;
   sample_duration_seconds: number;
+  sample_sha256: string | null;
   voice_id: string | null;
   target_model: string;
   status: "processing" | "ready" | "failed" | "deleting";
@@ -223,11 +223,6 @@ function isDuplicateKeyError(error: unknown) {
   );
 }
 
-function safeFailureMessage(error: unknown) {
-  if (error instanceof BailianVoiceCloningError) return error.message;
-  return "声音创建失败，请稍后再试。";
-}
-
 function normalizeProviderVoiceIds(values: unknown[]) {
   return Array.from(
     new Set(
@@ -239,10 +234,6 @@ function normalizeProviderVoiceIds(values: unknown[]) {
       ),
     ),
   );
-}
-
-function isAmbiguousCreateFailure(error: unknown) {
-  return error instanceof BailianVoiceCloningError && error.ambiguous;
 }
 
 function normalizeOwnedSamplePaths(
@@ -671,12 +662,14 @@ async function removeVoiceSampleIfUnreferenced(
   try {
     const { data, error } = await getSupabaseAdmin()
       .from("family_character_voices")
-      .select("family_character_id")
+      .select("sample_audio_path,previous_ready_voice,retired_sample_paths")
       .eq("family_character_id", characterId)
       .eq("user_id", userId)
-      .eq("sample_audio_path", path)
-      .maybeSingle<{ family_character_id: string }>();
-    if (error || data) return false;
+      .maybeSingle<Pick<FamilyCharacterVoice, "sample_audio_path" | "previous_ready_voice" | "retired_sample_paths">>();
+    if (error) return false;
+    const previous = parseFamilyVoiceReadySnapshot(data?.previous_ready_voice, userId, characterId);
+    if (data?.sample_audio_path === path || previous?.sample_audio_path === path ||
+        data?.retired_sample_paths?.includes(path)) return false;
     return await removeVoiceSample(path);
   } catch {
     // If reference verification is unavailable, retaining the private sample is safer.
@@ -704,11 +697,7 @@ export async function POST(
   let sampleAudioPath = "";
   let samplePathOwned = false;
   let cleanupSampleAllowed = false;
-  let claimed = false;
-  let enrollmentAttemptId = "";
-  let createdVoiceId = "";
-  let existingVoice: FamilyCharacterVoice | null = null;
-  let recoverableReadyVoice: FamilyVoiceReadySnapshot | null = null;
+  let bindingWriteStarted = false;
 
   try {
     if (!isFamilyVoiceCloningEnabled()) {
@@ -734,6 +723,7 @@ export async function POST(
       throw new FamilyVoiceRouteError("录音文件路径无效。", 400);
     }
     samplePathOwned = true;
+    if (!process.env.MIMO_API_KEY?.trim()) throw new MimoFamilyVoiceError("家庭 MiMo 旁白尚未配置。", 503);
 
     const rateLimitAllowed = await allowIpRequest(request, {
       limit: getEnrollmentHourlyLimit(),
@@ -791,10 +781,11 @@ export async function POST(
       )
     ) {
       throw new FamilyVoiceRouteError(
-        "录音格式无效，请使用 WAV、MP3 或 M4A。",
+        "录音格式无效，请使用 WAV 或 MP3。",
         415,
       );
     }
+    const sample = await readMimoVoiceSample(sampleBlob);
     const inspectedSample = await inspectFamilyVoiceSample(
       sampleBlob,
       contentType,
@@ -807,7 +798,7 @@ export async function POST(
       .eq("user_id", user.id)
       .maybeSingle<FamilyCharacterVoice>();
     if (currentVoiceError) throw currentVoiceError;
-    existingVoice = currentVoice || null;
+    const existingVoice = currentVoice;
     if (
       existingVoice?.status === "processing" &&
       !isFamilyVoiceProcessingStale(existingVoice.updated_at)
@@ -833,415 +824,83 @@ export async function POST(
         409,
       );
     }
-    recoverableReadyVoice =
-      existingVoice?.status === "ready" && existingVoice.voice_id
-        ? createFamilyVoiceReadySnapshot({
-            sample_audio_path: existingVoice.sample_audio_path,
-            sample_duration_seconds: existingVoice.sample_duration_seconds,
-            voice_id: existingVoice.voice_id,
-            target_model: existingVoice.target_model,
-            provider_request_id: existingVoice.provider_request_id,
-            consent_confirmed_at: existingVoice.consent_confirmed_at,
-            consent_version: existingVoice.consent_version,
-          })
-        : parseFamilyVoiceReadySnapshot(
-            existingVoice?.previous_ready_voice,
-            user.id,
-            character.id,
-          );
+    if (body.reuseExisting && (existingVoice?.status !== "ready" ||
+        existingVoice.sample_audio_path !== sampleAudioPath)) {
+      throw new FamilyVoiceRouteError("角色录音已变化，请刷新后重新确认授权。", 409);
+    }
+    if (existingVoice?.retired_sample_paths?.includes(sampleAudioPath)) {
+      throw new FamilyVoiceRouteError("这段录音正在清理，请重新录制。", 409);
+    }
+    if (existingVoice?.status === "ready" &&
+        existingVoice.target_model === FAMILY_VOICE_TARGET_MODEL &&
+        existingVoice.consent_version === FAMILY_VOICE_CONSENT_VERSION &&
+        existingVoice.sample_audio_path === sampleAudioPath &&
+        existingVoice.sample_sha256 === sample.sha256) {
+      return NextResponse.json({ ok: true, status: "ready" });
+    }
 
-    const consentConfirmedAt = new Date().toISOString();
-    enrollmentAttemptId = randomUUID();
-    const carriedRetiredVoiceIds = normalizeProviderVoiceIds([
-      ...(existingVoice?.retired_voice_ids || []),
-      ...(existingVoice?.status !== "ready" && existingVoice?.voice_id
-        ? [existingVoice.voice_id]
-        : []),
-    ]);
-    const carriedRetiredSamplePaths = normalizeOwnedSamplePaths(
-      [
-        ...(existingVoice?.retired_sample_paths || []),
-        ...(existingVoice &&
-        existingVoice.status !== "ready" &&
-        existingVoice.sample_audio_path !== sampleAudioPath
-          ? [existingVoice.sample_audio_path]
-          : []),
-      ],
-      user.id,
-      character.id,
+    const previous = parseFamilyVoiceReadySnapshot(
+      existingVoice?.previous_ready_voice, user.id, character.id,
     );
-    const processingPayload = {
+    if (existingVoice?.previous_ready_voice && !previous) {
+      throw new FamilyVoiceRouteError("声音恢复状态无效，请联系支持。", 500);
+    }
+    const retiredVoiceIds = normalizeProviderVoiceIds([
+      ...(existingVoice?.retired_voice_ids || []), existingVoice?.voice_id, previous?.voice_id,
+    ]);
+    const retiredSamplePaths = normalizeOwnedSamplePaths([
+      ...(existingVoice?.retired_sample_paths || []), existingVoice?.sample_audio_path, previous?.sample_audio_path,
+    ], user.id, character.id).filter((path) => path !== sampleAudioPath);
+    const enrollmentAttemptId = randomUUID();
+    const binding = {
       family_character_id: character.id,
       profile_id: character.profile_id,
       user_id: user.id,
       sample_audio_path: sampleAudioPath,
-      sample_duration_seconds: Number(
-        inspectedSample.durationSeconds.toFixed(3),
-      ),
-      voice_id: null,
+      sample_duration_seconds: Number(inspectedSample.durationSeconds.toFixed(3)),
+      sample_sha256: sample.sha256,
       target_model: FAMILY_VOICE_TARGET_MODEL,
-      status: "processing",
+      status: "ready",
+      consent_confirmed_at: new Date().toISOString(),
+      consent_version: body.consentVersion,
+      enrollment_attempt_id: enrollmentAttemptId,
+      voice_id: null,
       error_message: null,
       provider_request_id: null,
-      enrollment_attempt_id: enrollmentAttemptId,
-      retired_voice_ids: carriedRetiredVoiceIds,
-      previous_ready_voice: recoverableReadyVoice,
-      retired_sample_paths: carriedRetiredSamplePaths,
       provider_voice_ids_before_attempt: null,
-      consent_confirmed_at: consentConfirmedAt,
-      consent_version: FAMILY_VOICE_CONSENT_VERSION,
+      previous_ready_voice: null,
+      retired_voice_ids: retiredVoiceIds,
+      retired_sample_paths: retiredSamplePaths,
     };
-
-    if (existingVoice) {
-      const { data: claimedVoice, error: claimError } = await supabase
-        .from("family_character_voices")
-        .update(processingPayload)
-        .eq("family_character_id", character.id)
-        .eq("user_id", user.id)
-        .eq("status", existingVoice.status)
-        .eq("sample_audio_path", existingVoice.sample_audio_path)
-        .eq("updated_at", existingVoice.updated_at)
-        .select("family_character_id,status")
-        .maybeSingle<{ family_character_id: string; status: string }>();
-      if (claimError) throw claimError;
-      if (!claimedVoice) {
-        throw new FamilyVoiceRouteError(
-          "声音状态已经变化，请刷新后再试。",
-          409,
-        );
-      }
-    } else {
-      const { data: claimedVoice, error: claimError } = await supabase
-        .from("family_character_voices")
-        .insert(processingPayload)
-        .select("family_character_id,status")
-        .maybeSingle<{ family_character_id: string; status: string }>();
-      if (isDuplicateKeyError(claimError)) {
-        throw new FamilyVoiceRouteError(
-          "这个家庭角色正在创建声音，请稍候。",
-          409,
-        );
-      }
-      if (claimError) throw claimError;
-      if (!claimedVoice) {
-        throw new FamilyVoiceRouteError("声音创建状态保存失败。", 500);
-      }
+    // Publish the validated sample and its cleanup queues in a single write.
+    // A failed or competing replacement must preserve the previous binding.
+    bindingWriteStarted = true;
+    const table = supabase.from("family_character_voices");
+    const mutation = existingVoice
+      ? table.update(binding)
+          .eq("family_character_id", character.id)
+          .eq("user_id", user.id)
+          .eq("status", existingVoice.status)
+          .eq("sample_audio_path", existingVoice.sample_audio_path)
+          .eq("updated_at", existingVoice.updated_at)
+          .eq("enrollment_attempt_id", existingVoice.enrollment_attempt_id)
+      : table.insert(binding);
+    const { data: saved, error: saveError } = await mutation
+      .select("family_character_id").maybeSingle();
+    if (isDuplicateKeyError(saveError) || saveError?.code === "55000" || (!saveError && !saved)) {
+      throw new FamilyVoiceRouteError("声音状态已经变化，请刷新后再试。", 409);
     }
-    claimed = true;
-
-    await cleanupRetiredSamplePaths(supabase, {
-      userId: user.id,
-      characterId: character.id,
-      status: "processing",
-      enrollmentAttemptId,
-      samplePaths: carriedRetiredSamplePaths,
-    });
-
-    const enrollmentPrefix = createFamilyVoiceEnrollmentPrefix(character.id);
-    const providerVoiceIdsBeforeAttempt = normalizeProviderVoiceIds([
-      ...(await listBailianClonedVoiceIds(enrollmentPrefix)),
-      existingVoice?.voice_id,
-      ...(existingVoice?.retired_voice_ids || []),
-      recoverableReadyVoice?.voice_id,
-    ]);
-    const { data: pendingVoice, error: snapshotError } = await supabase
-      .from("family_character_voices")
-      .update({
-        provider_voice_ids_before_attempt: providerVoiceIdsBeforeAttempt,
-      })
-      .eq("family_character_id", character.id)
-      .eq("user_id", user.id)
-      .eq("status", "processing")
-      .eq("sample_audio_path", sampleAudioPath)
-      .eq("enrollment_attempt_id", enrollmentAttemptId)
-      .select(VOICE_SELECT)
-      .maybeSingle<FamilyCharacterVoice>();
-    if (snapshotError) throw snapshotError;
-    if (!pendingVoice) {
-      throw new FamilyVoiceRouteError(
-        "声音创建状态已经变化，请刷新后重试。",
-        409,
-      );
-    }
-
-    const { data: signedData, error: signedError } = await supabase.storage
-      .from(FAMILY_VOICE_SAMPLE_BUCKET)
-      .createSignedUrl(
-        sampleAudioPath,
-        FAMILY_VOICE_SIGNED_URL_TTL_SECONDS,
-      );
-    const signedUrl = signedData?.signedUrl?.trim();
-    if (signedError || !signedUrl) {
-      throw new Error("Could not create a signed voice sample URL.");
-    }
-
-    let clonedVoice: { voiceId: string; requestId?: string };
-    try {
-      clonedVoice = await createBailianClonedVoice({
-        sampleUrl: signedUrl,
-        prefix: enrollmentPrefix,
-      });
-    } catch (error) {
-      if (!isAmbiguousCreateFailure(error)) throw error;
-      let discoveredVoiceIds: string[] | null = null;
-      try {
-        discoveredVoiceIds = await discoverBailianClonedVoiceIdsSince(
-          enrollmentPrefix,
-          providerVoiceIdsBeforeAttempt,
-        );
-      } catch {
-        // Keep the durable processing row. GET polling, explicit deletion and
-        // account deletion can reconcile the prefix later.
-      }
-      if (!discoveredVoiceIds || discoveredVoiceIds.length === 0) {
-        return NextResponse.json(
-          { ok: true, status: "processing" },
-          { status: 202 },
-        );
-      }
-      if (discoveredVoiceIds.length > 1) {
-        const restoredPreviousVoice = await cancelAmbiguousProcessingVoice(
-          supabase,
-          pendingVoice,
-          discoveredVoiceIds,
-          user.id,
-          character.id,
-        );
-        return NextResponse.json(
-          {
-            error: restoredPreviousVoice
-              ? "声音创建结果异常，已继续使用原来的真人声音。"
-              : "声音创建结果异常，请重新录制。",
-          },
-          { status: 502 },
-        );
-      }
-      clonedVoice = { voiceId: discoveredVoiceIds[0] };
-    }
-    createdVoiceId = clonedVoice.voiceId;
-    const { data: trackedVoice, error: saveError } = await supabase
-      .from("family_character_voices")
-      .update({
-        voice_id: clonedVoice.voiceId,
-        target_model: FAMILY_VOICE_TARGET_MODEL,
-        status: "processing",
-        error_message: null,
-        provider_request_id: clonedVoice.requestId || null,
-      })
-      .eq("family_character_id", character.id)
-      .eq("user_id", user.id)
-      .eq("status", "processing")
-      .eq("sample_audio_path", sampleAudioPath)
-      .eq("enrollment_attempt_id", enrollmentAttemptId)
-      .select(VOICE_SELECT)
-      .maybeSingle<FamilyCharacterVoice>();
     if (saveError) throw saveError;
-    if (!trackedVoice) {
-      throw new Error("Voice enrollment state changed before completion.");
-    }
-    if (await isAccountVoiceDeletionLocked(supabase, user.id)) {
-      throw new FamilyVoiceRouteError(
-        "账户数据删除已开始，本次声音创建已取消。",
-        409,
-      );
-    }
 
-    const finalization = await finalizeProcessingVoice(
-      supabase,
-      trackedVoice,
-      user.id,
-      character.id,
-    );
-    if (finalization.status === "processing") {
-      createdVoiceId = "";
-      return NextResponse.json(
-        { ok: true, status: "processing" },
-        { status: 202 },
-      );
-    }
-    if (finalization.status === "rejected") {
-      createdVoiceId = "";
-      return NextResponse.json(
-        {
-          error: finalization.restoredPreviousVoice
-            ? "新录音未通过百炼审核，已继续使用原来的真人声音。"
-            : "录音未通过百炼审核，请在安静环境中重新录制。",
-        },
-        { status: 422 },
-      );
-    }
-    createdVoiceId = "";
+    const cleanup = { userId: user.id, characterId: character.id, status: "ready" as const, enrollmentAttemptId };
+    await cleanupRetiredProviderVoices(supabase, { ...cleanup, retiredVoiceIds });
+    await cleanupRetiredSamplePaths(supabase, { ...cleanup, samplePaths: retiredSamplePaths });
     return NextResponse.json({ ok: true, status: "ready" });
   } catch (error) {
-    if (claimed && userId && characterId && sampleAudioPath) {
-      const supabase = getSupabaseAdmin();
-      const retainedProviderVoiceIds = normalizeProviderVoiceIds([
-        ...(existingVoice?.retired_voice_ids || []),
-        ...(existingVoice?.status !== "ready" && existingVoice?.voice_id
-          ? [existingVoice.voice_id]
-          : []),
-        createdVoiceId,
-      ]);
-      let retainedSamplePaths: string[] = [];
-      try {
-        retainedSamplePaths = normalizeOwnedSamplePaths(
-          [
-            ...(existingVoice?.retired_sample_paths || []),
-            ...(existingVoice &&
-            existingVoice.status !== "ready" &&
-            existingVoice.sample_audio_path !== sampleAudioPath
-              ? [existingVoice.sample_audio_path]
-              : []),
-            sampleAudioPath,
-          ],
-          userId,
-          characterId,
-        );
-      } catch {
-        // Preserve the original error; an explicit DELETE can diagnose and
-        // retry cleanup if stored lifecycle data is malformed.
-      }
-
-      if (recoverableReadyVoice) {
-        const readyVoiceToRestore = recoverableReadyVoice;
-        try {
-          const restoredRetiredProviderVoiceIds =
-            retainedProviderVoiceIds.filter(
-              (voiceId) => voiceId !== readyVoiceToRestore.voice_id,
-            );
-          const restoredRetiredSamplePaths = retainedSamplePaths.filter(
-            (path) => path !== readyVoiceToRestore.sample_audio_path,
-          );
-          const { data: restoredVoice } = await supabase
-            .from("family_character_voices")
-            .update({
-              sample_audio_path: readyVoiceToRestore.sample_audio_path,
-              sample_duration_seconds:
-                readyVoiceToRestore.sample_duration_seconds,
-              voice_id: readyVoiceToRestore.voice_id,
-              target_model: readyVoiceToRestore.target_model,
-              status: "ready",
-              error_message: null,
-              provider_request_id: readyVoiceToRestore.provider_request_id,
-              retired_voice_ids: restoredRetiredProviderVoiceIds,
-              previous_ready_voice: null,
-              retired_sample_paths: restoredRetiredSamplePaths,
-              provider_voice_ids_before_attempt: null,
-              consent_confirmed_at:
-                readyVoiceToRestore.consent_confirmed_at,
-              consent_version: readyVoiceToRestore.consent_version,
-            })
-            .eq("family_character_id", characterId)
-            .eq("user_id", userId)
-            .eq("status", "processing")
-            .eq("sample_audio_path", sampleAudioPath)
-            .eq("enrollment_attempt_id", enrollmentAttemptId)
-            .select("status")
-            .maybeSingle<{ status: "ready" }>();
-          if (restoredVoice) {
-            await cleanupRetiredProviderVoices(supabase, {
-              userId,
-              characterId,
-              status: "ready",
-              enrollmentAttemptId,
-              retiredVoiceIds: restoredRetiredProviderVoiceIds,
-            });
-            const remainingSamples = await cleanupRetiredSamplePaths(
-              supabase,
-              {
-                userId,
-                characterId,
-                status: "ready",
-                enrollmentAttemptId,
-                samplePaths: restoredRetiredSamplePaths,
-              },
-            );
-            cleanupSampleAllowed = !remainingSamples.includes(sampleAudioPath);
-          }
-        } catch {
-          // Keep the new sample if rollback cannot be confirmed.
-        }
-      } else {
-        try {
-          const requestId =
-            error instanceof BailianVoiceCloningError
-              ? error.requestId || null
-              : null;
-          const { data: failedVoice, error: failedVoiceError } = await supabase
-            .from("family_character_voices")
-            .update({
-              voice_id: null,
-              status: "failed",
-              error_message: safeFailureMessage(error),
-              provider_request_id: requestId,
-              retired_voice_ids: retainedProviderVoiceIds,
-              previous_ready_voice: null,
-              retired_sample_paths: retainedSamplePaths,
-              provider_voice_ids_before_attempt: null,
-            })
-            .eq("family_character_id", characterId)
-            .eq("user_id", userId)
-            .eq("status", "processing")
-            .eq("sample_audio_path", sampleAudioPath)
-            .eq("enrollment_attempt_id", enrollmentAttemptId)
-            .select("family_character_id")
-            .maybeSingle<{ family_character_id: string }>();
-          if (failedVoiceError) throw failedVoiceError;
-          if (failedVoice) {
-            const remainingProviderVoiceIds =
-              await cleanupRetiredProviderVoices(supabase, {
-                userId,
-                characterId,
-                status: "failed",
-                enrollmentAttemptId,
-                retiredVoiceIds: retainedProviderVoiceIds,
-              });
-            const remainingSamplePaths = await cleanupRetiredSamplePaths(
-              supabase,
-              {
-                userId,
-                characterId,
-                status: "failed",
-                enrollmentAttemptId,
-                samplePaths: retainedSamplePaths,
-              },
-            );
-            if (
-              remainingProviderVoiceIds.length === 0 &&
-              remainingSamplePaths.length === 0
-            ) {
-              const { data: deletedVoice, error: deleteError } = await supabase
-                .from("family_character_voices")
-                .delete()
-                .eq("family_character_id", characterId)
-                .eq("user_id", userId)
-                .eq("status", "failed")
-                .eq("enrollment_attempt_id", enrollmentAttemptId)
-                .select("family_character_id")
-                .maybeSingle<{ family_character_id: string }>();
-              if (deleteError) throw deleteError;
-              cleanupSampleAllowed = Boolean(deletedVoice);
-            }
-          }
-        } catch {
-          // Preserve the original enrollment failure. The claimed row remains
-          // the durable retry point for provider and Storage cleanup.
-        }
-      }
-    }
-
-    if (
-      !cleanupSampleAllowed &&
-      samplePathOwned &&
-      userId &&
-      characterId &&
-      sampleAudioPath
-    ) {
-      cleanupSampleAllowed = await removeVoiceSampleIfUnreferenced(
-        sampleAudioPath,
-        userId,
-        characterId,
-      );
+    // Unknown write results and concurrent requests are reconciled by the
+    // pending-upload sweep after its grace period.
+    if (!bindingWriteStarted && samplePathOwned && !(error instanceof FamilyVoiceRouteError && error.status === 409)) {
+      cleanupSampleAllowed = await removeVoiceSampleIfUnreferenced(sampleAudioPath, userId, characterId);
     }
 
     if (error instanceof AuthenticationError) {
@@ -1249,7 +908,7 @@ export async function POST(
     }
     if (error instanceof z.ZodError) {
       return errorResponse(
-        "声音创建请求参数无效。",
+        "请刷新页面，确认小米 MiMo 录音授权并检查提交的录音。",
         400,
         cleanupSampleAllowed,
       );
@@ -1261,7 +920,7 @@ export async function POST(
         cleanupSampleAllowed,
       );
     }
-    if (error instanceof BailianVoiceCloningError) {
+    if (error instanceof MimoFamilyVoiceError) {
       return errorResponse(
         error.message,
         error.status,

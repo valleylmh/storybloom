@@ -17,6 +17,7 @@ import {
   X,
 } from "@phosphor-icons/react";
 import { useAuth } from "@/hooks/useAuth";
+import { preparePrivateImage } from "@/lib/client-images";
 import { recordGuardianConsent } from "@/lib/auth/guardian-consent";
 import CharacterImageCropDialog, {
   getFamilyImageCropStyle,
@@ -55,10 +56,10 @@ import {
   type FamilyCharacterVoiceSafeRow,
 } from "@/lib/repositories/family-character-voice-repository";
 import {
-  getFamilyVoiceCanonicalExtension,
+  FAMILY_VOICE_CONSENT_VERSION,
+  FAMILY_VOICE_TARGET_MODEL,
   isFamilyVoiceCloningEnabled,
   isFamilyVoiceProcessingStale,
-  normalizeFamilyVoiceContentType,
 } from "@/lib/family-voice";
 import {
   forgetPendingFamilyVoiceUpload,
@@ -166,26 +167,20 @@ function getFamilyVoiceReconciliationStorage() {
 }
 
 async function cleanPhoto(file: File): Promise<Blob> {
-  if (
-    !["image/jpeg", "image/png", "image/webp"].includes(file.type) ||
-    file.size > 8 * 1024 * 1024
-  ) {
-    throw new Error("请选择 8MB 内的 JPG、PNG 或 WebP 图片");
+  try {
+    return await preparePrivateImage(file, { maxDimension: 1600, quality: 0.88 });
+  } catch (error) {
+    if (error instanceof Error && error.message === "invalid-private-image") {
+      throw new Error("请选择 8MB 内的 JPG、PNG 或 WebP 图片");
+    }
+    throw new Error("照片处理失败");
   }
-  const bitmap = await createImageBitmap(file);
-  const scale = Math.min(1, 1600 / Math.max(bitmap.width, bitmap.height));
-  const canvas = document.createElement("canvas");
-  canvas.width = Math.round(bitmap.width * scale);
-  canvas.height = Math.round(bitmap.height * scale);
-  canvas.getContext("2d")?.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
-  bitmap.close();
-  return new Promise((resolve, reject) =>
-    canvas.toBlob(
-      (blob) => (blob ? resolve(blob) : reject(new Error("照片处理失败"))),
-      "image/webp",
-      0.88,
-    ),
-  );
+}
+
+function canAuthorizeSavedRecording(voice: FamilyCharacterVoiceSafeRow) {
+  return voice.status === "ready" &&
+    voice.target_model !== FAMILY_VOICE_TARGET_MODEL &&
+    /\.(wav|mp3)$/i.test(voice.sample_audio_path);
 }
 
 export default function FamilyLibrary({ embedded = false }: { embedded?: boolean }) {
@@ -556,7 +551,7 @@ export default function FamilyLibrary({ embedded = false }: { embedded?: boolean
       !supabase ||
       !session ||
       !confirm(
-        `删除「${item.display_name}」的真人声音？这会删除私有录音，并请求阿里云百炼撤销克隆音色。`,
+        `删除「${item.display_name}」的真人声音？这会撤回旁白授权并删除私有录音。已创建的旧百炼音色也会一并撤销。`,
       )
     ) {
       return;
@@ -590,7 +585,10 @@ export default function FamilyLibrary({ embedded = false }: { embedded?: boolean
     }
   }
 
-  async function createVoice(recording: FamilyVoiceRecording) {
+  const selectedVoice = voiceCharacter ? voicesByCharacterId[voiceCharacter.id] : undefined;
+  const canReuseSample = !!selectedVoice && canAuthorizeSavedRecording(selectedVoice);
+
+  async function createVoice(recording: FamilyVoiceRecording | null) {
     if (!voiceCloningEnabled) {
       throw new Error("家庭真人声音功能暂未开放。");
     }
@@ -598,31 +596,20 @@ export default function FamilyLibrary({ embedded = false }: { embedded?: boolean
       throw new Error("登录状态已失效，请刷新页面后重新登录");
     }
     const character = voiceCharacter;
-    const contentType = normalizeFamilyVoiceContentType(recording.contentType);
-    if (!contentType) {
-      throw new Error("当前浏览器生成的录音格式不受支持，请更换浏览器后重试。");
-    }
-    const extension = getFamilyVoiceCanonicalExtension(contentType);
-    const sampleAudioPath = `${session.user.id}/${character.id}/${crypto.randomUUID()}.${extension}`;
-    const normalizedBlob = recording.blob.slice(
-      0,
-      recording.blob.size,
-      contentType,
-    );
+    const sampleAudioPath = recording
+      ? `${session.user.id}/${character.id}/${crypto.randomUUID()}.wav`
+      : canReuseSample ? selectedVoice.sample_audio_path : null;
+    if (!sampleAudioPath) throw new Error("请先录制一段声音。");
 
     setVoiceBusy(character.id);
     setNotice("");
     try {
-      await uploadFamilyVoiceSample(supabase, sampleAudioPath, normalizedBlob, {
-        contentType,
-      });
-      const reconciliationStorage = getFamilyVoiceReconciliationStorage();
-      if (reconciliationStorage) {
-        rememberPendingFamilyVoiceUpload(
-          reconciliationStorage,
-          session.user.id,
-          sampleAudioPath,
-        );
+      const reconciliationStorage = recording ? getFamilyVoiceReconciliationStorage() : null;
+      if (recording) {
+        await uploadFamilyVoiceSample(supabase, sampleAudioPath, recording.blob);
+        if (reconciliationStorage) {
+          rememberPendingFamilyVoiceUpload(reconciliationStorage, session.user.id, sampleAudioPath);
+        }
       }
       let response: Response;
       try {
@@ -634,7 +621,9 @@ export default function FamilyLibrary({ embedded = false }: { embedded?: boolean
           },
           body: JSON.stringify({
             sampleAudioPath,
-            sampleDurationSeconds: Number(recording.durationSeconds.toFixed(3)),
+            sampleDurationSeconds: recording ? Number(recording.durationSeconds.toFixed(3)) : selectedVoice?.sample_duration_seconds,
+            consentVersion: FAMILY_VOICE_CONSENT_VERSION,
+            reuseExisting: !recording,
             consentConfirmed: true,
           }),
         });
@@ -651,7 +640,7 @@ export default function FamilyLibrary({ embedded = false }: { embedded?: boolean
           }
         | null;
       if (!response.ok) {
-        if (body?.cleanupSample === true) {
+        if (recording && body?.cleanupSample === true) {
           try {
             await removeFamilyVoiceSamples(supabase, [sampleAudioPath]);
             if (reconciliationStorage) {
@@ -673,8 +662,6 @@ export default function FamilyLibrary({ embedded = false }: { embedded?: boolean
         throw new Error(body?.error || "声音创建失败，请稍后重试。");
       }
 
-      const isStillProcessing =
-        response.status === 202 || body?.status === "processing";
       if (reconciliationStorage) {
         forgetPendingFamilyVoiceUpload(
           reconciliationStorage,
@@ -691,13 +678,9 @@ export default function FamilyLibrary({ embedded = false }: { embedded?: boolean
       }
       setVoiceCharacter(null);
       setNotice(
-        isStillProcessing
-          ? refreshFailed
-            ? `「${character.display_name}」的真人声音已提交，正在审核中。角色状态暂未刷新，请稍后重新打开页面查看。`
-            : `「${character.display_name}」的真人声音已提交，正在审核中。审核通过后会自动用于这个角色的绘本视频旁白。`
-          : refreshFailed
-            ? `「${character.display_name}」的真人声音已创建。角色状态暂未刷新，请重新打开页面查看。`
-            : `「${character.display_name}」的真人声音已创建，将用于这个角色的绘本视频旁白。`,
+        refreshFailed
+          ? "录音已绑定，请刷新查看角色状态。"
+          : `「${character.display_name}」的录音已绑定，生成绘本视频时将使用 MiMo 旁白。`,
       );
     } finally {
       setVoiceBusy(undefined);
@@ -781,6 +764,10 @@ export default function FamilyLibrary({ embedded = false }: { embedded?: boolean
             generationCount,
           );
           const voice = voicesByCharacterId[item.id];
+          const canAuthorizeSaved = !!voice && canAuthorizeSavedRecording(voice);
+          const readyVoiceLabel = voice?.target_model === FAMILY_VOICE_TARGET_MODEL
+            ? "MiMo 真人旁白已就绪"
+            : canAuthorizeSaved ? "旧录音需确认 MiMo 授权" : "请重新录制以使用 MiMo 旁白";
           const voiceProcessingStale =
             voice?.status === "processing" &&
             isFamilyVoiceProcessingStale(voice.updated_at);
@@ -858,7 +845,7 @@ export default function FamilyLibrary({ embedded = false }: { embedded?: boolean
                       <Microphone size={15} />
                     )}
                     {voice.status === "ready"
-                      ? "真人声音已就绪"
+                      ? readyVoiceLabel
                       : voice.status === "deleting"
                         ? "真人声音正在删除或等待重试"
                       : voice.status === "processing"
@@ -911,7 +898,7 @@ export default function FamilyLibrary({ embedded = false }: { embedded?: boolean
                           <Microphone />
                         )}
                         {voice?.status === "ready"
-                          ? "重新录制声音"
+                          ? canAuthorizeSaved ? "授权 MiMo 配音" : "重新录制声音"
                           : voice?.status === "deleting"
                             ? "声音正在删除"
                           : voice?.status === "failed"
@@ -976,6 +963,7 @@ export default function FamilyLibrary({ embedded = false }: { embedded?: boolean
         <FamilyVoiceDialog
           characterName={voiceCharacter.display_name}
           busy={voiceBusy === voiceCharacter.id}
+          canReuseSample={canReuseSample}
           hasExistingVoice={
             voicesByCharacterId[voiceCharacter.id]?.status === "ready"
           }
