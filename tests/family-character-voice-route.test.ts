@@ -3,10 +3,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 const mocks = vi.hoisted(() => ({
   requireAuthenticatedUser: vi.fn(),
   getSupabaseAdmin: vi.fn(),
-  createBailianClonedVoice: vi.fn(),
   deleteBailianClonedVoice: vi.fn(),
   discoverBailianClonedVoiceIdsSince: vi.fn(),
-  listBailianClonedVoiceIds: vi.fn(),
   queryBailianClonedVoice: vi.fn(),
   allowIpRequest: vi.fn(),
   inspectFamilyVoiceSample: vi.fn(),
@@ -46,16 +44,15 @@ vi.mock("@/lib/bailian-voice-cloning-server", async (importOriginal) => {
   >();
   return {
     ...actual,
-    createBailianClonedVoice: mocks.createBailianClonedVoice,
     deleteBailianClonedVoice: mocks.deleteBailianClonedVoice,
     discoverBailianClonedVoiceIdsSince:
       mocks.discoverBailianClonedVoiceIdsSince,
-    listBailianClonedVoiceIds: mocks.listBailianClonedVoiceIds,
     queryBailianClonedVoice: mocks.queryBailianClonedVoice,
   };
 });
 
 import { BailianVoiceCloningError } from "@/lib/bailian-voice-cloning-server";
+import { FAMILY_VOICE_CONSENT_VERSION, FAMILY_VOICE_TARGET_MODEL } from "@/lib/family-voice";
 import { DELETE, GET, POST } from "@/app/api/family/characters/[id]/voice/route";
 
 const CHARACTER_ID = "11111111-1111-4111-8111-111111111111";
@@ -232,6 +229,7 @@ async function callRoute(
     sampleAudioPath: SAMPLE_PATH,
     sampleDurationSeconds: 20,
     consentConfirmed: true,
+    consentVersion: FAMILY_VOICE_CONSENT_VERSION,
   },
 ) {
   return POST(
@@ -249,13 +247,8 @@ describe("family character voice route", () => {
     vi.clearAllMocks();
     mocks.requireAuthenticatedUser.mockResolvedValue({ id: USER_ID });
     mocks.allowIpRequest.mockResolvedValue(true);
-    mocks.createBailianClonedVoice.mockResolvedValue({
-      voiceId: "new-voice-id",
-      requestId: "request-new",
-    });
     mocks.deleteBailianClonedVoice.mockResolvedValue({});
     mocks.discoverBailianClonedVoiceIdsSince.mockResolvedValue([]);
-    mocks.listBailianClonedVoiceIds.mockResolvedValue([]);
     mocks.queryBailianClonedVoice.mockResolvedValue({ status: "OK" });
     mocks.inspectFamilyVoiceSample.mockResolvedValue({
       durationSeconds: 19.75,
@@ -264,9 +257,11 @@ describe("family character voice route", () => {
     process.env.BAILIAN_VOICE_ABSENCE_RECHECK_MS = "1";
     process.env.FAMILY_VOICE_SAMPLE_READ_RETRY_MS = "1";
     process.env.NEXT_PUBLIC_FAMILY_VOICE_CLONING_ENABLED = "1";
+    vi.stubEnv("MIMO_API_KEY", "test-key");
   });
 
   afterEach(() => {
+    vi.unstubAllEnvs();
     delete process.env.BAILIAN_VOICE_ABSENCE_RECHECK_MS;
     delete process.env.FAMILY_VOICE_SAMPLE_READ_RETRY_MS;
     delete process.env.NEXT_PUBLIC_FAMILY_VOICE_CLONING_ENABLED;
@@ -282,7 +277,7 @@ describe("family character voice route", () => {
     expect(body.error).toContain("暂未开放");
     expect(mocks.requireAuthenticatedUser).not.toHaveBeenCalled();
     expect(mocks.getSupabaseAdmin).not.toHaveBeenCalled();
-    expect(mocks.createBailianClonedVoice).not.toHaveBeenCalled();
+    expect(mocks.queryBailianClonedVoice).not.toHaveBeenCalled();
   });
 
   it("requires explicit consent before touching storage or the provider", async () => {
@@ -293,11 +288,12 @@ describe("family character voice route", () => {
       sampleAudioPath: SAMPLE_PATH,
       sampleDurationSeconds: 20,
       consentConfirmed: false,
+      consentVersion: FAMILY_VOICE_CONSENT_VERSION,
     });
 
     expect(response.status).toBe(400);
     expect(setup.admin.from).not.toHaveBeenCalled();
-    expect(mocks.createBailianClonedVoice).not.toHaveBeenCalled();
+    expect(mocks.queryBailianClonedVoice).not.toHaveBeenCalled();
   });
 
   it("rate limits repeated enrollment attempts and authorizes orphan cleanup", async () => {
@@ -313,7 +309,7 @@ describe("family character voice route", () => {
     expect(body.cleanupSample).toBe(true);
     expect(setup.storageBucket.download).not.toHaveBeenCalled();
     expect(setup.state.removes).toContainEqual([SAMPLE_PATH]);
-    expect(mocks.createBailianClonedVoice).not.toHaveBeenCalled();
+    expect(mocks.queryBailianClonedVoice).not.toHaveBeenCalled();
   });
 
   it("rejects paths outside the authenticated user's exact character folder", async () => {
@@ -324,11 +320,12 @@ describe("family character voice route", () => {
       sampleAudioPath: `${USER_ID}/${CHARACTER_ID}/nested/sample.wav`,
       sampleDurationSeconds: 20,
       consentConfirmed: true,
+      consentVersion: FAMILY_VOICE_CONSENT_VERSION,
     });
 
     expect(response.status).toBe(400);
     expect(setup.admin.from).not.toHaveBeenCalled();
-    expect(mocks.createBailianClonedVoice).not.toHaveBeenCalled();
+    expect(mocks.queryBailianClonedVoice).not.toHaveBeenCalled();
   });
 
   it("allows only person characters", async () => {
@@ -348,7 +345,7 @@ describe("family character voice route", () => {
     expect(response.status).toBe(400);
     expect(body.error).toContain("人物角色");
     expect(setup.storageBucket.download).not.toHaveBeenCalled();
-    expect(mocks.createBailianClonedVoice).not.toHaveBeenCalled();
+    expect(mocks.queryBailianClonedVoice).not.toHaveBeenCalled();
   });
 
   it("blocks enrollment while an account voice-deletion lock exists", async () => {
@@ -360,9 +357,9 @@ describe("family character voice route", () => {
 
     expect(response.status).toBe(409);
     expect(body.error).toContain("账户数据正在删除");
-    expect(body.cleanupSample).toBe(true);
+    expect(body.cleanupSample).toBeUndefined();
     expect(setup.storageBucket.download).not.toHaveBeenCalled();
-    expect(mocks.createBailianClonedVoice).not.toHaveBeenCalled();
+    expect(mocks.queryBailianClonedVoice).not.toHaveBeenCalled();
   });
 
   it("rejects a MIME/extension mismatch before claiming processing", async () => {
@@ -376,7 +373,7 @@ describe("family character voice route", () => {
     expect(response.status).toBe(415);
     expect(setup.state.inserts).toHaveLength(0);
     expect(setup.state.updates).toHaveLength(0);
-    expect(mocks.createBailianClonedVoice).not.toHaveBeenCalled();
+    expect(mocks.queryBailianClonedVoice).not.toHaveBeenCalled();
   });
 
   it("retries a just-uploaded private sample before starting enrollment", async () => {
@@ -404,7 +401,7 @@ describe("family character voice route", () => {
 
     expect(response.status).toBe(200);
     expect(setup.storageBucket.download).toHaveBeenCalledTimes(2);
-    expect(mocks.createBailianClonedVoice).toHaveBeenCalledOnce();
+    expect(mocks.queryBailianClonedVoice).not.toHaveBeenCalled();
   });
 
   it("returns a retryable storage-sync error after repeated missing-object reads", async () => {
@@ -424,276 +421,29 @@ describe("family character voice route", () => {
     expect(response.status).toBe(503);
     expect(body.error).toContain("尚未同步完成");
     expect(setup.storageBucket.download).toHaveBeenCalledTimes(4);
-    expect(mocks.createBailianClonedVoice).not.toHaveBeenCalled();
+    expect(mocks.queryBailianClonedVoice).not.toHaveBeenCalled();
     warn.mockRestore();
   });
 
-  it("claims processing, uses a 10-minute signed URL, and hides sensitive IDs", async () => {
-    const setup = createAdmin({
-      voiceSingles: [
-        { data: null, error: null },
-        { data: { family_character_id: CHARACTER_ID, status: "processing" }, error: null },
-        { data: createPendingVoiceRecord(), error: null },
-        { data: createTrackedVoiceRecord(), error: null },
-        { data: { status: "ready" }, error: null },
-      ],
-    });
+  it("binds the validated sample with MiMo-specific consent without registering a remote voice", async () => {
+    const setup = createAdmin();
     mocks.getSupabaseAdmin.mockReturnValue(setup.admin);
-
     const response = await callRoute();
-    const body = await response.json();
-
-    expect(response.status).toBe(200);
-    expect(body).toEqual({ ok: true, status: "ready" });
-    expect(body.voice_id).toBeUndefined();
-    expect(body.sampleAudioPath).toBeUndefined();
-    expect(setup.state.inserts[0]).toMatchObject({
-      family_character_id: CHARACTER_ID,
-      user_id: USER_ID,
-      sample_audio_path: SAMPLE_PATH,
-      sample_duration_seconds: 19.75,
-      status: "processing",
-      voice_id: null,
-      consent_version: "2026-08",
-      enrollment_attempt_id: expect.any(String),
-    });
-    expect(setup.storageBucket.createSignedUrl).toHaveBeenCalledWith(
-      SAMPLE_PATH,
-      600,
-    );
-    expect(mocks.inspectFamilyVoiceSample).toHaveBeenCalledWith(
-      expect.any(Blob),
-      "audio/wav",
-    );
-    expect(mocks.createBailianClonedVoice).toHaveBeenCalledWith({
-      sampleUrl:
-        "https://storage.example.test/signed/sample.wav?token=private",
-      prefix: "sb11111111",
-    });
-    expect(mocks.listBailianClonedVoiceIds).toHaveBeenCalledWith(
-      "sb11111111",
-    );
-    expect(setup.state.updates).toContainEqual(
-      expect.objectContaining({ provider_voice_ids_before_attempt: [] }),
-    );
-    expect(
-      mocks.listBailianClonedVoiceIds.mock.invocationCallOrder[0],
-    ).toBeLessThan(
-      mocks.createBailianClonedVoice.mock.invocationCallOrder[0],
-    );
-    expect(setup.state.updates).toContainEqual(expect.objectContaining({
-      voice_id: "new-voice-id",
-      status: "processing",
-      provider_request_id: "request-new",
-    }));
-    expect(setup.state.updates).toContainEqual(expect.objectContaining({
-      status: "ready",
-      previous_ready_voice: null,
-    }));
-    expect(setup.state.eqCalls).toContainEqual([
-      "enrollment_attempt_id",
-      setup.state.inserts[0].enrollment_attempt_id,
-    ]);
-  });
-
-  it("keeps a newly created provider voice processing until query_voice reports OK", async () => {
-    const setup = createAdmin({
-      voiceSingles: [
-        { data: null, error: null },
-        {
-          data: { family_character_id: CHARACTER_ID, status: "processing" },
-          error: null,
-        },
-        { data: createPendingVoiceRecord(), error: null },
-        { data: createTrackedVoiceRecord(), error: null },
-      ],
-    });
-    mocks.getSupabaseAdmin.mockReturnValue(setup.admin);
-    mocks.queryBailianClonedVoice.mockResolvedValue({ status: "DEPLOYING" });
-
-    const response = await callRoute();
-
-    expect(response.status).toBe(202);
-    expect(await response.json()).toEqual({ ok: true, status: "processing" });
-    expect(setup.state.updates).not.toContainEqual(
-      expect.objectContaining({ status: "ready" }),
-    );
-  });
-
-  it("recovers one provider voice after an ambiguous create response", async () => {
-    const providerSnapshot = ["existing-before-attempt"];
-    const recoveredVoiceId = "recovered-after-timeout";
-    const setup = createAdmin({
-      voiceSingles: [
-        { data: null, error: null },
-        {
-          data: { family_character_id: CHARACTER_ID, status: "processing" },
-          error: null,
-        },
-        {
-          data: createPendingVoiceRecord({
-            provider_voice_ids_before_attempt: providerSnapshot,
-          }),
-          error: null,
-        },
-        {
-          data: createTrackedVoiceRecord({
-            voice_id: recoveredVoiceId,
-            provider_request_id: null,
-            provider_voice_ids_before_attempt: providerSnapshot,
-          }),
-          error: null,
-        },
-        { data: { status: "ready" }, error: null },
-      ],
-    });
-    mocks.getSupabaseAdmin.mockReturnValue(setup.admin);
-    mocks.listBailianClonedVoiceIds.mockResolvedValue(providerSnapshot);
-    mocks.createBailianClonedVoice.mockRejectedValue(
-      new BailianVoiceCloningError("provider response lost", 504, {
-        ambiguous: true,
-      }),
-    );
-    mocks.discoverBailianClonedVoiceIdsSince.mockResolvedValue([
-      recoveredVoiceId,
-    ]);
-
-    const response = await callRoute();
-
-    expect(response.status).toBe(200);
     expect(await response.json()).toEqual({ ok: true, status: "ready" });
-    expect(mocks.discoverBailianClonedVoiceIdsSince).toHaveBeenCalledWith(
-      "sb11111111",
-      providerSnapshot,
-    );
-    expect(setup.state.updates).toContainEqual(
-      expect.objectContaining({
-        voice_id: recoveredVoiceId,
-        provider_request_id: null,
-      }),
-    );
-    expect(mocks.queryBailianClonedVoice).toHaveBeenCalledWith(
-      recoveredVoiceId,
-    );
+    expect(setup.state.inserts[0]).toMatchObject({
+      target_model: FAMILY_VOICE_TARGET_MODEL, voice_id: null, status: "ready",
+      sample_audio_path: SAMPLE_PATH, sample_duration_seconds: 19.75,
+      sample_sha256: expect.stringMatching(/^[a-f0-9]{64}$/),
+      consent_version: FAMILY_VOICE_CONSENT_VERSION,
+    });
+    expect(setup.storageBucket.createSignedUrl).not.toHaveBeenCalled();
+    expect(mocks.queryBailianClonedVoice).not.toHaveBeenCalled();
   });
 
-  it("keeps an ambiguous create retryable when no new provider voice is visible yet", async () => {
-    const providerSnapshot = ["existing-before-attempt"];
-    const setup = createAdmin({
-      voiceSingles: [
-        { data: null, error: null },
-        {
-          data: { family_character_id: CHARACTER_ID, status: "processing" },
-          error: null,
-        },
-        {
-          data: createPendingVoiceRecord({
-            provider_voice_ids_before_attempt: providerSnapshot,
-          }),
-          error: null,
-        },
-      ],
-    });
-    mocks.getSupabaseAdmin.mockReturnValue(setup.admin);
-    mocks.listBailianClonedVoiceIds.mockResolvedValue(providerSnapshot);
-    mocks.createBailianClonedVoice.mockRejectedValue(
-      new BailianVoiceCloningError("provider response lost", 504, {
-        ambiguous: true,
-      }),
-    );
-    mocks.discoverBailianClonedVoiceIdsSince.mockResolvedValue([]);
-
-    const response = await callRoute();
-
-    expect(response.status).toBe(202);
-    expect(await response.json()).toEqual({ ok: true, status: "processing" });
-    expect(setup.state.updates).toContainEqual(
-      expect.objectContaining({
-        provider_voice_ids_before_attempt: providerSnapshot,
-      }),
-    );
-    expect(mocks.deleteBailianClonedVoice).not.toHaveBeenCalled();
-    expect(setup.state.deletes).toBe(0);
-    expect(setup.state.removes).toHaveLength(0);
-  });
-
-  it("cancels every newly discovered voice when an ambiguous create yields multiple IDs", async () => {
-    const setup = createAdmin({
-      voiceSingles: [
-        { data: null, error: null },
-        {
-          data: { family_character_id: CHARACTER_ID, status: "processing" },
-          error: null,
-        },
-        { data: createPendingVoiceRecord(), error: null },
-        { data: { status: "failed" }, error: null },
-      ],
-    });
-    mocks.getSupabaseAdmin.mockReturnValue(setup.admin);
-    mocks.createBailianClonedVoice.mockRejectedValue(
-      new BailianVoiceCloningError("provider response lost", 504, {
-        ambiguous: true,
-      }),
-    );
-    mocks.discoverBailianClonedVoiceIdsSince.mockResolvedValue([
-      "ambiguous-voice-a",
-      "ambiguous-voice-b",
-    ]);
-
-    const response = await callRoute();
-    const body = await response.json();
-
-    expect(response.status).toBe(502);
-    expect(body.error).toContain("重新录制");
-    expect(mocks.deleteBailianClonedVoice).toHaveBeenCalledWith(
-      "ambiguous-voice-a",
-      { allowListAbsenceConfirmation: false },
-    );
-    expect(mocks.deleteBailianClonedVoice).toHaveBeenCalledWith(
-      "ambiguous-voice-b",
-      { allowListAbsenceConfirmation: false },
-    );
-    expect(setup.state.updates).toContainEqual(
-      expect.objectContaining({
-        status: "failed",
-        provider_voice_ids_before_attempt: null,
-      }),
-    );
-    expect(setup.state.removes).toContainEqual([SAMPLE_PATH]);
-  });
-
-  it("does not revoke ambiguous candidates until their cleanup queue is durable", async () => {
-    const setup = createAdmin({
-      voiceSingles: [
-        { data: null, error: null },
-        {
-          data: { family_character_id: CHARACTER_ID, status: "processing" },
-          error: null,
-        },
-        { data: createPendingVoiceRecord(), error: null },
-        { data: null, error: { message: "database unavailable" } },
-      ],
-    });
-    mocks.getSupabaseAdmin.mockReturnValue(setup.admin);
-    mocks.createBailianClonedVoice.mockRejectedValue(
-      new BailianVoiceCloningError("provider response lost", 504, {
-        ambiguous: true,
-      }),
-    );
-    mocks.discoverBailianClonedVoiceIdsSince.mockResolvedValue([
-      "ambiguous-voice-a",
-      "ambiguous-voice-b",
-    ]);
-
-    const response = await callRoute();
-
-    expect(response.status).toBe(500);
-    expect(setup.state.updates).toContainEqual(
-      expect.objectContaining({
-        retired_voice_ids: ["ambiguous-voice-a", "ambiguous-voice-b"],
-      }),
-    );
-    expect(mocks.deleteBailianClonedVoice).not.toHaveBeenCalled();
+  it("rejects previously deployed clients that only confirmed Bailian consent", async () => {
+    const response = await callRoute({sampleAudioPath: SAMPLE_PATH, sampleDurationSeconds: 20, consentConfirmed: true});
+    expect(response.status).toBe(400);
+    expect(mocks.getSupabaseAdmin).not.toHaveBeenCalled();
   });
 
   it("lets the authenticated status endpoint finish a provider-approved voice", async () => {
@@ -818,17 +568,6 @@ describe("family character voice route", () => {
     };
     const setup = createAdmin({
       voiceSingles: [
-        { data: oldVoice, error: null },
-        {
-          data: { family_character_id: CHARACTER_ID, status: "processing" },
-          error: null,
-        },
-        {
-          data: createPendingVoiceRecord({
-            previous_ready_voice: previousReadyVoice,
-          }),
-          error: null,
-        },
         {
           data: createTrackedVoiceRecord({
             previous_ready_voice: previousReadyVoice,
@@ -841,11 +580,11 @@ describe("family character voice route", () => {
     mocks.getSupabaseAdmin.mockReturnValue(setup.admin);
     mocks.queryBailianClonedVoice.mockResolvedValue({ status: "UNDEPLOYED" });
 
-    const response = await callRoute();
+    const response = await GET(new Request("http://localhost/voice"), { params: Promise.resolve({ id: CHARACTER_ID }) });
     const body = await response.json();
 
-    expect(response.status).toBe(422);
-    expect(body.error).toContain("继续使用原来的真人声音");
+    expect(response.status).toBe(200);
+    expect(body).toMatchObject({ status: "ready", rejected: true });
     expect(mocks.deleteBailianClonedVoice).toHaveBeenCalledWith(
       "new-voice-id",
       { allowListAbsenceConfirmation: false },
@@ -860,232 +599,32 @@ describe("family character voice route", () => {
     expect(setup.state.removes).toContainEqual([SAMPLE_PATH]);
   });
 
-  it("restores the old ready voice and removes the new sample when re-recording fails", async () => {
-    const oldVoice = createVoiceRecord();
-    const setup = createAdmin({
-      voiceSingles: [
-        { data: oldVoice, error: null },
-        { data: { family_character_id: CHARACTER_ID, status: "processing" }, error: null },
-        {
-          data: createPendingVoiceRecord({
-            previous_ready_voice: {
-              sample_audio_path: oldVoice.sample_audio_path,
-              sample_duration_seconds: oldVoice.sample_duration_seconds,
-              voice_id: oldVoice.voice_id,
-              target_model: oldVoice.target_model,
-              provider_request_id: oldVoice.provider_request_id,
-              consent_confirmed_at: oldVoice.consent_confirmed_at,
-              consent_version: oldVoice.consent_version,
-            },
-          }),
-          error: null,
-        },
-        { data: { status: "ready", voice_id: "old-voice-id" }, error: null },
-      ],
-    });
+  it("reuses a previously saved WAV with renewed consent and retires the legacy provider ID", async () => {
+    const existing = createVoiceRecord({ sample_audio_path: SAMPLE_PATH });
+    const setup = createAdmin({voiceSingles: [{ data: existing, error: null }]});
     mocks.getSupabaseAdmin.mockReturnValue(setup.admin);
-    mocks.createBailianClonedVoice.mockRejectedValue(
-      new BailianVoiceCloningError("百炼声音复刻服务暂时不可用。", 502),
-    );
-
-    const response = await callRoute();
-
-    expect(response.status).toBe(502);
-    expect(setup.state.updates).toContainEqual(expect.objectContaining({
-      sample_audio_path: oldVoice.sample_audio_path,
-      voice_id: "old-voice-id",
-      status: "ready",
-      provider_request_id: "old-request-id",
-    }));
-    expect(setup.state.removes).toContainEqual([SAMPLE_PATH]);
-  });
-
-  it("revokes the superseded provider voice after a re-recording succeeds", async () => {
-    const oldVoice = createVoiceRecord();
-    const setup = createAdmin({
-      voiceSingles: [
-        { data: oldVoice, error: null },
-        { data: { family_character_id: CHARACTER_ID, status: "processing" }, error: null },
-        {
-          data: createPendingVoiceRecord({
-            previous_ready_voice: {
-              sample_audio_path: oldVoice.sample_audio_path,
-              sample_duration_seconds: oldVoice.sample_duration_seconds,
-              voice_id: oldVoice.voice_id,
-              target_model: oldVoice.target_model,
-              provider_request_id: oldVoice.provider_request_id,
-              consent_confirmed_at: oldVoice.consent_confirmed_at,
-              consent_version: oldVoice.consent_version,
-            },
-          }),
-          error: null,
-        },
-        {
-          data: createTrackedVoiceRecord({
-            previous_ready_voice: {
-              sample_audio_path: oldVoice.sample_audio_path,
-              sample_duration_seconds: oldVoice.sample_duration_seconds,
-              voice_id: oldVoice.voice_id,
-              target_model: oldVoice.target_model,
-              provider_request_id: oldVoice.provider_request_id,
-              consent_confirmed_at: oldVoice.consent_confirmed_at,
-              consent_version: oldVoice.consent_version,
-            },
-          }),
-          error: null,
-        },
-        { data: { status: "ready" }, error: null },
-      ],
+    const response = await callRoute({
+      sampleAudioPath: SAMPLE_PATH, sampleDurationSeconds: 20, consentConfirmed: true,
+      consentVersion: FAMILY_VOICE_CONSENT_VERSION, reuseExisting: true,
     });
-    mocks.getSupabaseAdmin.mockReturnValue(setup.admin);
-
-    const response = await callRoute();
-
     expect(response.status).toBe(200);
-    expect(setup.state.updates).toContainEqual(
-      expect.objectContaining({
-        provider_voice_ids_before_attempt: ["old-voice-id"],
-      }),
-    );
-    expect(mocks.deleteBailianClonedVoice).toHaveBeenCalledWith(
-      "old-voice-id",
-      { allowListAbsenceConfirmation: false },
-    );
-    expect(setup.state.updates).toContainEqual(
-      expect.objectContaining({ retired_voice_ids: [] }),
-    );
-    expect(setup.state.removes).toContainEqual([oldVoice.sample_audio_path]);
+    expect(setup.state.updates[0]).toMatchObject({
+      target_model: FAMILY_VOICE_TARGET_MODEL, voice_id: null, retired_voice_ids: [existing.voice_id],
+      retired_sample_paths: [], sample_audio_path: SAMPLE_PATH,
+    });
+    expect(mocks.deleteBailianClonedVoice).toHaveBeenCalledWith(existing.voice_id, expect.anything());
+    expect(setup.state.removes).toHaveLength(0);
   });
 
-  it("restores a durable previous voice after a crashed re-recording is reclaimed", async () => {
-    const previousSamplePath = `${USER_ID}/${CHARACTER_ID}/sample-previous.wav`;
-    const staleSamplePath = `${USER_ID}/${CHARACTER_ID}/sample-stale.wav`;
-    const staleVoice = createVoiceRecord({
-      status: "processing",
-      voice_id: null,
-      sample_audio_path: staleSamplePath,
-      updated_at: "2026-08-08T00:00:00.000Z",
-      previous_ready_voice: {
-        sample_audio_path: previousSamplePath,
-        sample_duration_seconds: 22,
-        voice_id: "durable-previous-voice",
-        target_model: "qwen-audio-3.0-tts-plus",
-        provider_request_id: "request-previous",
-        consent_confirmed_at: "2026-08-07T00:00:00.000Z",
-        consent_version: "2026-08",
-      },
-    });
-    const setup = createAdmin({
-      voiceSingles: [
-        { data: staleVoice, error: null },
-        { data: { family_character_id: CHARACTER_ID, status: "processing" }, error: null },
-        {
-          data: createPendingVoiceRecord({
-            previous_ready_voice: staleVoice.previous_ready_voice,
-          }),
-          error: null,
-        },
-        { data: { status: "ready", voice_id: "durable-previous-voice" }, error: null },
-      ],
-    });
+  it("keeps an existing recording when reauthorization names a stale sample", async () => {
+    const setup = createAdmin({ voiceSingles: [{ data: createVoiceRecord(), error: null }] });
     mocks.getSupabaseAdmin.mockReturnValue(setup.admin);
-    mocks.createBailianClonedVoice.mockRejectedValue(
-      new BailianVoiceCloningError("百炼声音复刻服务暂时不可用。", 502),
-    );
-
-    const response = await callRoute();
-
-    expect(response.status).toBe(502);
-    expect(setup.state.updates).toContainEqual(expect.objectContaining({
-      sample_audio_path: previousSamplePath,
-      sample_duration_seconds: 22,
-      voice_id: "durable-previous-voice",
-      status: "ready",
-      previous_ready_voice: null,
-    }));
-    expect(setup.state.removes).toContainEqual([staleSamplePath]);
-    expect(setup.state.removes).toContainEqual([SAMPLE_PATH]);
-    expect(setup.state.removes).not.toContainEqual([previousSamplePath]);
-  });
-
-  it("deletes the first failed enrollment row before cleaning its sample", async () => {
-    const setup = createAdmin({
-      voiceSingles: [
-        { data: null, error: null },
-        { data: { family_character_id: CHARACTER_ID, status: "processing" }, error: null },
-        { data: createPendingVoiceRecord(), error: null },
-        { data: { sample_audio_path: SAMPLE_PATH }, error: null },
-      ],
+    const response = await callRoute({
+      sampleAudioPath: SAMPLE_PATH, sampleDurationSeconds: 20, consentConfirmed: true,
+      consentVersion: FAMILY_VOICE_CONSENT_VERSION, reuseExisting: true,
     });
-    mocks.getSupabaseAdmin.mockReturnValue(setup.admin);
-    mocks.createBailianClonedVoice.mockRejectedValue(
-      new BailianVoiceCloningError(
-        "百炼声音复刻请求失败（InvalidParameter）。",
-        502,
-        { requestId: "failed-request" },
-      ),
-    );
-
-    const response = await callRoute();
-    const body = await response.json();
-
-    expect(response.status).toBe(502);
-    expect(body.cleanupSample).toBe(true);
-    expect(setup.state.deletes).toBe(1);
-    expect(setup.state.removes).toContainEqual([SAMPLE_PATH]);
-    expect(setup.state.eqCalls).toContainEqual([
-      "enrollment_attempt_id",
-      setup.state.inserts[0].enrollment_attempt_id,
-    ]);
-  });
-
-  it("cleans the previous failed sample when a retry also fails", async () => {
-    const failedVoice = createVoiceRecord({
-      status: "failed",
-      voice_id: null,
-      error_message: "旧的失败",
-      sample_audio_path: `${USER_ID}/${CHARACTER_ID}/sample-failed-old.wav`,
-    });
-    const setup = createAdmin({
-      voiceSingles: [
-        { data: failedVoice, error: null },
-        { data: { family_character_id: CHARACTER_ID, status: "processing" }, error: null },
-        { data: createPendingVoiceRecord(), error: null },
-        { data: { sample_audio_path: SAMPLE_PATH }, error: null },
-      ],
-    });
-    mocks.getSupabaseAdmin.mockReturnValue(setup.admin);
-    mocks.createBailianClonedVoice.mockRejectedValue(
-      new BailianVoiceCloningError("百炼声音复刻服务暂时不可用。", 502),
-    );
-
-    const response = await callRoute();
-
-    expect(response.status).toBe(502);
-    expect(setup.state.removes).toContainEqual([failedVoice.sample_audio_path]);
-    expect(setup.state.removes).toContainEqual([SAMPLE_PATH]);
-  });
-
-  it("does not remove a sample when the failed-claim delete loses ownership", async () => {
-    const setup = createAdmin({
-      voiceSingles: [
-        { data: null, error: null },
-        { data: { family_character_id: CHARACTER_ID, status: "processing" }, error: null },
-        { data: createPendingVoiceRecord(), error: null },
-        { data: null, error: null },
-        { data: { family_character_id: CHARACTER_ID }, error: null },
-      ],
-    });
-    mocks.getSupabaseAdmin.mockReturnValue(setup.admin);
-    mocks.createBailianClonedVoice.mockRejectedValue(
-      new BailianVoiceCloningError("百炼声音复刻服务暂时不可用。", 502),
-    );
-
-    const response = await callRoute();
-    const body = await response.json();
-
-    expect(response.status).toBe(502);
-    expect(body.cleanupSample).toBeUndefined();
+    expect(response.status).toBe(409);
+    expect(setup.state.updates).toHaveLength(0);
     expect(setup.state.removes).toHaveLength(0);
   });
 
@@ -1108,10 +647,10 @@ describe("family character voice route", () => {
     const body = await response.json();
 
     expect(response.status).toBe(409);
-    expect(body.cleanupSample).toBe(true);
+    expect(body.cleanupSample).toBeUndefined();
     expect(setup.state.updates).toHaveLength(0);
-    expect(setup.state.removes).toContainEqual([SAMPLE_PATH]);
-    expect(mocks.createBailianClonedVoice).not.toHaveBeenCalled();
+    expect(setup.state.removes).toHaveLength(0);
+    expect(mocks.queryBailianClonedVoice).not.toHaveBeenCalled();
   });
 
   it("reclaims a stale processing lease with snapshot CAS", async () => {
@@ -1155,7 +694,7 @@ describe("family character voice route", () => {
       staleVoice.updated_at,
     ]);
     expect(setup.state.removes).toContainEqual([staleVoice.sample_audio_path]);
-    expect(mocks.createBailianClonedVoice).toHaveBeenCalledTimes(1);
+    expect(mocks.queryBailianClonedVoice).not.toHaveBeenCalled();
   });
 
   it("does not call the provider when a stale snapshot loses the CAS race", async () => {
@@ -1178,9 +717,9 @@ describe("family character voice route", () => {
     const body = await response.json();
 
     expect(response.status).toBe(409);
-    expect(body.cleanupSample).toBe(true);
-    expect(mocks.createBailianClonedVoice).not.toHaveBeenCalled();
-    expect(setup.state.removes).toContainEqual([SAMPLE_PATH]);
+    expect(body.cleanupSample).toBeUndefined();
+    expect(mocks.queryBailianClonedVoice).not.toHaveBeenCalled();
+    expect(setup.state.removes).toHaveLength(0);
   });
 
   it("deletes active and retired provider voices before removing local state", async () => {

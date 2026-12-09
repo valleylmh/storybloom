@@ -38,6 +38,7 @@ const audioSchema = z
     format: z.enum(NARRATION_FORMATS).optional(),
     sampleRate: z.literal(24_000).optional(),
     familyCharacterId: z.string().uuid().optional(),
+    familyVoiceRevision: z.string().max(64).optional(),
   })
   .superRefine((value, context) => {
     if (!value.storyId && !value.text) {
@@ -145,7 +146,11 @@ export async function POST(req: NextRequest) {
           parsed.data.familyCharacterId,
         )
       : undefined;
-    const { familyCharacterId: _familyCharacterId, ...narrationInput } = parsed.data;
+    if (parsed.data.familyCharacterId && (!familyVoice ||
+        (parsed.data.familyVoiceRevision && parsed.data.familyVoiceRevision !== familyVoice.revision))) {
+      throw new FamilyCharacterVoiceError("家庭录音已变更或撤回，请重新打开视频面板。", 409);
+    }
+    const { familyCharacterId: _familyCharacterId, familyVoiceRevision: _revision, ...narrationInput } = parsed.data;
     // storyId always wins when its server-side story exists. text remains an
     // optional fallback for legacy, sample, and custom-book callers.
     const narrationRequest = await resolveNarrationRequest(narrationInput, {

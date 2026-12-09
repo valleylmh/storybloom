@@ -62,6 +62,7 @@ export default function StoryVideoPanel({
       ? "checking"
       : "absent",
   );
+  const [familyVoiceRevision, setFamilyVoiceRevision] = useState<string>();
   const [familyVoiceError, setFamilyVoiceError] = useState<string | null>(null);
   const [familyVoiceRetryKey, setFamilyVoiceRetryKey] = useState(0);
   const [narrationMode, setNarrationMode] =
@@ -148,6 +149,7 @@ export default function StoryVideoPanel({
     })()
       .then((voices) => {
         if (!active) return;
+        setFamilyVoiceRevision(voices[0]?.consent_confirmed_at);
         setFamilyVoiceState(voices.length > 0 ? "present" : "absent");
       })
       .catch(() => {
@@ -318,6 +320,7 @@ export default function StoryVideoPanel({
           ? undefined
           : audioCacheRef.current.get(narrationMode),
         familyCharacterId: activeFamilyCharacterId,
+        familyVoiceRevision: activeFamilyCharacterId ? familyVoiceRevision : undefined,
         accessToken: activeFamilyCharacterId
           ? session?.access_token
           : undefined,

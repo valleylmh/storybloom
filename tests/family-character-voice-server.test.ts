@@ -60,28 +60,29 @@ describe("family character voice narration lookup", () => {
     expect(mocks.getSupabaseAdmin).not.toHaveBeenCalled();
   });
 
-  it("returns a trusted ready voice owned by the current user", async () => {
-    const query = mockVoiceResult({
-      data: {
-        voice_id: "private-provider-voice-id",
-        status: "ready",
-        updated_at: "2026-08-09T00:00:00.000Z",
-      },
-      error: null,
+  it("returns only the authorized sample for the current user and character", async () => {
+    const userId = "11111111-1111-4111-8111-111111111111";
+    const characterId = "22222222-2222-4222-8222-222222222222";
+    const path = `${userId}/${characterId}/sample.wav`;
+    const sha256 = "a".repeat(64);
+    const consent = "2026-11-25T12:00:00.000Z";
+    const query = mockVoiceResult({ data: {
+      status: "ready", target_model: "mimo-v2.5-tts-voiceclone",
+      consent_version: "mimo-2026-11", consent_confirmed_at: consent,
+      sample_audio_path: path, sample_sha256: sha256,
+    }, error: null });
+    await expect(getFamilyCharacterVoiceForNarration(userId, characterId)).resolves.toEqual({
+      familyCharacterId: characterId, sample: { path, sha256 }, revision: consent,
     });
+    expect(query.eq).toHaveBeenCalledWith("user_id", userId);
+    expect(query.eq).toHaveBeenCalledWith("family_character_id", characterId);
+  });
 
-    await expect(
-      getFamilyCharacterVoiceForNarration("user-1", "character-1"),
-    ).resolves.toEqual({
-      familyCharacterId: "character-1",
-      voiceId: "private-provider-voice-id",
-      revision: "2026-08-09T00:00:00.000Z",
+  it("requires renewed consent before using a legacy recording", async () => {
+    mockVoiceResult({ data: { status: "ready", consent_version: "2026-08", voice_id: "legacy" }, error: null });
+    await expect(getFamilyCharacterVoiceForNarration("user", "character")).rejects.toMatchObject({
+      status: 409, message: expect.stringContaining("授权"),
     });
-    expect(query.eq).toHaveBeenCalledWith("user_id", "user-1");
-    expect(query.eq).toHaveBeenCalledWith(
-      "family_character_id",
-      "character-1",
-    );
   });
 
   it("keeps the existing narration path when no cloned voice exists", async () => {
@@ -142,40 +143,15 @@ describe("family character voice narration lookup", () => {
     } satisfies Partial<FamilyCharacterVoiceError>);
   });
 
-  it("keeps the previous cloned voice usable while a replacement is processing", async () => {
+  it("rejects a stale voice binding after a character becomes a pet", async () => {
     const userId = "11111111-1111-4111-8111-111111111111";
     const characterId = "22222222-2222-4222-8222-222222222222";
-    mockVoiceResult({
-      data: {
-        voice_id: null,
-        status: "processing",
-        updated_at: "2026-08-09T00:00:00.000Z",
-        previous_ready_voice: {
-          sample_audio_path: `${userId}/${characterId}/old.wav`,
-          sample_duration_seconds: 20,
-          voice_id: "previous-private-voice",
-          target_model: "qwen-audio-3.0-tts-plus",
-          provider_request_id: "request-old",
-          consent_confirmed_at: "2026-08-08T00:00:00.000Z",
-          consent_version: "2026-08",
-        },
-      },
-      error: null,
-    });
-
-    await expect(
-      getFamilyCharacterVoiceForNarration(userId, characterId),
-    ).resolves.toMatchObject({
-      voiceId: "previous-private-voice",
-      familyCharacterId: characterId,
-    });
-  });
-
-  it("rejects a stale voice binding after a character becomes a pet", async () => {
     mockVoiceResult(
       {
         data: {
-          voice_id: "private-provider-voice-id",
+          target_model: "mimo-v2.5-tts-voiceclone",
+          consent_version: "mimo-2026-11",
+          sample_audio_path: `${userId}/${characterId}/sample.wav`, sample_sha256: "a".repeat(64),
           status: "ready",
           updated_at: "2026-08-09T00:00:00.000Z",
         },
@@ -185,7 +161,7 @@ describe("family character voice narration lookup", () => {
     );
 
     await expect(
-      getFamilyCharacterVoiceForNarration("user-1", "character-1"),
+      getFamilyCharacterVoiceForNarration(userId, characterId),
     ).rejects.toMatchObject({ status: 409 } satisfies Partial<FamilyCharacterVoiceError>);
   });
 });

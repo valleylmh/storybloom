@@ -2,11 +2,13 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 const {
   getCachedStoryMock,
+  synthesizeMimoMock,
   synthesizeEdgeTtsAudioMock,
   synthesizeGeminiTtsAudioMock,
   synthesizeTokenPlanTtsAudioMock,
 } = vi.hoisted(() => ({
   getCachedStoryMock: vi.fn(),
+  synthesizeMimoMock: vi.fn(),
   synthesizeEdgeTtsAudioMock: vi.fn(),
   synthesizeGeminiTtsAudioMock: vi.fn(),
   synthesizeTokenPlanTtsAudioMock: vi.fn(),
@@ -40,6 +42,11 @@ vi.mock("@/lib/token-plan-tts-server", async (importOriginal) => {
   };
 });
 
+vi.mock("@/lib/mimo-family-voice-server", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/lib/mimo-family-voice-server")>()),
+  synthesizeMimoFamilyVoice: synthesizeMimoMock,
+}));
+
 import { GeminiTtsAudioError } from "@/lib/gemini-tts-server";
 import { TokenPlanTtsError } from "@/lib/token-plan-tts-server";
 import {
@@ -68,6 +75,7 @@ beforeEach(() => {
 });
 
 afterEach(() => {
+  vi.unstubAllEnvs();
   delete process.env.GEMINI_API_KEY;
   delete process.env.BAILIAN_TOKEN_KEY;
   delete process.env.DASHSCOPE_TOKEN_KEY;
@@ -89,16 +97,17 @@ describe("narration provider fallback", () => {
   });
 
   it("does not replace a failed family voice with a default provider", async () => {
-    process.env.BAILIAN_TOKEN_KEY = "test-token";
-    synthesizeTokenPlanTtsAudioMock.mockRejectedValue(
-      new TokenPlanTtsError("family voice unavailable", 502),
+    vi.stubEnv("MIMO_API_KEY", "test-key");
+    synthesizeMimoMock.mockRejectedValue(
+      new Error("family voice unavailable"),
     );
     const request = await resolveNarrationRequest(
       { text: "你好", mode: "zh" },
       {
         familyVoice: {
           familyCharacterId: "11111111-1111-4111-8111-111111111111",
-          voiceId: "private-provider-voice-id",
+          sample: { path: "owned/sample.wav", sha256: "a".repeat(64) },
+          revision: "mimo-revision",
         },
       },
     );
@@ -106,16 +115,15 @@ describe("narration provider fallback", () => {
     await expect(prepareNarrationAudio(request)).rejects.toThrow(
       "family voice unavailable",
     );
-    expect(synthesizeTokenPlanTtsAudioMock).toHaveBeenCalledWith(
-      expect.objectContaining({ voice: "private-provider-voice-id" }),
-    );
+    expect(synthesizeMimoMock).toHaveBeenCalledWith("你好", request.familySample);
+    expect(synthesizeTokenPlanTtsAudioMock).not.toHaveBeenCalled();
     expect(synthesizeGeminiTtsAudioMock).not.toHaveBeenCalled();
     expect(synthesizeEdgeTtsAudioMock).not.toHaveBeenCalled();
   });
 
   it("returns a safe label for successful family voice audio", async () => {
-    process.env.BAILIAN_TOKEN_KEY = "test-token";
-    synthesizeTokenPlanTtsAudioMock.mockResolvedValue({
+    vi.stubEnv("MIMO_API_KEY", "test-key");
+    synthesizeMimoMock.mockResolvedValue({
       bytes: Buffer.from([0x49, 0x44, 0x33, 0x04]),
       contentType: "audio/mpeg",
       usage: { characters: 2 },
@@ -125,7 +133,8 @@ describe("narration provider fallback", () => {
       {
         familyVoice: {
           familyCharacterId: "11111111-1111-4111-8111-111111111111",
-          voiceId: "private-provider-voice-id",
+          sample: { path: "owned/sample.wav", sha256: "a".repeat(64) },
+          revision: "mimo-revision",
         },
       },
     );

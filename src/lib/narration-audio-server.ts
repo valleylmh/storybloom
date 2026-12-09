@@ -16,6 +16,8 @@ import {
   TokenPlanTtsError,
 } from "@/lib/token-plan-tts-server";
 import { getSupabaseAdmin } from "@/lib/email/supabase-admin";
+import { FAMILY_VOICE_TARGET_MODEL } from "@/lib/family-voice";
+import { MimoFamilyVoiceError, synthesizeMimoFamilyVoice } from "@/lib/mimo-family-voice-server";
 import { getCachedStory } from "@/lib/storage";
 
 const STORY_AUDIO_BUCKET = "story-audio";
@@ -90,6 +92,7 @@ export const ALLOWED_TTS_VOICES = [
 export type NarrationMode = (typeof NARRATION_MODES)[number];
 export type NarrationFormat = (typeof NARRATION_FORMATS)[number];
 export type AllowedTtsModel = (typeof ALLOWED_TTS_MODELS)[number];
+type NarrationModel = AllowedTtsModel | typeof FAMILY_VOICE_TARGET_MODEL;
 export type AllowedTtsVoice = (typeof ALLOWED_TTS_VOICES)[number];
 
 export interface NarrationRequestInput {
@@ -104,8 +107,8 @@ export interface NarrationRequestInput {
 
 export interface TrustedFamilyVoice {
   familyCharacterId: string;
-  voiceId: string;
-  revision?: string;
+  sample: { path: string; sha256: string };
+  revision: string;
 }
 
 export interface ResolvedNarrationRequest {
@@ -113,7 +116,7 @@ export interface ResolvedNarrationRequest {
   text: string;
   textSource: "story" | "text";
   mode: NarrationMode;
-  model: AllowedTtsModel;
+  model: NarrationModel;
   /** Provider voice. Never return this value directly for cloned family voices. */
   voice: string;
   /** Browser-safe voice label used in progress and JSON responses. */
@@ -124,6 +127,7 @@ export interface ResolvedNarrationRequest {
   providerFallback?: boolean;
   familyCharacterId?: string;
   familyVoiceRevision?: string;
+  familySample?: TrustedFamilyVoice["sample"];
   disablePersistentCache?: boolean;
 }
 
@@ -140,7 +144,7 @@ export interface NarrationAudioResult {
     outputTokens?: number;
     totalTokens?: number;
   };
-  model: AllowedTtsModel;
+  model: NarrationModel;
   voice: string;
   format: NarrationFormat;
   sampleRate: number;
@@ -164,7 +168,7 @@ export type NarrationProgressStage =
 interface PrepareNarrationOptions {
   onProgress?: (progress: {
     stage: NarrationProgressStage;
-    model: AllowedTtsModel;
+    model: NarrationModel;
     voice: string;
   }) => void;
 }
@@ -267,8 +271,8 @@ function getConfiguredVoice(
   return isOneOf(configured, EDGE_TTS_VOICES) ? configured : fallback;
 }
 
-function formatForModel(model: AllowedTtsModel): NarrationFormat {
-  return model === EDGE_TTS_MODEL || model === TOKEN_PLAN_TTS_MODEL ? "mp3" : "wav";
+function formatForModel(model: NarrationModel): NarrationFormat {
+  return model === EDGE_TTS_MODEL || model === TOKEN_PLAN_TTS_MODEL || model === FAMILY_VOICE_TARGET_MODEL ? "mp3" : "wav";
 }
 
 function getNarrationText(
@@ -342,20 +346,11 @@ export async function resolveNarrationRequest(
   }
 
   const familyVoice = options.familyVoice;
-  const tokenPlanDisabled = /^(?:0|false|off)$/i.test(
-    process.env.TOKEN_PLAN_TTS_ENABLED?.trim() || "",
-  );
-  if (familyVoice && (!hasTokenPlanTtsConfig() || tokenPlanDisabled)) {
-    throw new NarrationAudioError(
-      "家庭真人声音服务尚未配置，请联系站点管理员。",
-      503,
-    );
+  if (familyVoice && !process.env.MIMO_API_KEY?.trim()) {
+    throw new NarrationAudioError("家庭 MiMo 旁白尚未配置。", 503);
   }
-
-  const model = familyVoice ? TOKEN_PLAN_TTS_MODEL : getConfiguredModel(input.model);
-  const providerVoice = familyVoice
-    ? familyVoice.voiceId
-    : getConfiguredVoice(mode, model, input.voice);
+  const model = familyVoice ? FAMILY_VOICE_TARGET_MODEL : getConfiguredModel(input.model);
+  const providerVoice = model === FAMILY_VOICE_TARGET_MODEL ? "family-voice" : getConfiguredVoice(mode, model, input.voice);
   const baseRequest = {
     storyId: input.storyId,
     text,
@@ -363,11 +358,12 @@ export async function resolveNarrationRequest(
     mode,
     model,
     voice: providerVoice,
-    publicVoice: familyVoice ? "family-voice" : providerVoice,
+    publicVoice: providerVoice,
     format: formatForModel(model),
     sampleRate: DEFAULT_SAMPLE_RATE,
     familyCharacterId: familyVoice?.familyCharacterId,
     familyVoiceRevision: familyVoice?.revision,
+    familySample: familyVoice?.sample,
     disablePersistentCache: Boolean(familyVoice),
   } satisfies Omit<ResolvedNarrationRequest, "cacheKey">;
 
@@ -392,6 +388,10 @@ async function synthesizeNarration(
   });
 
   try {
+    if (request.model === FAMILY_VOICE_TARGET_MODEL) {
+      if (!request.familySample) throw new NarrationAudioError("家庭录音绑定缺失。", 409);
+      return await synthesizeMimoFamilyVoice(request.text, request.familySample);
+    }
     if (request.model === TOKEN_PLAN_TTS_MODEL) {
       return await synthesizeTokenPlanTtsAudio({
         text: request.text,
@@ -421,7 +421,7 @@ async function synthesizeNarration(
       usage: result.usage,
     };
   } catch (error) {
-    if (error instanceof TokenPlanTtsError) {
+    if (error instanceof MimoFamilyVoiceError || error instanceof TokenPlanTtsError) {
       throw new NarrationAudioError(error.message, error.status, { cause: error });
     }
     if (error instanceof GeminiTtsAudioError) {

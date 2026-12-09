@@ -1,26 +1,11 @@
 import "server-only";
 
-import {
-  FAMILY_VOICE_TARGET_MODEL,
-  isFamilyVoiceCloningEnabled,
-} from "@/lib/family-voice";
-
 const DEFAULT_ENDPOINT =
   "https://dashscope.aliyuncs.com/api/v1/services/audio/tts/customization";
 const DEFAULT_TIMEOUT_MS = 30_000;
 const MAX_TIMEOUT_MS = 120_000;
 
 type JsonRecord = Record<string, unknown>;
-
-export interface BailianVoiceCloningInput {
-  sampleUrl: string;
-  prefix: string;
-}
-
-export interface BailianVoiceCloningResult {
-  voiceId: string;
-  requestId?: string;
-}
 
 export interface BailianVoiceDeletionResult {
   requestId?: string;
@@ -41,18 +26,16 @@ export interface BailianVoiceQueryResult {
 export class BailianVoiceCloningError extends Error {
   readonly status: number;
   readonly requestId?: string;
-  readonly ambiguous: boolean;
 
   constructor(
     message: string,
     status = 502,
-    options: ErrorOptions & { requestId?: string; ambiguous?: boolean } = {},
+    options: ErrorOptions & { requestId?: string } = {},
   ) {
     super(message, options);
     this.name = "BailianVoiceCloningError";
     this.status = status;
     this.requestId = options.requestId;
-    this.ambiguous = options.ambiguous === true;
   }
 }
 
@@ -77,33 +60,6 @@ function readSafeIdentifier(value: unknown, maximum: number) {
 
 function readNestedRecord(record: JsonRecord | null, key: string) {
   return asRecord(record?.[key]);
-}
-
-export function extractBailianVoiceId(payload: unknown) {
-  const root = asRecord(payload);
-  const output = readNestedRecord(root, "output");
-  const outputData = readNestedRecord(output, "data");
-  const outputVoice = readNestedRecord(output, "voice");
-
-  const candidates = [
-    output?.voice_id,
-    output?.voiceId,
-    typeof output?.voice === "string" ? output.voice : null,
-    outputVoice?.voice_id,
-    outputVoice?.voiceId,
-    outputVoice?.id,
-    outputData?.voice_id,
-    outputData?.voiceId,
-    outputData?.voice,
-    root?.voice_id,
-    root?.voiceId,
-  ];
-
-  for (const candidate of candidates) {
-    const voiceId = readSafeIdentifier(candidate, 300);
-    if (voiceId) return voiceId;
-  }
-  return null;
 }
 
 function extractRequestId(payload: unknown) {
@@ -176,23 +132,6 @@ function getEndpoint() {
     );
   }
   return endpoint.toString();
-}
-
-function validateInput(input: BailianVoiceCloningInput) {
-  if (!/^[a-z0-9]{1,10}$/.test(input.prefix)) {
-    throw new BailianVoiceCloningError("百炼声音复刻前缀无效。", 500);
-  }
-  let sampleUrl: URL;
-  try {
-    sampleUrl = new URL(input.sampleUrl);
-  } catch (error) {
-    throw new BailianVoiceCloningError("声音样本临时地址无效。", 500, {
-      cause: error,
-    });
-  }
-  if (sampleUrl.protocol !== "https:") {
-    throw new BailianVoiceCloningError("声音样本临时地址必须使用 HTTPS。", 500);
-  }
 }
 
 function safeProviderError(payload: unknown, responseStatus: number) {
@@ -355,77 +294,6 @@ export async function discoverBailianClonedVoiceIdsSince(
     ),
   );
   return Array.from(new Set(await discover()));
-}
-
-export async function createBailianClonedVoice(
-  input: BailianVoiceCloningInput,
-): Promise<BailianVoiceCloningResult> {
-  if (!isFamilyVoiceCloningEnabled()) {
-    throw new BailianVoiceCloningError("家庭真人声音功能暂未开放。", 404);
-  }
-  validateInput(input);
-  const controller = new AbortController();
-  const timeout = setTimeout(
-    () => controller.abort(),
-    readPositiveInteger(
-      "BAILIAN_VOICE_CLONING_TIMEOUT_MS",
-      DEFAULT_TIMEOUT_MS,
-      MAX_TIMEOUT_MS,
-    ),
-  );
-
-  try {
-    const { response, payload, requestId } = await requestCustomization(
-      {
-        model: "voice-enrollment",
-        input: {
-          action: "create_voice",
-          target_model: FAMILY_VOICE_TARGET_MODEL,
-          prefix: input.prefix,
-          url: input.sampleUrl,
-        },
-      },
-      controller.signal,
-    );
-    if (!response.ok) {
-      throw new BailianVoiceCloningError(
-        safeProviderError(payload, response.status),
-        502,
-        {
-          requestId,
-          // A 5xx response can be emitted after the provider accepted the
-          // enrollment side effect. Reconcile it through list_voice instead
-          // of assuming that no voice was created.
-          ambiguous: response.status >= 500,
-        },
-      );
-    }
-
-    const voiceId = extractBailianVoiceId(payload);
-    if (!voiceId) {
-      throw new BailianVoiceCloningError(
-        "百炼声音复刻没有返回有效的声音标识。",
-        502,
-        { requestId, ambiguous: true },
-      );
-    }
-
-    return { voiceId, requestId };
-  } catch (error) {
-    if (error instanceof BailianVoiceCloningError) throw error;
-    if (controller.signal.aborted) {
-      throw new BailianVoiceCloningError("百炼声音复刻请求超时。", 504, {
-        cause: error,
-        ambiguous: true,
-      });
-    }
-    throw new BailianVoiceCloningError("百炼声音复刻服务暂时不可用。", 502, {
-      cause: error,
-      ambiguous: true,
-    });
-  } finally {
-    clearTimeout(timeout);
-  }
 }
 
 export async function queryBailianClonedVoice(
