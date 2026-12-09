@@ -14,6 +14,7 @@ import {
 } from "@/lib/generation-error";
 import { getLibraryStorySpecByContentId } from "@/lib/library/personalization";
 import { resolveStoryFamilyCast } from "@/lib/story-family-cast";
+import { resolveStoryWardrobe } from "@/lib/story-wardrobe";
 import {
   getFamilyCharacterAgeGuidance,
   getFamilyCharacterLifeStage,
@@ -336,12 +337,13 @@ function getMockCastIds(input: StoryInput, pageIndex: number) {
   return pageIndex >= 5 ? ids : [ids[0]];
 }
 
-function getFamilyCastPrompt(input: StoryInput, castIds: string[]) {
+function getFamilyCastPrompt(input: StoryInput, castIds: string[], wardrobe?: StoryPage["wardrobe"]) {
   const castIdSet = new Set(castIds);
   const cast = getFamilyCharacters(input).filter((character) => castIdSet.has(character.id));
   const visualBiblePrompt = formatStoryVisualBible(
     getStoryVisualBible(input),
     castIds,
+    wardrobe,
   );
   if (cast.length === 0) {
     return visualBiblePrompt;
@@ -355,7 +357,7 @@ function getFamilyCastPrompt(input: StoryInput, castIds: string[]) {
       )
       .join("; ")}.`,
     visualBiblePrompt,
-    "Do not add any other saved family member to this page. The character and outfit locks override conflicting clothing, hairstyle, age, or appearance details suggested by the page scene.",
+    "Use only these visible family members. Match each person's face and age to their own reference and their clothes to the written outfit for this page.",
   ].join(" ");
 }
 
@@ -436,7 +438,7 @@ function createMockStory(input: StoryInput): {
     getNarrativeSubjects(input, childName);
   const themeLabel = getThemeLabel(input);
   const characterDescription = input.characterDescription?.trim()
-    ? `主角外观锁定：${input.characterDescription.trim()}。每页都必须是同一个孩子，不改变性别呈现、发型、发色、脸型、服装主色和绘本渲染风格。`
+    ? `主角外观锁定：${input.characterDescription.trim()}。保持本人年龄、发型、发色、脸型和绘本风格，按当页角色着装绘制衣服。`
     : `${childName} 是故事的主角。`;
   const storyMoments = [
     {
@@ -1229,10 +1231,10 @@ function normalizeStoryPages(input: StoryInput, pages: StoryPage[]) {
   const familyCharacterIds = new Set(familyCharacters.map((character) => character.id));
   const protagonistCharacterId = getStoryProtagonist(input)?.id;
   const characterDescription = input.characterDescription?.trim()
-    ? `Character identity lock: ${input.characterDescription.trim()}. Keep the same character identity across all 8 illustrations: gender presentation, haircut, hair color, face shape, eye style, outfit colors, body proportions, and rendering style. This is an identity constraint only; vary pose, expression, camera distance, and action to fit each story scene.`
+    ? `Character identity lock: ${input.characterDescription.trim()}. Keep the same gender presentation, haircut, hair color, face shape, eye style, body proportions, and rendering style across all 8 illustrations. Use the written page outfit for clothing.`
     : getMainCharacterDescription(input);
 
-  return pages.map((page, index) => {
+  const scenes = pages.map((page, index) => {
     const castIds = familyCharacters.length > 0 && Array.isArray(page.castIds)
       ? page.castIds
       : [];
@@ -1245,8 +1247,12 @@ function normalizeStoryPages(input: StoryInput, pages: StoryPage[]) {
     ) {
       throw new Error(`Story page ${index + 1} returned invalid castIds`);
     }
-    const bilingual = applyLanguageMode(input, page.zhText ?? "", page.enText ?? "");
+    return { ...page, ...applyLanguageMode(input, page.zhText ?? "", page.enText ?? ""), page: index + 1, castIds: uniqueCastIds };
+  });
+  const outfits = resolveStoryWardrobe(input, scenes);
+  return scenes.map((page, index) => {
     const promptParts = [
+      page.illustrationPrompt,
       styleSpine,
       `Storyboard beat: ${getStoryBeatMap(input)[index]}.`,
       `Camera and layout: ${
@@ -1263,20 +1269,20 @@ function normalizeStoryPages(input: StoryInput, pages: StoryPage[]) {
             ][index]
           : SHOT_PLAN[index]
       }.`,
-      page.illustrationPrompt,
       STORYBOOK_COMPOSITION_RULES,
       characterDescription,
-      getFamilyCastPrompt(input, uniqueCastIds),
-      "Series consistency: this image is one page from the same storybook, so keep the same 3D character identity, outfit, palette, clay-like material texture, lighting softness, and render quality. Do not repeat the same pose, crop, or facial expression.",
+      getFamilyCastPrompt(input, page.castIds, outfits[index]),
+      "Series consistency: preserve each character's identity, this page's outfit, palette, clay-like material texture, lighting softness, and render quality. Vary pose, crop, and facial expression.",
       "Avoid: repeated front-facing portrait, giant head close-up, empty background, character blocking the whole scene, scary imagery, violence, photorealistic adult styling, distorted or fused hands, duplicated fingers, missing or extra limbs, malformed faces, duplicated characters, broken anatomy, melted objects, text, logos, watermarks.",
     ];
 
     return {
       page: index + 1,
-      zhText: bilingual.zhText,
-      enText: bilingual.enText,
+      zhText: page.zhText,
+      enText: page.enText,
       illustrationPrompt: promptParts.filter(Boolean).join(" "),
-      castIds: uniqueCastIds,
+      castIds: page.castIds,
+      wardrobe: outfits[index],
       imageStatus: "pending" as const,
     };
   });
@@ -1369,7 +1375,7 @@ function getStoryTextRepairInstruction(
     reason,
     "Generate the complete story again from scratch.",
     "Return exactly one valid JSON object with coverTitle and exactly 8 pages.",
-    "Every page must include page, zhText, enText, illustrationPrompt, and castIds.",
+    "Every page must include page, zhText, enText, illustrationPrompt, castIds, and wardrobe.",
     "Return JSON only, with no markdown fences or commentary.",
   ].join(" ");
 }
@@ -1737,8 +1743,9 @@ ${growthStoryRules || ""}
 - Creative seed for this request: ${creativeSeed}
 ${storyDirectionRules}
 - The cover title must be concise, vivid, and recognizable. Include at least one concrete action, place, or key prop from this exact story. Avoid generic titles such as “快乐的一天”, “奇妙之旅”, “成长故事”, “A Happy Day”, or “A Wonderful Journey”.
-- If a character reference is provided, treat it and the fixed story visual bible as binding. Do not change gender presentation, haircut, hair color, face shape, facial proportions, body proportions, exact outfit, outfit colors, patterns, footwear, or visual age between pages.
-- Never invent a wardrobe change merely to match a new scene. If a page-level illustrationPrompt conflicts with the fixed outfit lock, the outfit lock wins.
+- References establish the same face, apparent age, hairstyle and body proportions for each person. Plan clothes from the wearer's role, the parent's confirmed garment details, and what that person actually does in this story. The visual bible gives starting options when clothing is unspecified.
+- For each visible recurring person add a wardrobe entry. Use the exact saved characterId, or "story:<name or role>" for an unsaved person (the unsaved protagonist uses ${JSON.stringify("story:" + input.childName)}). On first appearance set outfit to the age- and activity-appropriate base garments with colors and pattern (at most 160 characters), outerLayer to a specific jacket, apron, etc. or "no outer layer", and footwear to specific shoes, socks or bare feet. Give each person a distinct look.
+- For later appearances use just that characterId to carry the clothes forward, even after an absence. A camera cut, entering another room, carrying sports gear, or another person's activity does not change the outfit. Only update the affected fields when that wearer's narrated action or a new day calls for it. Include changeCue copied verbatim from this page's narration in the requested language, identifying the wearer and action (for example putting on shoes, or taking off a warm-up layer to practise yoga). Describe the action in illustrationPrompt and keep costume design in wardrobe.
 - Keep one coherent illustration style across the full book: same brush texture, palette, lighting softness, line quality, and level of detail.
 - Respect language mode: ${input.language}
 - Narrative perspective: ${usesFirstPerson(input) ? "FIRST PERSON" : "third person"}.
@@ -1758,7 +1765,7 @@ ${familyCharacters.length > 0
 ${protagonistCharacterId ? `- The confirmed protagonist id=${protagonistCharacterId} must appear in castIds on every page.` : ""}
 - Every illustrationPrompt must include: setting, props, visible action, emotion, camera distance, composition, style, and "no text in image".
 - Character consistency is important, but the main character must change pose, gesture, facial expression, and placement to match the story moment. Do not repeat a front-facing bust portrait. The main character should usually take only 25-45% of the image so the scene can tell the story.
-- Before returning JSON, audit all 8 pages together: the same person must keep the same face, apparent age, hairstyle, exact outfit, footwear, and recurring key props; no toy, bag, book, blanket, food container, or other carried object may change design or disappear without a story reason.
+- Before returning JSON, audit all 8 pages together: track each wearer's outfit independently and keep recurring props consistent until a narrated action changes them.
 
 Return only valid JSON:
 {
@@ -1769,7 +1776,8 @@ Return only valid JSON:
       "zhText": "string",
       "enText": "string",
       "illustrationPrompt": "string",
-      "castIds": ${JSON.stringify(familyCharacters.length ? [familyCharacters[0].id] : [])}
+      "castIds": ${JSON.stringify(familyCharacters.length ? [familyCharacters[0].id] : [])},
+      "wardrobe": [{"characterId": ${JSON.stringify(protagonistCharacterId || "story:" + input.childName)}, "outfit": "base garments, colors and pattern", "outerLayer": "outer layer or none", "footwear": "footwear or bare feet"}]
     }
   ]
 }`;
@@ -1838,9 +1846,11 @@ Return only valid JSON:
             model: getStoryTextModelLabel(textProvider),
             status: "mock",
           });
-          return isCustomTheme
+          const story = isCustomTheme
             ? createGroundedCustomFallbackStory(input)
             : createRandomizedMockStory(input);
+          const outfits = resolveStoryWardrobe(input, story.pages);
+          return { ...story, pages: story.pages.map((page, i) => ({ ...page, wardrobe: outfits[i] })) };
         }
         throw new GenerationProviderError(
           "configuration",

@@ -666,7 +666,7 @@ describe("image-to-image provider routing", () => {
       image_url: { url: "data:image/webp;base64,cmVmZXJlbmNl" },
     });
     expect(body.messages[0].content[0].text).toContain(
-      "Do not recolor, restyle, add, remove, or substitute garments",
+      "follow the written outfit for this scene",
     );
   });
 
@@ -859,7 +859,7 @@ describe("image-to-image provider routing", () => {
       image_url?: { url: string };
     }>;
     expect(referenceContent.filter((item) => item.type === "text").map((item) => item.text)).toEqual([
-      expect.stringContaining("CHARACTER child (童童) — FIXED STORY OUTFIT ANCHOR"),
+      expect.stringContaining("CHARACTER child (童童) — STORY CHARACTER ANCHOR"),
       expect.stringContaining("CHARACTER child (童童) — REAL PHOTO"),
       expect.stringContaining("CHARACTER mother (妈妈) — REAL PHOTO"),
       expect.stringContaining("CHARACTER child (童童) — CANONICAL CARTOON BODY"),
@@ -903,9 +903,15 @@ describe("image-to-image provider routing", () => {
     const page = { zhText: "我和爸妈一起做早餐。", enText: "I make breakfast with my parents.", illustrationPrompt: "童童帮爸爸准备早餐，妈妈把盘子摆在桌上。", castIds: ["child"] };
     const castIds = resolveStoryFamilyCast(storyInput, page);
     expect(castIds).toEqual(["child", "dad", "mom"]);
-    await generateIllustration(page.illustrationPrompt, 25, {
+    const scene = "Dad holds the bowl while Mom pours milk.";
+    await generateIllustration(scene + " kitchen detail".repeat(620), 25, {
       pageNumber: 1, style: "fairytale", preferredProvider: provider, fallbackProviders: [provider],
       familyCharacters: storyInput.familyCharacters, castIds, referenceCacheKey: prefix,
+      wardrobe: [
+        { characterId: "child", outfit: "blue striped tee and tan trousers", footwear: "red sneakers" },
+        { characterId: "dad", outfit: "ochre shirt and jeans" },
+        { characterId: "mom", outfit: "lavender top and black leggings", outerLayer: "violet jacket" },
+      ],
     });
     expect(fetchMock.mock.calls[0][0]).toContain("/images/edits");
     const request = fetchMock.mock.calls[0][1] as RequestInit;
@@ -928,9 +934,43 @@ describe("image-to-image provider routing", () => {
     expect(download.mock.calls.map(([assetPath]) => assetPath)).toEqual([
       `${prefix}/child/source.webp`, `${prefix}/dad/source.webp`, `${prefix}/mom/canonical.webp`,
     ]);
-    expect(prompt).toContain("CHARACTER dad (童童爸)");
+    expect(prompt.length).toBeLessThanOrEqual(6000);
+    expect(prompt).toContain(scene);
+    expect(prompt).toContain("童童 (孩子): blue striped tee and tan trousers, red sneakers");
+    expect(prompt).toContain("童童妈 (妈妈): lavender top and black leggings, violet jacket");
+    expect(prompt).toContain("Image 2: CHARACTER dad (童童爸)");
     expect(prompt).toContain("CHARACTER mom (童童妈)");
     expect(prompt).not.toContain("奶奶");
+  });
+
+  it("keeps a companion's labeled photo alongside an uploaded protagonist on a long Agnes page", async () => {
+    process.env.AGNES_API_KEY = "wardrobe-test";
+    process.env.IMAGE_TO_IMAGE_PROVIDER_ORDER = "agnes:1";
+    const download = vi.fn(async () => ({ data: new Blob(["mother"], { type: "image/webp" }), error: null }));
+    getSupabaseAdminMock.mockReturnValue({ storage: { from: () => ({ download }) } });
+    const fetchMock = vi.fn<typeof fetch>().mockResolvedValue(Response.json({ data: [{ b64_json: "YWduZXM=" }] }));
+    vi.stubGlobal("fetch", fetchMock);
+    const scene = "Mother takes off her warm-up jacket at the yoga studio.";
+    await generateIllustration(scene + " indoor scenery".repeat(400), 7, {
+      pageNumber: 8, style: "cartoon", customCharacterReferenceToken: "a".repeat(43),
+      familyCharacters: [
+        { id: "child", name: "小禾", relation: "孩子", appearance: "短发", isProtagonist: true, sourceReferenceAssetPath: "family/mixed/child.webp" },
+        { id: "mom", name: "妈妈", relation: "妈妈", appearance: "长发", sourceReferenceAssetPath: "family/mixed/mom.webp" },
+      ],
+      castIds: ["child", "mom"],
+      wardrobe: [
+        { characterId: "child", outfit: "striped tee", footwear: "red shoes" },
+        { characterId: "mom", outfit: "lavender top and gray leggings", outerLayer: "no jacket" },
+      ],
+    });
+    const body = JSON.parse(String(fetchMock.mock.calls[0][1]?.body));
+    expect(download.mock.calls).toHaveLength(1);
+    expect(body.extra_body.image).toHaveLength(2);
+    expect(body.prompt).toContain("Image 1: MAIN CHARACTER");
+    expect(body.prompt).toContain("Image 2: CHARACTER mom (妈妈)");
+    expect(body.prompt).toContain("小禾 (孩子): striped tee, red shoes");
+    expect(body.prompt).toContain("妈妈 (妈妈): lavender top and gray leggings, no jacket");
+    expect(body.prompt).toContain(scene);
   });
 
   it("creates one neutral full-body story outfit anchor from face and cartoon references", async () => {
@@ -1182,7 +1222,7 @@ describe("image-to-image provider routing", () => {
     const official = JSON.parse(String(fetchMock.mock.calls[0][1].body));
     expect(official.images).toHaveLength(3);
     expect(official.images[0].image_url).toBe("data:image/webp;base64,cmVmZXJlbmNl");
-    expect(official.prompt).toContain("FIXED STORY OUTFIT ANCHOR");
+    expect(official.prompt).toContain("STORY CHARACTER ANCHOR");
     const relay = fetchMock.mock.calls[1][1].body as FormData;
     expect(relay.getAll("image[]")).toHaveLength(3);
     expect(String(relay.get("prompt"))).toContain("CANONICAL CARTOON BODY");

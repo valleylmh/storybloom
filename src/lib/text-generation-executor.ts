@@ -7,6 +7,7 @@ import {
   hasFamilyCharacterReference,
 } from "@/lib/family-story-characters";
 import { createStoryCharacterAnchorToken } from "@/lib/story-character-anchor";
+import { describeOutfit } from "@/lib/story-wardrobe";
 import {
   generateStoryText,
   getStoryTextModelLabel,
@@ -118,6 +119,26 @@ export async function computeTextGeneration(input: {
   generationPrincipalIds?: string[];
 }) {
   let storyInput = input.storyInput;
+  const { pages, coverTitle } = await generateStoryText(storyInput);
+  if (storyInput.visualBible) {
+    // The anchor and the page artists must see the same opening costume.
+    const firstLooks = new Map<string, string>();
+    for (const page of pages) {
+      for (const look of page.wardrobe ?? []) {
+        if (!firstLooks.has(look.characterId)) firstLooks.set(look.characterId, describeOutfit(look));
+      }
+    }
+    storyInput = {
+      ...storyInput,
+      visualBible: {
+        ...storyInput.visualBible,
+        characters: storyInput.visualBible.characters.map(character => ({
+          ...character,
+          outfitLock: firstLooks.get(character.id) ?? character.outfitLock,
+        })),
+      },
+    };
+  }
   const shouldCreateStoryAnchor = Boolean(
     input.protagonistCharacter &&
       !input.protagonistCharacter.storyReferenceToken &&
@@ -127,8 +148,8 @@ export async function computeTextGeneration(input: {
         input.protagonistCharacter.canonicalReferenceAssetPath ||
         input.protagonistCharacter.referenceAssetPath),
   );
-  const storyAnchorPromise = shouldCreateStoryAnchor
-    ? createStoryCharacterAnchorToken({
+  const storyReferenceToken = shouldCreateStoryAnchor
+    ? await createStoryCharacterAnchorToken({
         character: input.protagonistCharacter!,
         visualBible: storyInput.visualBible!,
         referenceCacheKey: input.storyId,
@@ -144,11 +165,7 @@ export async function computeTextGeneration(input: {
         );
         return null;
       })
-    : Promise.resolve(null);
-  const [{ pages, coverTitle }, storyReferenceToken] = await Promise.all([
-    generateStoryText(storyInput),
-    storyAnchorPromise,
-  ]);
+    : null;
   if (storyReferenceToken && input.protagonistCharacter) {
     storyInput = attachStoryReferenceToken(
       storyInput,

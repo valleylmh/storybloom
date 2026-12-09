@@ -1,5 +1,7 @@
 import type { StoryInput, StoryPage } from "@/types";
 import { resolveStoryFamilyCast } from "@/lib/story-family-cast";
+import { formatStoryVisualBible, getStoryVisualBible } from "@/lib/story-visual-bible";
+import { resolveStoryWardrobe } from "@/lib/story-wardrobe";
 
 const CAMERA_PLAN = [
   "warm establishing shot that clearly introduces the setting",
@@ -31,28 +33,6 @@ function getVisibleCastPrompt(input: StoryInput, castIds: string[]) {
     .join("; ")}. Do not add unlisted family members.`;
 }
 
-function getVisualBiblePrompt(input: StoryInput, castIds: string[]) {
-  const bible = input.visualBible;
-  if (!bible) return null;
-  const visibleIds = new Set(castIds);
-  const characterLocks = bible.characters
-    .filter((character) => visibleIds.size === 0 || visibleIds.has(character.id))
-    .map(
-      (character) =>
-        `${character.name}: ${character.identityLock}; ${character.outfitLock}; ${character.referenceGuidance}`,
-    )
-    .join(" | ");
-
-  return [
-    `Series style lock: ${bible.seriesStyleLock}.`,
-    `Palette lock: ${bible.paletteLock}.`,
-    `Continuity: ${bible.continuityPolicy}.`,
-    characterLocks ? `Character locks: ${characterLocks}.` : null,
-  ]
-    .filter(Boolean)
-    .join(" ");
-}
-
 export type StoryOutlinePageEdit = Pick<
   StoryPage,
   "page" | "zhText" | "enText"
@@ -65,7 +45,7 @@ export function rebuildStoryPagesFromOutline(
 ) {
   const editsByPage = new Map(edits.map((page) => [page.page, page]));
 
-  return existingPages.map((page, index) => {
+  const scenes = existingPages.map(page => {
     const edit = editsByPage.get(page.page);
     if (!edit) throw new Error(`Missing outline page ${page.page}.`);
     const zhText = edit.zhText.trim();
@@ -74,6 +54,12 @@ export function rebuildStoryPagesFromOutline(
     const castIds = input.familyCharacters?.length
       ? resolveStoryFamilyCast(input, { ...page, zhText, enText }, { fromNarration: textChanged })
       : page.castIds ?? [];
+    return { ...page, zhText, enText, castIds, illustrationPrompt: textChanged ? "" : page.illustrationPrompt };
+  });
+  const outfits = resolveStoryWardrobe(input, scenes);
+  const bible = getStoryVisualBible(input);
+  return scenes.map((page, index) => {
+    const { zhText, enText, castIds } = page;
     const textPrompt = [
       zhText ? `Chinese: ${quotePromptText(zhText)}` : null,
       enText ? `English: ${quotePromptText(enText)}` : null,
@@ -86,6 +72,7 @@ export function rebuildStoryPagesFromOutline(
       zhText,
       enText,
       castIds,
+      wardrobe: outfits[index],
       illustrationPrompt: [
         `Create a ${input.style} children's picture-book illustration for page ${page.page} of 8.`,
         `Parent-confirmed page text: ${textPrompt}.`,
@@ -96,8 +83,8 @@ export function rebuildStoryPagesFromOutline(
           ? `Main character identity lock: ${input.characterDescription.trim()}.`
           : `Keep ${input.childName} visually consistent with every other page.`,
         getVisibleCastPrompt(input, castIds),
-        getVisualBiblePrompt(input, castIds),
-        "Keep the same identity, outfit, palette, material texture, and rendering quality across all eight pages. Vary pose, expression, camera distance, and composition.",
+        formatStoryVisualBible(bible, castIds, outfits[index]),
+        "Keep the same identity, palette, material and rendering quality. Follow the named outfits for this scene.",
         "No text, letters, logos, captions, or watermarks in the image. No violence, horror, distorted hands, or extra limbs.",
       ]
         .filter(Boolean)

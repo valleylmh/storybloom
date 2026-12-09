@@ -19,7 +19,7 @@ const RELATIONSHIP_ALIASES = [
   ["阿姨", "姨妈", "maternal aunt", "aunt", "auntie"],
 ] as const;
 
-function getRelationshipAliases(relation: string): readonly string[] {
+export function getRelationshipAliases(relation: string): readonly string[] {
   const normalized = relation.trim().toLowerCase();
   const groups = RELATIONSHIP_ALIASES.filter((aliases) =>
     (aliases as readonly string[]).includes(normalized),
@@ -31,7 +31,7 @@ function escapePattern(value: string) {
   return value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 }
 
-function hasVisibleMention(text: string, alias: string) {
+export function hasVisibleMention(text: string, alias: string) {
   if (!alias.trim()) return false;
   const pattern = escapePattern(alias.trim());
   const mention = /[a-z0-9]/i.test(alias)
@@ -56,7 +56,7 @@ function hasVisibleMention(text: string, alias: string) {
 type PageCast = Pick<StoryPage, "zhText" | "enText" | "illustrationPrompt" | "castIds">;
 
 export function resolveStoryFamilyCast(
-  input: StoryInput,
+  input: Pick<StoryInput, "familyCharacters" | "childName" | "protagonistFamilyCharacterId">,
   page: PageCast,
   options: { fromNarration?: boolean } = {},
 ) {

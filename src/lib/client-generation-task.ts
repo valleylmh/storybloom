@@ -21,6 +21,8 @@ export interface ActiveGenerationTask {
   reviewBeforeIllustrations: boolean;
   createdAt: string;
   updatedAt: string;
+  /** Browser-local reading suggestions while this task is pending. */
+  readingIdea?: string;
   /**
    * Private, browser-local context used only after the story is complete.
    * It intentionally includes local photo data URLs and must never be added to
@@ -34,6 +36,7 @@ export interface ActiveGenerationTask {
 export interface ActiveGenerationTaskInput {
   taskId: string;
   reviewBeforeIllustrations: boolean;
+  readingIdea?: string;
   growthRecordDraft?: unknown;
   targetMomentId?: unknown;
 }
@@ -57,6 +60,7 @@ export interface GenerationTaskRecoveryCandidate {
   taskId: string;
   source: "url" | "active-record";
   reviewBeforeIllustrations: boolean;
+  readingIdea?: string;
   growthRecordDraft?: GrowthRecordDraft;
   targetMomentId?: string;
   /** A local pointer is not proof that the server-side task still exists. */
@@ -67,6 +71,11 @@ function normalizeTaskId(value: unknown) {
   if (typeof value !== "string") return null;
   const normalized = value.trim();
   return TASK_ID_PATTERN.test(normalized) ? normalized : null;
+}
+
+function readingContext(value: unknown, draft?: GrowthRecordDraft) {
+  const idea = typeof value === "string" ? value.trim().slice(0, 100) : "";
+  return idea && idea !== draft?.idea ? { readingIdea: idea } : {};
 }
 
 function normalizeTimestamp(value: unknown) {
@@ -189,6 +198,7 @@ function normalizeActiveGenerationTask(
     reviewBeforeIllustrations: candidate.reviewBeforeIllustrations,
     createdAt,
     updatedAt,
+    ...readingContext(candidate.readingIdea, growthRecordDraft),
     ...(growthRecordDraft ? { growthRecordDraft } : {}),
     ...(targetMomentId ? { targetMomentId } : {}),
   };
@@ -228,6 +238,7 @@ export function createActiveGenerationTask(
     reviewBeforeIllustrations: input.reviewBeforeIllustrations,
     createdAt: normalizedCreatedAt,
     updatedAt: normalizedNow,
+    ...readingContext(input.readingIdea, growthRecordDraft),
     ...(growthRecordDraft ? { growthRecordDraft } : {}),
     ...(targetMomentId ? { targetMomentId } : {}),
   };
@@ -257,12 +268,11 @@ export function writeActiveGenerationTask(
 
   const existing = readActiveGenerationTask({ storage });
   const now = options.now ?? new Date().toISOString();
+  const previous = existing?.taskId === normalizeTaskId(input.taskId) ? existing : null;
   const record = createActiveGenerationTask(
-    input,
+    { ...input, readingIdea: input.readingIdea ?? previous?.readingIdea },
     now,
-    existing?.taskId === normalizeTaskId(input.taskId)
-      ? existing.createdAt
-      : now,
+    previous?.createdAt ?? now,
   );
   if (!record) return null;
 
@@ -363,6 +373,7 @@ export function resolveGenerationTaskRecovery(
       // The task will still be server-verified before anything is resumed.
       reviewBeforeIllustrations: defaultReviewBeforeIllustrations,
       requiresServerVerification: true,
+      ...(matchingActiveTask?.readingIdea ? { readingIdea: matchingActiveTask.readingIdea } : {}),
       ...(matchingActiveTask?.growthRecordDraft
         ? { growthRecordDraft: matchingActiveTask.growthRecordDraft }
         : {}),
@@ -378,6 +389,7 @@ export function resolveGenerationTaskRecovery(
     source: "active-record",
     reviewBeforeIllustrations: false,
     requiresServerVerification: true,
+    ...(normalizedActiveTask.readingIdea ? { readingIdea: normalizedActiveTask.readingIdea } : {}),
     ...(normalizedActiveTask.growthRecordDraft
       ? { growthRecordDraft: normalizedActiveTask.growthRecordDraft }
       : {}),

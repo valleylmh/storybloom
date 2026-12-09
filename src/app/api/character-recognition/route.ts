@@ -139,7 +139,7 @@ Return exactly one JSON object with:
 - subjectCount: number of real visible human subjects.
 - summaryZh: concise Chinese summary, at most 90 Chinese characters.
 - summaryEn: concise English summary, at most 180 characters.
-- prompt: English visual character description, at most 520 characters. Include only visible approximate age presentation, gender presentation when clear, face shape, hairstyle and hair color, visible eye cues, glasses or distinctive accessories, outfit type and main colors. End with a consistency instruction to keep the same identity and outfit colors across all pages. Do not describe pose, photo background, ethnicity, nationality, identity, personality, or attractiveness.
+- prompt: English visual character description, at most 520 characters. Describe visible approximate age presentation, gender presentation when clear, face shape, hairstyle and hair color, visible eye cues, glasses and distinctive facial features. Future story scenes choose clothing separately. Omit the outfit, pose, photo background, ethnicity, nationality, identity, personality and attractiveness.
 - reasonZh and reasonEn: short rejection reason when valid is false; otherwise empty strings.
 
 Do not invent details that are not clearly visible.`,

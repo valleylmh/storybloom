@@ -3,8 +3,10 @@ import type {
   IllustrationStyle,
   StoryCharacterVisualLock,
   StoryInput,
+  StoryPageOutfit,
   StoryVisualBible,
 } from "@/types";
+import { describeOutfit, getStartingOutfit } from "@/lib/story-wardrobe";
 import { getFamilyCharacterAgeGuidance, getFamilyCharacterLifeStage, normalizeFamilyCharacterAppearance } from "@/lib/family-character-identity";
 
 const STYLE_LOCKS: Record<IllustrationStyle, string> = {
@@ -25,29 +27,6 @@ const PALETTE_LOCKS: Record<IllustrationStyle, string> = {
     "dreamy lavender-blue ambience, warm golden highlights, soft shadows, and natural skin tones",
 };
 
-const FIXED_OUTFIT_PATTERNS = {
-  sleep: /(睡觉|睡着|入睡|独睡|过夜|睡眠|晚安|卧室|小床|bedtime|sleep|bedroom|goodnight)/i,
-  pool: /(泳池|游泳|玩水|戏水|水上乐园|pool|swim|splash)/i,
-};
-
-const SLEEP_OUTFITS = [
-  "a powder-blue long-sleeve pajama top and matching pajama pants, thin cream piping at the collar and cuffs, plain fabric with no print and no stripes, and bare feet",
-  "a muted rose long-sleeve pajama top and matching pajama pants, thin cream piping, plain fabric with no print and no stripes, and soft cream slippers",
-  "a sage-green long-sleeve pajama top and matching pajama pants, thin cream piping, plain fabric with no print and no stripes, and soft tan slippers",
-  "a soft lavender long-sleeve pajama top and matching pajama pants, thin cream piping, plain fabric with no print and no stripes, and soft cream slippers",
-];
-
-const POOL_OUTFITS = [
-  "a teal short-sleeve rash guard with navy swim shorts, both plain with no print or stripes, and bare feet",
-  "a coral short-sleeve rash guard with deep-blue swim shorts, both plain with no print or stripes, and simple tan pool sandals",
-  "a sage short-sleeve rash guard with charcoal swim shorts, both plain with no print or stripes, and simple navy pool sandals",
-  "a lavender short-sleeve rash guard with dark-purple swim shorts, both plain with no print or stripes, and simple cream pool sandals",
-];
-
-function getStoryThemeText(input: Pick<StoryInput, "theme" | "customTheme">) {
-  return `${input.theme} ${input.customTheme || ""}`.trim();
-}
-
 function hasSourceReference(character: FamilyCharacterInput) {
   return Boolean(character.sourceReferenceAssetPath);
 }
@@ -64,7 +43,7 @@ function getReferenceGuidance(character: FamilyCharacterInput) {
   const canonical = hasCanonicalReference(character);
 
   if (getFamilyCharacterLifeStage(character.relation) === "adult" && (source || canonical)) {
-    return "The original real-photo reference or confirmed adult description is authoritative for face identity, actual adult age, height, build, and body proportions. Use the canonical cartoon reference for hairstyle, clothing, and rendering style only. Never copy childlike age or body proportions from a cartoon reference. The written outfit lock controls clothing.";
+    return "The original real-photo reference or confirmed adult description is authoritative for face identity, actual adult age, height, build, and body proportions. Use the canonical cartoon reference for hairstyle and rendering style only. Never copy childlike age or body proportions from a cartoon reference. The written outfit lock controls clothing.";
   }
 
   if (source && canonical) {
@@ -74,36 +53,14 @@ function getReferenceGuidance(character: FamilyCharacterInput) {
     return "The labeled real-photo reference is authoritative for face identity, apparent age, hairstyle, skin tone, and distinctive visible features. Translate that same person into the locked storybook style; the written outfit lock controls clothing.";
   }
   if (canonical) {
-    return "The labeled canonical cartoon reference is authoritative for face identity, apparent age, hairstyle silhouette, body proportions, and storybook rendering design. Preserve its clothing exactly unless the written outfit lock specifies a story outfit.";
+    return "The labeled canonical cartoon reference is authoritative for face identity, apparent age, hairstyle silhouette, body proportions, and storybook rendering design. Use the written page outfit for clothing.";
   }
-  return "Use the written appearance as the fixed identity description. Do not redesign age, face, hairstyle, body proportions, or clothing between pages.";
-}
-
-function getOutfitLock(
-  input: Pick<StoryInput, "theme" | "customTheme">,
-  character: FamilyCharacterInput,
-  characterIndex: number,
-) {
-  const themeText = getStoryThemeText(input);
-  if (FIXED_OUTFIT_PATTERNS.sleep.test(themeText)) {
-    return `Wear exactly ${SLEEP_OUTFITS[characterIndex % SLEEP_OUTFITS.length]} on every page. Keep every garment color, piping detail, sleeve length, trouser shape, and footwear state unchanged.`;
-  }
-  if (FIXED_OUTFIT_PATTERNS.pool.test(themeText)) {
-    return `Wear exactly ${POOL_OUTFITS[characterIndex % POOL_OUTFITS.length]} on every page. Keep every garment color, sleeve length, shorts shape, pattern-free fabric, and footwear state unchanged.`;
-  }
-  if (hasCanonicalReference(character)) {
-    return "Keep the exact same outfit shown in the canonical cartoon reference on every page, including garment type, colors, patterns, layers, accessories, and footwear. Do not restyle, recolor, add, or remove clothing.";
-  }
-  if (hasSourceReference(character) || character.referenceAssetPath) {
-    return "Keep the exact same outfit shown in the labeled reference on every page, including garment type, colors, patterns, layers, accessories, and footwear. Translate it into the storybook style without redesigning it.";
-  }
-  return "Choose one simple outfit from the written appearance on the first page and repeat that exact garment type, colors, pattern, layers, accessories, and footwear unchanged on every later page.";
+  return "Use the written appearance as the fixed identity description. Keep age, face, hairstyle, and body proportions consistent. Clothing follows the written page outfit.";
 }
 
 function createCharacterLock(
-  input: Pick<StoryInput, "theme" | "customTheme">,
+  input: Pick<StoryInput, "customTheme" | "parentFacts" | "familyCharacters">,
   character: FamilyCharacterInput,
-  index: number,
 ): StoryCharacterVisualLock {
   return {
     id: character.id,
@@ -112,7 +69,7 @@ function createCharacterLock(
       `Always depict the same ${character.relation} named ${character.name}: ${normalizeFamilyCharacterAppearance(character)}. Preserve the same recognizable face, apparent age, face shape, facial proportions, hairstyle, hair color, skin tone, body proportions, glasses, and distinctive visible features.`,
       getFamilyCharacterAgeGuidance(character),
     ].filter(Boolean).join(" "),
-    outfitLock: getOutfitLock(input, character, index),
+    outfitLock: describeOutfit(getStartingOutfit(input, character)),
     referenceGuidance: getReferenceGuidance(character),
   };
 }
@@ -166,11 +123,11 @@ export function buildStoryVisualBible(
     seriesStyleLock: STYLE_LOCKS[input.style],
     paletteLock: PALETTE_LOCKS[input.style],
     continuityPolicy: [
-      "Treat every illustration as an independent scene generated from this same fixed bible, never from the previous page. Do not make unplanned wardrobe, hairstyle, age, facial-structure, body-proportion, material, or palette changes. Only pose, expression, camera, action, and background may change.",
+      "Treat every illustration as an independent scene generated from this same fixed bible, never from the previous page. Do not make unplanned wardrobe, hairstyle, age, facial-structure, body-proportion, material, or palette changes. Carry each person's written outfit through continuous action. Change only that wearer's clothing when the story establishes a change.",
       getRecurringPropPolicy(input),
     ].join(" "),
-    characters: (input.familyCharacters || []).map((character, index) =>
-      createCharacterLock(input, character, index),
+    characters: (input.familyCharacters || []).map((character) =>
+      createCharacterLock(input, character),
     ),
   };
 }
@@ -182,6 +139,7 @@ export function getStoryVisualBible(input: StoryInput) {
 export function formatStoryVisualBible(
   bible: StoryVisualBible | undefined,
   castIds?: string[],
+  wardrobe?: StoryPageOutfit[],
 ) {
   if (!bible) return null;
   const castIdSet = castIds ? new Set(castIds) : null;
@@ -189,13 +147,14 @@ export function formatStoryVisualBible(
     ? bible.characters.filter((character) => castIdSet.has(character.id))
     : bible.characters;
 
+  const outfits = new Map(wardrobe?.map(item => [item.characterId, describeOutfit(item)]));
   return [
     `SERIES STYLE LOCK: ${bible.seriesStyleLock}.`,
     `SERIES PALETTE LOCK: ${bible.paletteLock}.`,
     `CONTINUITY POLICY: ${bible.continuityPolicy}`,
     ...characters.map(
       (character) =>
-        `CHARACTER LOCK id=${character.id}, name=${character.name}: ${character.identityLock} OUTFIT LOCK: ${character.outfitLock} REFERENCE PRIORITY: ${character.referenceGuidance}`,
+        `CHARACTER LOCK id=${character.id}, name=${character.name}: ${character.identityLock} OUTFIT LOCK: ${outfits.get(character.id) ?? character.outfitLock} REFERENCE PRIORITY: ${character.referenceGuidance}`,
     ),
   ].join("\n");
 }

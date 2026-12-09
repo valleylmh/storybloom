@@ -109,6 +109,18 @@ describe("client generation task persistence", () => {
     });
   });
 
+  it("recovers the recommendation idea only for the corresponding task, including anonymous creation", () => {
+    const storage = new MemoryStorage();
+    const taskId = "reading-task-123";
+    writeActiveGenerationTask({ taskId, reviewBeforeIllustrations: false, readingIdea: "  学骑自行车  " }, { storage });
+    writeActiveGenerationTask({ taskId, reviewBeforeIllustrations: false }, { storage });
+    const stored = readActiveGenerationTask({ storage });
+    expect(resolveGenerationTaskRecovery("", stored)?.readingIdea).toBe("学骑自行车");
+    expect(resolveGenerationTaskRecovery(`?task=${taskId}`, stored)?.readingIdea).toBe("学骑自行车");
+    expect(resolveGenerationTaskRecovery("?task=other-task-123", stored)?.readingIdea).toBeUndefined();
+    expect(setGenerationTaskIdInSearch("", taskId)).not.toContain("自行车");
+  });
+
   it("keeps anonymous tasks recoverable when no growth draft exists", () => {
     const storage = new MemoryStorage();
     const written = writeActiveGenerationTask(

@@ -77,7 +77,8 @@ vi.mock("@/lib/email/supabase-admin", () => ({
   },
 }));
 
-vi.mock("@/lib/story-visual-bible", () => ({
+vi.mock("@/lib/story-visual-bible", async (importOriginal) => ({
+  ...await importOriginal<typeof import("@/lib/story-visual-bible")>(),
   buildStoryVisualBible: () => ({
     version: 1,
     seriesStyleLock: "same style",

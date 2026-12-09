@@ -53,6 +53,7 @@ function createResult(): GenerateResponse {
         enText: "Blocks were scattered on the floor.",
         illustrationPrompt:
           "A child tidies wooden blocks. https://example.com/file?token=known-signed-token",
+        wardrobe: [{ characterId: "character-1", outfit: "yellow shirt and navy trousers", outerLayer: "no jacket", footwear: "blue slippers" }],
         imageUrl: "data:image/webp;base64,private-photo-content",
         imageStatus: "complete",
         imageProvider: "cpa",
@@ -113,6 +114,7 @@ describe("persisted story snapshots", () => {
     expect(snapshot.pages[1].image?.storagePath).toBe(
       "user-1/story-1/page-02.webp",
     );
+    expect(snapshot.pages[0].wardrobe).toEqual(createResult().pages[0].wardrobe);
     expect(snapshot.pages[2].image).toBeUndefined();
     expect(serialized).not.toContain("data:image");
     expect(serialized).not.toContain("token=temporary");
