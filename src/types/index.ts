@@ -164,6 +164,16 @@ export interface StoryVisualBible {
   characters: StoryCharacterVisualLock[];
 }
 
+export interface StoryPageOutfit {
+  /** Saved cast id, or story:<name> for a character without saved references. */
+  characterId: string;
+  outfit: string;
+  outerLayer?: string;
+  footwear?: string;
+  /** Words from this page's narration that establish a change for this wearer. */
+  changeCue?: string;
+}
+
 export interface StoryInput {
   childName: string;
   narrativePerspective?: "third-person" | "first-person";
@@ -202,6 +212,7 @@ export interface StoryPage {
   enText: string;
   illustrationPrompt: string;
   castIds?: string[];
+  wardrobe?: StoryPageOutfit[];
   imageUrl?: string;
   imageStatus?: ImageStatus;
   imageError?: string;

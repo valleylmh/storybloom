@@ -13,8 +13,9 @@ import path from "node:path";
 import { getSupabaseAdmin } from "@/lib/email/supabase-admin";
 import { getCachedCharacterReferenceDataUri } from "@/lib/storage";
 import { formatStoryVisualBible } from "@/lib/story-visual-bible";
+import { formatPageWardrobe } from "@/lib/story-wardrobe";
 import { hasFamilyCharacterReference } from "@/lib/family-story-characters";
-import { getFamilyCharacterLifeStage, getFamilyCharacterAgeGuidance } from "@/lib/family-character-identity";
+import { getFamilyCharacterLifeStage } from "@/lib/family-character-identity";
 import { logGenerationEvent } from "@/lib/generation-observability";
 import {
   GenerationProviderError,
@@ -104,6 +105,7 @@ type IllustrationOptions = {
   customCharacterReferenceToken?: string;
   familyCharacters?: FamilyCharacterInput[];
   castIds?: string[];
+  wardrobe?: StoryPage["wardrobe"];
   visualBible?: StoryVisualBible;
   referenceCacheKey?: string;
   requestAttempt?: number;
@@ -526,8 +528,8 @@ async function getPrivateFamilyReferenceImages(options?: IllustrationOptions) {
       primaryReferences.push({
         assetPath: primaryPath,
         label: sourcePath === primaryPath
-          ? `CHARACTER ${character.id} (${character.name}) — REAL PHOTO IDENTITY REFERENCE. Use this image for the exact face, apparent age, skin tone, and distinctive facial features.${adult ? " Preserve the adult height, build, and body proportions; this overrides any childlike cartoon reference." : ""} Do not copy its clothing when the story outfit lock specifies another outfit.`
-          : `CHARACTER ${character.id} (${character.name}) — CANONICAL CARTOON REFERENCE. Use this image for the exact illustrated identity, hairstyle silhouette, ${adult ? "clothing and rendering style; preserve the confirmed adult age and proportions" : "body proportions, and rendering design"}. Obey the story outfit lock for clothing.`,
+          ? `CHARACTER ${character.id} (${character.name}) — REAL PHOTO IDENTITY REFERENCE. Match face, hair and actual ${adult ? "adult age, height and build" : "age and proportions"}. Clothing comes from the page wardrobe.`
+          : `CHARACTER ${character.id} (${character.name}) — CANONICAL CARTOON REFERENCE. Match face, hair and rendering style. Preserve ${adult ? "adult" : "actual"} proportions. Clothing comes from the page wardrobe.`,
       });
     }
 
@@ -536,8 +538,8 @@ async function getPrivateFamilyReferenceImages(options?: IllustrationOptions) {
       secondaryReferences.push({
         assetPath: canonicalPath,
         label: adult
-          ? `CHARACTER ${character.id} (${character.name}) — CANONICAL CARTOON STYLE REFERENCE. Match hairstyle, facial identity, and material style. ${getFamilyCharacterAgeGuidance(character)} The written story outfit lock is authoritative for clothing.`
-          : `CHARACTER ${character.id} (${character.name}) — CANONICAL CARTOON BODY AND STYLE REFERENCE. Match this character's hairstyle silhouette, body proportions, facial design translation, and storybook material style. The written story outfit lock is authoritative for clothing.`,
+          ? `CHARACTER ${character.id} (${character.name}) — CANONICAL CARTOON STYLE REFERENCE. Match hair and material style, keep adult proportions from the photo.`
+          : `CHARACTER ${character.id} (${character.name}) — CANONICAL CARTOON BODY AND STYLE REFERENCE. Match hairstyle, proportions and illustrated likeness.`,
       });
     }
   }
@@ -667,16 +669,13 @@ async function getCustomCharacterReferenceImage(options?: IllustrationOptions) {
 
 async function getImageToImageReferenceImages(options?: IllustrationOptions) {
   const customReference = await getCustomCharacterReferenceImage(options);
-  if (customReference) {
-    return [
-      {
-        dataUri: customReference,
-        label:
-          "MAIN CHARACTER — UPLOADED IDENTITY REFERENCE. Preserve the exact recognizable face, apparent age, hairstyle, skin tone, and distinctive visible features.",
-      },
-    ];
-  }
-  const familyCharacters = getPageFamilyCharacters(options);
+  const familyCharacters = getPageFamilyCharacters(options).filter(
+    character => !(customReference && character.isProtagonist),
+  );
+  const customReferences = customReference ? [{
+    dataUri: customReference,
+    label: "MAIN CHARACTER — UPLOADED IDENTITY REFERENCE. Match face, age, hair and distinctive features. Use the written scene outfit.",
+  }] : [];
   const storyAnchorCandidates = await Promise.all(
     familyCharacters.flatMap((character) =>
       character.storyReferenceToken
@@ -698,9 +697,7 @@ async function getImageToImageReferenceImages(options?: IllustrationOptions) {
                 }
                 return {
                   dataUri,
-                  label: getFamilyCharacterLifeStage(character.relation) === "adult"
-                    ? `CHARACTER ${character.id} (${character.name}) — FIXED STORY OUTFIT ANCHOR. Preserve the same garment types, colors, piping, patterns, accessories, and footwear. ${getFamilyCharacterAgeGuidance(character)}`
-                    : `CHARACTER ${character.id} (${character.name}) — FIXED STORY OUTFIT ANCHOR. This is the highest-priority full-body reference for this entire book. Preserve its exact illustrated face translation, hairstyle silhouette, body proportions, garment types, garment colors, piping, patterns, accessories, and footwear on every page.`,
+                  label: `CHARACTER ${character.id} (${character.name}) — STORY CHARACTER ANCHOR. Match this illustrated likeness and proportions. The written page outfit takes priority over clothes in this image.`,
                 };
               },
             ),
@@ -711,8 +708,8 @@ async function getImageToImageReferenceImages(options?: IllustrationOptions) {
   const storyAnchors = storyAnchorCandidates.filter(
     (reference): reference is CpaReferenceImage => Boolean(reference),
   );
-  const familyReferences = await getPrivateFamilyReferenceImages(options);
-  return [...storyAnchors, ...familyReferences].slice(
+  const familyReferences = await getPrivateFamilyReferenceImages({ ...options, familyCharacters });
+  return [...customReferences, ...storyAnchors, ...familyReferences].slice(
     0,
     MAX_CPA_REFERENCE_IMAGES,
   );
@@ -1128,12 +1125,12 @@ async function generateDashScopeIllustration(
   const referenceImage = await getCharacterReferenceImage(options?.characterReferenceId);
   const promptText = truncateForDashScope(
     [
-      "Highest priority: create a story scene, not a character portrait. The image must show the page event through environment, props, action, and emotion. Use varied camera distance and varied pose. The main character should not fill the whole frame; usually show full body or three-quarter body and keep the main character around 25-45% of the image. Avoid repeated front-facing smile, bust shot, selfie, or giant head close-up.",
       prompt,
+      "Highest priority: create a story scene, not a character portrait. The image must show the page event through environment, props, action, and emotion. Use varied camera distance and varied pose. The main character should not fill the whole frame; usually show full body or three-quarter body and keep the main character around 25-45% of the image. Avoid repeated front-facing smile, bust shot, selfie, or giant head close-up.",
       referenceImage
-        ? "Use the attached reference portrait only as the fixed main-character identity, not as a pose, crop, or composition reference. Preserve face shape, hairstyle, hair color, eye style, outfit colors, visual age, and premium 3D cartoon material style. Change pose, expression, camera angle, and scene to match this page."
+        ? "Use the attached portrait for face shape, hairstyle, hair color, eye style, visual age, and 3D cartoon style. Use the page wardrobe for clothing."
         : null,
-      "Hard consistency rules: same main-character identity across every page, same haircut, hair color, face shape, outfit colors, age, body proportions, premium 3D cartoon style, rounded clay-like materials, palette, lighting softness, and render quality. Keep the same gender presentation. Do not redesign the main character. Do not reuse the same pose or crop. No text in image.",
+      "Preserve identity, haircut, hair color, face shape, age, body proportions and premium 3D cartoon style. Follow this page's clothes and action. No text in image.",
     ]
       .filter(Boolean)
       .join(" ")
@@ -1209,10 +1206,10 @@ async function generateHuggingFaceIllustration(
   const promptText = truncateForImagePrompt(
     [
       "Create one square children's storybook illustration, polished anime-inspired storybook art.",
-      "Highest priority: show a complete story scene, not a character portrait. Include environment, props, action, and emotion. Keep the main character around 25-45% of the frame, usually full body or three-quarter body. Vary pose, expression, camera angle, and crop.",
       prompt,
+      "Highest priority: show a complete story scene, not a character portrait. Include environment, props, action, and emotion. Keep the main character around 25-45% of the frame, usually full body or three-quarter body. Vary pose, expression, camera angle, and crop.",
       options?.characterReferenceId
-        ? "Keep the same character identity described in the prompt: hairstyle, outfit colors, age, body proportions, and premium 3D cartoon style."
+        ? "Keep the character's hairstyle, age, proportions and premium 3D cartoon style. Follow the page wardrobe."
         : null,
       "No text, captions, letters, logos, watermark, scary imagery, violence, distorted hands, extra limbs, or photorealistic rendering.",
     ]
@@ -1349,6 +1346,14 @@ function createGptImageEditBody(
   return form;
 }
 
+// The edit APIs pair images by position. Keep their labels ahead of long scene
+// descriptions so truncation cannot detach a person's name from their image.
+function withOrderedReferences(prompt: string, references: CpaReferenceImage[]) {
+  if (!references.length) return truncateForCpaPrompt(prompt);
+  const order = references.map((reference, index) => `Image ${index + 1}: ${reference.label}`);
+  return truncateForCpaPrompt(["Reference image order:", ...order, prompt].join(" "));
+}
+
 async function requestGptImage(input: {
   provider: GptImageProvider;
   baseUrl: string;
@@ -1362,19 +1367,7 @@ async function requestGptImage(input: {
   timeoutMs: number;
 }) {
   let lastErrorClass: GenerationErrorClass = "unknown";
-  const promptWithReferenceOrder = truncateForCpaPrompt(
-    [
-      input.promptText,
-      ...(input.references.length > 0
-        ? [
-            "Reference image order:",
-            ...input.references.map(
-              (reference, index) => `Image ${index + 1}: ${reference.label}`,
-            ),
-          ]
-        : []),
-    ].join(" "),
-  );
+  const promptWithReferenceOrder = withOrderedReferences(input.promptText, input.references);
   const isEdit = input.references.length > 0;
   const useJson = !isEdit || input.provider === "openai";
   const legacyResponseFormat = input.provider === "cpa";
@@ -1473,16 +1466,19 @@ async function generateCompatibleIllustration(
   const visualBible = formatStoryVisualBible(
     options?.visualBible,
     options?.castIds,
+    options?.wardrobe,
   );
+  // Normalized pages also carry the bible for offline use. Send it once, with
+  // this page's resolved outfits replacing any older reference-clothing rules.
+  const embeddedBible = visualBible ? prompt.indexOf("SERIES STYLE LOCK:") : -1;
+  const scene = embeddedBible > 0 ? prompt.slice(0, embeddedBible) : prompt;
   const promptText = truncateForCpaPrompt(
     [
       "Create one polished children's storybook illustration from the fixed character references and visual bible below.",
-      "Each reference image is preceded by a label that states its role. Match each labeled image only to that character id and name. Never blend, swap, or average identities between family members.",
+      "Match each labeled reference to its own wearer. Preserve face, age, hair and body proportions; follow the written outfit for this scene.",
+      scene,
       visualBible,
-      "Identity and wardrobe continuity are binding. Preserve the same recognizable face, apparent age, face shape, facial proportions, hairstyle, hair color, skin tone, body proportions, glasses, distinctive features, and exact locked outfit. Do not recolor, restyle, add, remove, or substitute garments. Only pose, expression, camera angle, action, and background may change to fit the scene.",
-      "Show a complete scene rather than a portrait. Include environment, props, action, and emotion. Keep the main character around 25-45% of the frame, usually full body or three-quarter body.",
-      "CURRENT PAGE SCENE:",
-      prompt,
+      "Show the page action, props and setting in a full story scene.",
       "Render as a premium children's storybook character with soft rounded materials and polished animation quality. No text, captions, logos, watermark, duplicate people, distorted hands, or extra limbs.",
     ]
       .filter(Boolean)
@@ -1748,12 +1744,12 @@ async function generateAgnesIllustration(
   const promptText = truncateForImagePrompt(
     [
       "Create one polished children's storybook illustration.",
-      "Highest priority: show a complete story scene, not a character portrait. Include environment, props, action, and emotion. Keep the main character around 25-45% of the frame, usually full body or three-quarter body. Vary pose, expression, camera angle, and crop.",
       prompt,
+      "Highest priority: show a complete story scene, not a character portrait. Include environment, props, action, and emotion. Keep the main character around 25-45% of the frame, usually full body or three-quarter body. Vary pose, expression, camera angle, and crop.",
       options?.customCharacterReferenceToken
         ? "Use the attached reference image as the authoritative main-character identity. Preserve recognizable face shape, facial proportions, apparent age, hairstyle, hair color, skin tone, glasses, and distinctive features while changing pose and scene."
         : options?.characterReferenceId
-          ? "Keep the same character identity described in the prompt: hairstyle, outfit colors, age, body proportions, and premium 3D cartoon style."
+          ? "Keep the character's hairstyle, age, proportions and premium 3D cartoon style. Follow the page wardrobe."
         : null,
       "No text, captions, letters, logos, watermark, scary imagery, violence, distorted hands, extra limbs, or photorealistic rendering.",
     ]
@@ -1792,11 +1788,7 @@ async function requestAgnesImage(
         body: JSON.stringify({
           model: process.env.AGNES_IMAGE_MODEL || DEFAULT_AGNES_IMAGE_MODEL,
           prompt: referenceImages.length > 0
-            ? truncateForCpaPrompt([
-                promptText,
-                "Reference image order:",
-                ...referenceImages.map((reference, index) => `Image ${index + 1}: ${reference.label}`),
-              ].join(" "))
+            ? withOrderedReferences(promptText, referenceImages)
             : promptText,
           size: process.env.AGNES_IMAGE_SIZE || DEFAULT_AGNES_IMAGE_SIZE,
           ...(referenceImages.length > 0
@@ -1846,17 +1838,20 @@ async function generateWithProvider(
   seed?: number,
   options?: IllustrationOptions
 ) {
+  const budget = provider === "cpa" || provider === "openai" || provider === "orbitix" ? 1_800 : 800;
+  const wardrobe = formatPageWardrobe(options?.wardrobe, options?.familyCharacters, budget);
+  const pagePrompt = wardrobe ? `${wardrobe}\nCURRENT PAGE SCENE: ${prompt}` : prompt;
   switch (provider) {
     case "dashscope":
-      return generateDashScopeIllustration(prompt, seed, options);
+      return generateDashScopeIllustration(pagePrompt, seed, options);
     case "huggingface":
-      return generateHuggingFaceIllustration(prompt, seed, options);
+      return generateHuggingFaceIllustration(pagePrompt, seed, options);
     case "agnes":
-      return generateAgnesIllustration(prompt, seed, options);
+      return generateAgnesIllustration(pagePrompt, seed, options);
     case "cpa":
     case "openai":
     case "orbitix":
-      return generateCompatibleIllustration(provider, prompt, options);
+      return generateCompatibleIllustration(provider, pagePrompt, options);
     default:
       throw new GenerationProviderError("configuration");
   }
@@ -2113,6 +2108,7 @@ export async function generateAllIllustrations(
               preferredProvider,
               familyCharacters,
               castIds: page.castIds,
+              wardrobe: page.wardrobe,
               visualBible,
               referenceCacheKey,
               storyId,
@@ -2195,6 +2191,7 @@ export async function regeneratePage(
     customCharacterReferenceToken,
     familyCharacters,
     castIds: page.castIds,
+    wardrobe: page.wardrobe,
     visualBible,
     referenceCacheKey,
     storyId,

@@ -57,6 +57,7 @@ export interface PersistedStoryPage {
   enText: string;
   illustrationPrompt: string;
   castIds?: string[];
+  wardrobe?: StoryPage["wardrobe"];
   imageStatus?: ImageStatus;
   image?: PersistedStoryImageAsset;
 }
@@ -197,6 +198,13 @@ function toPersistedPage(page: StoryPage): PersistedStoryPage {
     enText: sanitizePersistedText(page.enText),
     illustrationPrompt: sanitizePersistedText(page.illustrationPrompt),
     castIds: page.castIds ? [...page.castIds] : undefined,
+    wardrobe: page.wardrobe?.map(({ characterId, outfit, outerLayer, footwear, changeCue }) => ({
+      characterId: sanitizePersistedText(characterId),
+      outfit: sanitizePersistedText(outfit),
+      ...(outerLayer ? { outerLayer: sanitizePersistedText(outerLayer) } : {}),
+      ...(footwear ? { footwear: sanitizePersistedText(footwear) } : {}),
+      ...(changeCue ? { changeCue: sanitizePersistedText(changeCue) } : {}),
+    })),
     imageStatus:
       page.imageStatus === "complete" && !image ? "pending" : page.imageStatus,
     image,
@@ -287,6 +295,7 @@ export function fromPersistedStorySnapshot(
       enText: page.enText,
       illustrationPrompt: page.illustrationPrompt,
       castIds: page.castIds ? [...page.castIds] : undefined,
+      wardrobe: page.wardrobe?.map(entry => ({ ...entry })),
       imageUrl: isPersistedStoragePath(page.image?.storagePath)
         ? page.image?.storagePath
         : undefined,

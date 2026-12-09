@@ -107,6 +107,7 @@ describe("durable text publication fencing", () => {
       pages: Array.from({ length: 8 }, (_, index) => ({
         page: index + 1, zhText: "童童读书", enText: "Tongtong reads",
         illustrationPrompt: "A child reads", castIds: ["child"],
+        wardrobe: [{ characterId: "child", outfit: index ? "yellow coat" : "blue tee and tan trousers", footwear: "red sneakers" }],
       })),
     });
     const protagonist = {
@@ -119,12 +120,16 @@ describe("durable text publication fencing", () => {
         childName: "童童", ageGroup: "4-5", theme: "custom", customTheme: "给爸爸画画",
         style: "fairytale", language: "zh-en", familyCharacters: [protagonist],
         visualBible: { version: 1, seriesStyleLock: "clay", paletteLock: "warm",
-          continuityPolicy: "fixed identity", characters: [] },
+          continuityPolicy: "fixed identity", characters: [{
+            id: "child", name: "童童", identityLock: "same person", outfitLock: "default shirt", referenceGuidance: "preserve face",
+          }] },
       },
       protagonistCharacter: protagonist, familyCharacters: [protagonist],
       dailyLimit: 3, reviewBeforeIllustrations: true,
     });
     expect(mocks.createAnchor).toHaveBeenCalledOnce();
+    expect(mocks.createAnchor.mock.calls[0][0].visualBible.characters[0].outfitLock)
+      .toBe("blue tee and tan trousers, red sneakers");
     expect(generated.story.input.familyCharacters?.[0].storyReferenceToken).toBe("new-story-anchor-token");
     expect(generated.story.pages.map((page) => page.imagePlannedProvider)).toEqual([
       "openai", "openai", "openai", "openai", "orbitix", "orbitix", "orbitix", "orbitix",

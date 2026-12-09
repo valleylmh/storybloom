@@ -79,15 +79,14 @@ describe("story visual bible", () => {
     expect(prompt).toContain("OUTFIT LOCK");
   });
 
-  it("uses the canonical outfit as the generic story anchor", () => {
+  it("chooses distinct concrete outfits for the readers' child and adult roles", () => {
     const bible = buildStoryVisualBible(
       createInput({ theme: "friendship", customTheme: undefined }),
     );
 
-    expect(bible.characters[0].outfitLock).toContain(
-      "exact same outfit shown in the canonical cartoon reference",
-    );
-    expect(bible.characters[0].outfitLock).toContain("Do not restyle");
+    expect(bible.characters[0].outfitLock).toContain("striped cotton tee, tan trousers");
+    expect(bible.characters[1].outfitLock).toContain("button-front shirt, charcoal straight-leg trousers");
+    expect(bible.characters[0].outfitLock).not.toContain("reference");
   });
 
   it("locks confirmed recurring props and parent facts across all pages", () => {

@@ -1,6 +1,7 @@
 import "server-only";
 
 import { regeneratePage } from "@/lib/image-generator";
+import { resolveStoryWardrobe } from "@/lib/story-wardrobe";
 import { areProductionGenerationJobsEnabled } from "@/lib/generation-job-config";
 import { SAFE_ILLUSTRATION_ERROR } from "@/lib/illustration-request-policy";
 import { getStorageCapabilities, mutateCachedStory } from "@/lib/storage";
@@ -436,10 +437,11 @@ async function publishFenceIsCurrent(
 export async function executeIllustrationGeneration(
   input: ExecuteIllustrationGenerationInput,
 ): Promise<IllustrationGenerationOutcome> {
-  const targetPage = input.story.pages.find(
+  const index = input.story.pages.findIndex(
     (page) => page.page === input.pageNumber,
   );
-  if (!targetPage) return { outcome: "stale" };
+  if (index === -1) return { outcome: "stale" };
+  const targetPage = input.story.pages[index];
 
   let pendingAsset: PendingStoredAsset | null = null;
   let updatedPage: StoryPage;
@@ -448,7 +450,12 @@ export async function executeIllustrationGeneration(
 
   try {
     updatedPage = await regeneratePage(
-      targetPage,
+      targetPage.wardrobe
+        ? targetPage
+        : {
+            ...targetPage,
+            wardrobe: resolveStoryWardrobe(input.story.input, input.story.pages)[index],
+          },
       Math.floor(Math.random() * 999999),
       input.story.input.style,
       input.story.input.characterReferenceId,

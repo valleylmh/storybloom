@@ -1224,6 +1224,38 @@ describe("custom story generation", () => {
     });
   });
 
+  it("stores the same per-wearer outfits on independent pages and carries only the mother's narrated change", async () => {
+    process.env.STORY_TEXT_PROVIDER = "cpa";
+    process.env.CPA_API_KEY = "test-text-key";
+    process.env.CPA_BASE_URL = "https://relay.example/v1";
+    const child = { characterId: "child", outfit: "blue tee and tan trousers", footwear: "red shoes" };
+    const mother = { characterId: "mother", outfit: "purple tee and gray leggings", outerLayer: "purple jacket" };
+    const pages = createModelPages("aligned").map((page, i) => ({
+      ...page,
+      zhText: i === 7 ? "小禾看见妈妈脱下外套。" : "妈妈和小禾一起准备早餐。",
+      illustrationPrompt: "Mom and the child prepare breakfast.",
+      castIds: ["child", "mother"],
+      wardrobe: i === 0 ? [child, mother] : i === 7
+        ? [{ ...mother, outerLayer: "no jacket", changeCue: "小禾看见妈妈脱下外套" }]
+        : [{ ...child, outfit: "green sports uniform" }],
+    }));
+    mockCpaStory("清晨", pages);
+    const story = await generateStoryText({
+      childName: "小禾", theme: "family", ageGroup: "4-5", style: "cartoon", language: "zh",
+      protagonistFamilyCharacterId: "child",
+      familyCharacters: [
+        { id: "child", name: "小禾", relation: "孩子", appearance: "短发", isProtagonist: true },
+        { id: "mother", name: "小禾妈", relation: "妈妈", appearance: "长发" },
+      ],
+    });
+    for (const page of story.pages) {
+      expect(page.wardrobe?.[0].outfit).toBe(child.outfit);
+      expect(page.wardrobe?.[1].outerLayer).toBe(page.page === 8 ? "no jacket" : "purple jacket");
+      expect(page.illustrationPrompt).toContain(child.outfit);
+      expect(page.illustrationPrompt).not.toContain("green sports uniform");
+    }
+  });
+
   it("repeats the visual bible and favorite-toy prop lock without saved family characters", async () => {
     process.env.STORY_TEXT_PROVIDER = "cpa";
     process.env.CPA_API_KEY = "test-key";
