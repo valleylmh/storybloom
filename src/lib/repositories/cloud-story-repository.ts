@@ -154,7 +154,7 @@ async function uploadStoryAssets(
       continue;
     }
 
-    const blob = await imageSourceToWebp(page.imageUrl);
+    const blob = await imageSourceToWebp(page.imageUrl, { supabase });
     const storagePath = `${userId}/${savedStoryId}/page-${String(
       page.page || index + 1,
     ).padStart(2, "0")}.webp`;

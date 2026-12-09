@@ -100,9 +100,13 @@ export async function uploadFamilyPhoto(
   path: string,
   blob: Blob,
 ) {
+  const contentType =
+    blob.type && ["image/webp", "image/jpeg", "image/png"].includes(blob.type)
+      ? blob.type
+      : "image/webp";
   const { error } = await supabase.storage
     .from("family-photos")
-    .upload(path, blob, { contentType: "image/webp", upsert: true });
+    .upload(path, blob, { contentType, upsert: true });
   if (error) throw error;
 }
 

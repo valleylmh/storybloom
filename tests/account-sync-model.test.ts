@@ -30,6 +30,12 @@ describe("unified account sync", () => {
   it("does not repeatedly upload unchanged records", () => {
     expect(shouldUpload("a", "2026-09-12T09:00:00Z", new Set(["a"]), meta)).toBe(false);
   });
+
+  it("uploads a mobile edit made while the previous snapshot was in transit", () => {
+    const sent = { ...meta, localUpdatedAt: "2026-09-12T09:55:00Z" };
+    expect(shouldUpload("a", "2026-09-12T09:56:00Z", new Set(["a"]), sent)).toBe(true);
+    expect(shouldUpload("a", sent.localUpdatedAt, new Set(["a"]), sent)).toBe(false);
+  });
   it("binds device records to the first account and never silently reassigns them", () => {
     const store = new Map<string, string>();
     vi.stubGlobal("window", { localStorage: { getItem: (key: string) => store.get(key) || null, setItem: (key: string, value: string) => store.set(key, value) } });

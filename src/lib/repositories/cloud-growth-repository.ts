@@ -326,6 +326,7 @@ export function createCloudGrowthRepository(
       const blob = await imageSourceToWebp(photo.dataUrl, {
         maxDimension: 1600,
         quality: 0.86,
+        supabase,
       });
       await uploadPrivateWebp(
         supabase,
