@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  ACCOUNT_PASSWORD_PATH,
   buildAuthCallbackUrl,
   buildLoginPath,
   sanitizeReturnTo,
@@ -36,5 +37,11 @@ describe("auth return paths", () => {
     expect(buildAuthCallbackUrl("https://storybloom.example", "/family")).toBe(
       "https://storybloom.example/auth/callback?next=%2Ffamily",
     );
+  });
+
+  it("returns recovery emails to password settings on the requesting site", () => {
+    const url = new URL(buildAuthCallbackUrl("https://storybloom.example", ACCOUNT_PASSWORD_PATH));
+    expect(url.pathname).toBe("/auth/callback");
+    expect(sanitizeReturnTo(url.searchParams.get("next"))).toBe("/me/settings#account-password");
   });
 });

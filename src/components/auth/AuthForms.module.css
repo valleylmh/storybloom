@@ -1,0 +1,14 @@
+.methods, .actions, .verification { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
+.methods { margin-top: 18px; }
+.methods button, .actions button {
+  padding: 8px 13px; border: 1px solid #dfd3c5; border-radius: 12px; background: #fffdf9;
+  color: #685647; font: inherit; font-size: 0.85rem; cursor: pointer;
+}
+.methods button[aria-pressed="true"] { border-color: #b27450; background: #f9ebdc; color: #783e24; }
+.actions button { border: 0; background: transparent; text-decoration: underline; text-underline-offset: 3px; }
+:global(.family-login-shell .family-login) form.loginForm { display: grid; align-items: stretch; margin-top: 16px; }
+.passwordForm { display: grid; gap: 12px; max-width: 420px; }
+.passwordForm label { display: grid; gap: 5px; color: #65564c; font-size: 0.86rem; }
+.passwordForm input { min-width: 0; min-height: 42px; padding: 6px 12px; border: 1px solid #dfd3c5; border-radius: 12px; background: #fffdf9; color: #382e27; font: inherit; }
+.passwordForm button { justify-self: start; }
+.verification { align-items: end; }

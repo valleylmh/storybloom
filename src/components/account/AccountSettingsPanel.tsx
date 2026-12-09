@@ -14,6 +14,7 @@ import {
 import { useCallback, useEffect, useState, type FormEvent } from "react";
 import { useAccountSync } from "@/components/sync/AccountSyncProvider";
 import { useAuth } from "@/hooks/useAuth";
+import AccountPasswordSettings from "@/components/auth/AccountPasswordSettings";
 import { buildLoginPath } from "@/lib/auth/return-to";
 import {
   loadCloudAccountSummary,
@@ -461,6 +462,8 @@ export default function AccountSettingsPanel() {
           </div>
         ) : null}
       </section>
+
+      {session?.user.email && <AccountPasswordSettings key={session.user.id} email={session.user.email} />}
 
       <section className={styles.card}>
         <p className={styles.eyebrow}>CURRENT DEVICE</p>
