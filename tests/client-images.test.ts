@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   isTemporaryStoryAssetUrl,
   materializeTemporaryStoryImages,
+  preparePrivateImage,
 } from "@/lib/client-images";
 
 afterEach(() => {
@@ -70,5 +71,50 @@ describe("temporary story image materialization", () => {
         pages: [{ imageUrl: `/api/story-assets/${"C".repeat(32)}` }],
       }),
     ).rejects.toThrow("temporary-story-asset-materialization-failed");
+  });
+});
+
+describe("preparePrivateImage mobile fallback", () => {
+  it("falls back to compact JPEG for camera photos when canvas.toBlob cannot encode WebP", async () => {
+    const context = {
+      drawImage: vi.fn(),
+      fillRect: vi.fn(),
+      fillStyle: "",
+      globalCompositeOperation: "source-over",
+    };
+    const canvas = {
+      width: 0,
+      height: 0,
+      getContext: vi.fn(() => context),
+      toBlob: vi.fn(
+        (callback: (blob: Blob | null) => void, type?: string) => {
+          if (type === "image/webp") {
+            callback(new Blob([new Uint8Array(500_000)], { type: "image/png" }));
+            return;
+          }
+          if (type === "image/jpeg") {
+            callback(new Blob([new Uint8Array(40_000)], { type: "image/jpeg" }));
+            return;
+          }
+          callback(null);
+        },
+      ),
+    };
+    vi.stubGlobal("document", { createElement: vi.fn(() => canvas) });
+    vi.stubGlobal(
+      "createImageBitmap",
+      vi.fn(async () => ({ width: 2400, height: 1800, close: vi.fn() })),
+    );
+
+    const file = new File([new Uint8Array(100_000)], "photo.jpg", {
+      type: "image/jpeg",
+    });
+    const prepared = await preparePrivateImage(file, {
+      maxDimension: 1400,
+      quality: 0.84,
+    });
+
+    expect(prepared.type).toBe("image/jpeg");
+    expect(prepared.size).toBe(40_000);
   });
 });

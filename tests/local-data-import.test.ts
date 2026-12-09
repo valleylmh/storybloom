@@ -330,6 +330,19 @@ function createEngine(options: {
 }
 
 describe("local data import", () => {
+  it("compares changes to the source versions acknowledged on the previous upload", async () => {
+    const original = createSavedStory("mobile-story");
+    const { engine, cloudStories, syncMeta, localStories } = createEngine({ localStories: [original] });
+    const selection = { storyIds: [original.storyId], growthRecordIds: [], guardianConsentConfirmed: false };
+    await engine.startImport(selection);
+    const first = await syncMeta.get("story", original.storyId);
+    expect(first?.localUpdatedAt).toBe(original.updatedAt);
+    expect(first?.cloudUpdatedAt).toBe((await cloudStories.repository.list())[0].updatedAt);
+    const edited = { ...original, updatedAt: "2026-08-09T11:00:00.000Z", result: { ...original.result, coverTitle: "修改后的书名" } };
+    vi.spyOn(localStories.repository, "list").mockResolvedValue([edited]);
+    expect((await engine.startImport(selection)).importedStories).toBe(1);
+    expect(cloudStories.saveInputs.at(-1)?.result.coverTitle).toBe(edited.result.coverTitle);
+  });
   it("reuses a same-name child from another device without replacing its identity", async () => {
     const growth = createGrowthRecord();
     const setup = createEngine({ localGrowth: [growth] });

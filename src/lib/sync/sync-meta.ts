@@ -8,6 +8,8 @@ export interface SyncMeta {
   cloudId?: string;
   status: SyncStatus;
   lastSyncedAt?: string;
+  localUpdatedAt?: string;
+  cloudUpdatedAt?: string;
   error?: string;
 }
 
@@ -50,6 +52,8 @@ export function isSyncMeta(value: unknown): value is SyncMeta {
     isSyncStatus(meta.status) &&
     (meta.cloudId === undefined || typeof meta.cloudId === "string") &&
     (meta.lastSyncedAt === undefined || typeof meta.lastSyncedAt === "string") &&
+    (meta.localUpdatedAt === undefined || typeof meta.localUpdatedAt === "string") &&
+    (meta.cloudUpdatedAt === undefined || typeof meta.cloudUpdatedAt === "string") &&
     (meta.error === undefined || typeof meta.error === "string")
   );
 }

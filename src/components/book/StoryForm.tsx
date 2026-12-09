@@ -4,6 +4,7 @@ import Script from "next/script";
 import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { CheckCircle, SpinnerGap, UploadSimple } from "@phosphor-icons/react";
+import { preparePrivateImage } from "@/lib/client-images";
 import type { AgeGroup, IllustrationStyle, Language, StoryTheme } from "@/types";
 
 type AppLocale = "zh" | "en";
@@ -319,26 +320,14 @@ async function prepareCharacterPhoto(file: File) {
     throw new Error("invalid-file");
   }
 
-  const bitmap = await createImageBitmap(file);
-  const scale = Math.min(1, 1200 / Math.max(bitmap.width, bitmap.height));
-  const canvas = document.createElement("canvas");
-  canvas.width = Math.max(1, Math.round(bitmap.width * scale));
-  canvas.height = Math.max(1, Math.round(bitmap.height * scale));
-  const context = canvas.getContext("2d");
-  if (!context) {
-    bitmap.close();
+  try {
+    return await preparePrivateImage(file, { maxDimension: 1200, quality: 0.86 });
+  } catch (error) {
+    if (error instanceof Error && error.message === "invalid-private-image") {
+      throw new Error("invalid-file");
+    }
     throw new Error("image-processing-failed");
   }
-  context.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
-  bitmap.close();
-
-  return new Promise<Blob>((resolve, reject) => {
-    canvas.toBlob(
-      (blob) => (blob ? resolve(blob) : reject(new Error("image-processing-failed"))),
-      "image/webp",
-      0.86
-    );
-  });
 }
 
 export default function StoryForm({

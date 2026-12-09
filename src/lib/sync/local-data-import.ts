@@ -385,8 +385,8 @@ function decideStoryDirection(
   }
 
   if (meta.lastSyncedAt) {
-    const localChanged = didChangeAfter(local.updatedAt, meta.lastSyncedAt);
-    const cloudChanged = didChangeAfter(cloud.updatedAt, meta.lastSyncedAt);
+    const localChanged = didChangeAfter(local.updatedAt, meta.localUpdatedAt ?? meta.lastSyncedAt);
+    const cloudChanged = didChangeAfter(cloud.updatedAt, meta.cloudUpdatedAt ?? meta.lastSyncedAt);
     if (localChanged && cloudChanged && !resolution) {
       return {
         action: "conflict" as const,
@@ -428,8 +428,8 @@ function decideGrowthDirection(
 ) {
   if (!cloud) return { action: "upload" as const };
   if (meta.lastSyncedAt) {
-    const localChanged = didChangeAfter(local.updatedAt, meta.lastSyncedAt);
-    const cloudChanged = didChangeAfter(cloud.updatedAt, meta.lastSyncedAt);
+    const localChanged = didChangeAfter(local.updatedAt, meta.localUpdatedAt ?? meta.lastSyncedAt);
+    const cloudChanged = didChangeAfter(cloud.updatedAt, meta.cloudUpdatedAt ?? meta.lastSyncedAt);
     if (localChanged && cloudChanged && !resolution) {
       return {
         action: "conflict" as const,
@@ -631,6 +631,8 @@ export function createLocalDataImportEngine(
             (await deriveCloudId(`${dependencies.userId}:story:${localId}`)),
           status: "pending" as const,
           lastSyncedAt: current?.lastSyncedAt,
+          localUpdatedAt: current?.localUpdatedAt,
+          cloudUpdatedAt: current?.cloudUpdatedAt,
         } satisfies SyncMeta;
       }),
       ...Array.from(work.growthRecords.keys(), async (localId) => {
@@ -643,6 +645,8 @@ export function createLocalDataImportEngine(
             (await deriveCloudId(`${dependencies.userId}:growth-record:${localId}`)),
           status: "pending" as const,
           lastSyncedAt: current?.lastSyncedAt,
+          localUpdatedAt: current?.localUpdatedAt,
+          cloudUpdatedAt: current?.cloudUpdatedAt,
         } satisfies SyncMeta;
       }),
     ]);
@@ -938,21 +942,25 @@ export function createLocalDataImportEngine(
 
     async function markSynced(
       metaRecord: SyncMeta,
-      cloudId: string,
+      cloud: { id: string; updatedAt: string },
+      localUpdatedAt: string,
       action: ImportedEntity["action"],
       photoCount = 0,
     ) {
       await dependencies.syncMeta.put({
         ...metaRecord,
-        cloudId,
+        cloudId: cloud.id,
         status: "synced",
         lastSyncedAt: now().toISOString(),
+        // The device may have saved another edit while this snapshot was uploading.
+        localUpdatedAt,
+        cloudUpdatedAt: cloud.updatedAt,
         error: undefined,
       });
       result.synced.push({
         localId: metaRecord.localId,
         entityType: metaRecord.entityType,
-        cloudId,
+        cloudId: cloud.id,
         action,
       });
       if (action === "uploaded") {
@@ -1003,7 +1011,7 @@ export function createLocalDataImportEngine(
         continue;
       }
       if (direction.action === "keep-cloud" && cloud) {
-        await markSynced(syncing, cloud.id, "kept-cloud");
+        await markSynced(syncing, cloud, story.updatedAt, "kept-cloud");
         storyActions.set(story.localId, { status: "synced", story: cloud });
         continue;
       }
@@ -1019,7 +1027,7 @@ export function createLocalDataImportEngine(
         } satisfies StorySaveInput & { preferredCloudId?: string };
         const saved = await retry(() => dependencies.cloudStories.save(input));
         cloudStoriesByClientId.set(story.localId, saved);
-        await markSynced(syncing, saved.id, "uploaded");
+        await markSynced(syncing, saved, story.updatedAt, "uploaded");
         storyActions.set(story.localId, { status: "synced", story: saved });
       } catch (error) {
         await markFailure(syncing, error);
@@ -1062,7 +1070,7 @@ export function createLocalDataImportEngine(
         continue;
       }
       if (direction.action === "keep-cloud" && cloud) {
-        await markSynced(syncing, cloud.id, "kept-cloud");
+        await markSynced(syncing, cloud, record.updatedAt, "kept-cloud");
         continue;
       }
 
@@ -1089,7 +1097,7 @@ export function createLocalDataImportEngine(
         };
         const saved = await retry(() => dependencies.cloudGrowthRecords.save(input));
         cloudGrowthByClientId.set(localId, saved);
-        await markSynced(syncing, saved.id, "uploaded", record.photos.length);
+        await markSynced(syncing, saved, record.updatedAt, "uploaded", record.photos.length);
       } catch (error) {
         await markFailure(syncing, error);
       }

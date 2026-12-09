@@ -6,6 +6,7 @@ import { useAccountSync } from "@/components/sync/AccountSyncProvider";
 import AccountSyncStatus from "@/components/sync/AccountSyncStatus";
 import { createCloudStoryRepository } from "@/lib/repositories/cloud-story-repository";
 import { localStoryRepository } from "@/lib/repositories/local-story-repository";
+import { openAccountStory } from "@/lib/sync/open-account-story";
 import { revokeSharesBeforeStoryDeletion } from "@/lib/client-share-management";
 import type { SavedStory } from "@/lib/repositories/story-repository";
 import styles from "./StoryCollection.module.css";
@@ -39,8 +40,11 @@ export default function UnifiedStoryLibrary() {
     setBusy(story.clientStoryId); setError("");
     try {
       if (action === "open") {
-        await localStoryRepository.save({ result: story.result });
-        window.location.href = `/?mode=minimal&book=${encodeURIComponent(story.result.storyId)}`;
+        if (session && story.id !== story.clientStoryId) {
+          await openAccountStory(story.result, session.user.id, story.id);
+        } else {
+          window.location.href = `/?mode=minimal&book=${encodeURIComponent(story.result.storyId)}`;
+        }
         return;
       }
       const operation = async () => {
@@ -63,6 +67,7 @@ export default function UnifiedStoryLibrary() {
   }
   return <main className={styles.collection}>
     <header className={styles.hero}><div><p>每一本，都是你们的故事</p><h2>把想象，收藏成一本本绘本。</h2><span>{records.length} 本专属作品 · 随时翻开，继续创造</span></div><Link href="/?mode=minimal#story-creation">＋ 创作新绘本</Link></header>
+    {session && <AccountSyncStatus />}
     <div className={styles.toolbar}><div className={styles.filters} aria-label="作品状态">{[["all","全部作品"],["complete","已完成"],["pending","待完成"]].map(([value,label])=><button key={value} aria-pressed={filter===value} onClick={()=>setFilter(value)}>{label}</button>)}</div><input type="search" aria-label="搜索我的绘本" placeholder="搜索作品名称…" value={search} onChange={event=>setSearch(event.target.value)} /></div>
     {error ? <p role="alert">{error}</p> : null}
     {editing ? <form className={styles.edit} onSubmit={event=>{event.preventDefault();void act(editing,"rename");}}><label>绘本名称<input autoFocus maxLength={120} value={title} onChange={event=>setTitle(event.target.value)} /></label><button disabled={!!busy || !title.trim()} type="submit">保存名称</button><button disabled={!!busy} type="button" onClick={()=>setEditing(null)}>取消</button></form> : null}
@@ -74,7 +79,7 @@ export default function UnifiedStoryLibrary() {
         <div className={styles.bookFooter}><button className={styles.read} disabled={!!busy} onClick={()=>void act(story,"open")}>{busy===story.clientStoryId ? "处理中…" : story.status === "complete" ? "翻开绘本" : "继续创作"}</button><details className={styles.more}><summary aria-label={`管理《${story.result.coverTitle}》`}>•••</summary><div><button disabled={!!busy} onClick={()=>{setEditing(story);setTitle(story.result.coverTitle);}}>改标题</button><button className={styles.delete} disabled={!!busy} onClick={()=>void act(story,"delete")}>删除</button></div></details></div>
       </article>;
     })}</section>
-    <details className={styles.sync} open={sync.needsPhotoConsent || undefined}><summary>{session ? "同步状态与详情" : "本机保存与跨设备同步"}</summary><AccountSyncStatus /></details>
+    {!session && <details className={styles.sync}><summary>本机保存与跨设备同步</summary><AccountSyncStatus /></details>}
     <p className={styles.readingLink}>想继续读绘本馆的故事？<Link href="/library/reading">查看阅读记录与收藏 →</Link></p>
   </main>;
 }
