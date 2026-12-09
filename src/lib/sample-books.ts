@@ -9,6 +9,7 @@ import type {
 type SampleBookMeta = {
   id: string;
   title: string;
+  enTitle: string;
   subtitle: string;
   themeLabel: string;
   ageLabel: string;
@@ -19,6 +20,7 @@ const SAMPLE_BOOKS_META: SampleBookMeta[] = [
   {
     id: "brave-cloud",
     title: "小云朵勇敢飞",
+    enTitle: "The Little Cloud Takes Flight",
     subtitle: "给第一次尝试新事物的孩子",
     themeLabel: "勇气冒险",
     ageLabel: "4-5 岁",
@@ -27,6 +29,7 @@ const SAMPLE_BOOKS_META: SampleBookMeta[] = [
   {
     id: "moon-lamp",
     title: "月亮灯晚安",
+    enTitle: "Goodnight, Moon Lamp",
     subtitle: "一场温柔的睡前旅程",
     themeLabel: "家庭温暖",
     ageLabel: "2-3 岁",
@@ -35,6 +38,7 @@ const SAMPLE_BOOKS_META: SampleBookMeta[] = [
   {
     id: "garden-mail",
     title: "花园里的小邮差",
+    enTitle: "The Little Garden Postman",
     subtitle: "关于分享、朋友和春天",
     themeLabel: "自然探索",
     ageLabel: "6-8 岁",

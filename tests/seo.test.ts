@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { existsSync, statSync } from "node:fs";
 import { join } from "node:path";
 import sitemap from "@/app/sitemap";
@@ -6,10 +6,35 @@ import { getAllSeries, getBook, getPublishedBooks, getSeries } from "@/lib/libra
 import { legacyEnglishLibraryPath, libraryBookPath, librarySeriesPath } from "@/lib/library/paths";
 import { bookDescription, bookMetadata, bookStructuredData, seriesMetadata, seriesStructuredData, ENGLISH_SERIES } from "@/lib/library/seo";
 import { bookReadingCopy } from "@/lib/library/reading-copy";
-import { languageAlternates, pageMetadata, serializeJsonLd } from "@/lib/seo";
+import { homeMetadata, HOME_SHARE_IMAGE, homeSearchCopy, languageAlternates, pageMetadata, serializeJsonLd } from "@/lib/seo";
 import { toAbsoluteAppUrl } from "@/lib/site-url";
 
 describe("public SEO routes", () => {
+  it("gives each homepage a localized description and a landscape share card", () => {
+    for (const locale of ["zh", "en"] as const) {
+      const metadata = homeMetadata(locale);
+      const image = { url: HOME_SHARE_IMAGE, width: 1200, height: 630, alt: expect.any(String) };
+      expect(metadata.title).toBe(homeSearchCopy(locale).title);
+      expect(metadata.alternates?.canonical).toBe(locale === "zh" ? "/" : "/en");
+      expect(metadata.openGraph).toMatchObject({ images: [image], title: metadata.title });
+      expect(metadata.twitter).toMatchObject({ images: [image], card: "summary_large_image" });
+    }
+    expect(existsSync(join(process.cwd(), "public", HOME_SHARE_IMAGE))).toBe(true);
+  });
+
+  it("only advertises voice narration as available when family voice enrollment is enabled", () => {
+    try {
+      vi.stubEnv("NEXT_PUBLIC_FAMILY_VOICE_CLONING_ENABLED", "0");
+      expect(homeMetadata("zh").title).toContain("声音克隆说明");
+      expect(homeMetadata("en").title).toContain("Voice Cloning Guide");
+      vi.stubEnv("NEXT_PUBLIC_FAMILY_VOICE_CLONING_ENABLED", "1");
+      expect(homeMetadata("zh").title).toContain("与声音克隆 |");
+      expect(homeMetadata("en").description).toContain("clone a family voice to narrate");
+    } finally {
+      vi.unstubAllEnvs();
+    }
+  });
+
   it("keeps language versions self canonical with reciprocal language links", () => {
     for (const locale of ["zh", "en"] as const) {
       const metadata = pageMetadata({ path: "/library/chengyu", title: "Stories", description: "Read together", locale, bilingual: true });
@@ -25,6 +50,9 @@ describe("public SEO routes", () => {
     const entries = sitemap();
     const urls = entries.map((entry) => entry.url);
     const entriesByPath = new Map(entries.map((entry) => [new URL(entry.url).pathname, entry]));
+    for (const about of ["/about", "/en/about"]) {
+      expect(entriesByPath.get(about)?.alternates?.languages?.en).toBe(toAbsoluteAppUrl("/en/about"));
+    }
     expect(new Set(urls).size).toBe(urls.length);
     for (const slug of ["", "/summer-pocket", "/city-motors", "/joy-day", "/birthday-star", "/journey-to-the-west"]) {
       expect(urls.some((url) => new URL(url).pathname === `/gifts${slug}`)).toBe(true);

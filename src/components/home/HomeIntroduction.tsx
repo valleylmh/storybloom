@@ -5,6 +5,7 @@ import {
   FEATURED_TOPIC_LINKS,
 } from "@/lib/library/topic-links";
 import { localizedPath, type SiteLocale } from "@/lib/seo";
+import { isFamilyVoiceCloningEnabled } from "@/lib/family-voice";
 import styles from "./HomeIntroduction.module.css";
 
 export default function HomeIntroduction({ locale = "zh" }: { locale?: SiteLocale }) {
@@ -23,7 +24,7 @@ export default function HomeIntroduction({ locale = "zh" }: { locale?: SiteLocal
           <li>{en ? "Generate the story, then watch the illustrations arrive page by page." : "生成故事文字，等待插画逐页完成，再和孩子一起翻开。"}</li>
           <li>{en ? "Read together, listen aloud, and save or export the finished book." : "亲子共读、朗读故事，把完成的绘本保存在本机或导出珍藏。"}</li>
         </ol>
-        <p>{en ? "For real memories, parents decide which facts and imagined details to include. Cloud storage is optional." : "记录真实经历时，由家长决定使用哪些事实与想象。故事与记录默认保存在当前设备，是否使用私有云端由你主动选择。"}</p>
+        <p>{en ? "Parents choose which details to include. Guest stories stay on this device. Sign in to sync your books and memories across devices." : "记录真实经历时，由家长决定使用哪些事实与想象。未登录时作品保存在本机，登录后绘本和成长记录会同步到同一账号。"}</p>
       </section>
       <section>
         <h3>{en ? "Explore free bilingual stories" : "不用创作，也能读到完整的睡前故事"}</h3>
@@ -62,9 +63,17 @@ export default function HomeIntroduction({ locale = "zh" }: { locale?: SiteLocal
     </div>
     <section className={styles.faq} aria-labelledby="home-faq-title">
       <h3 id="home-faq-title">{en ? "Before your first story" : "开始之前，你可能想知道"}</h3>
-      <details><summary>{en ? "Can I read without creating an account?" : "需要登录才能阅读吗？"}</summary><p>{en ? "Public library books and daily story ideas are available without signing in. Account features and optional private cloud storage are separate." : "公开绘本馆与每日灵感无需登录即可阅读。账号与可选的私有云端功能分开使用，登录不会自动上传本机的家庭资料。"}</p></details>
+      <details><summary>{en ? "Can I read without creating an account?" : "需要登录才能阅读吗？"}</summary><p>{en ? "You can read public library books and daily story ideas without signing in." : "公开绘本馆与每日灵感都可以直接阅读。"}</p></details>
+      <details>
+        <summary>{en ? "Can a cloned family voice narrate my storybook?" : "家人声音克隆可以用来做什么？"}</summary>
+        {isFamilyVoiceCloningEnabled() ? (
+          <p>{en ? "Sign in, open a family character and add a recording with the speaker’s or their guardian’s permission. Then select that voice for the narration when making your book into a video." : "登录后，在家庭角色里录下本人或已获本人、监护人授权的声音。把自己的绘本做成视频时，选择这位家人的声音作为旁白。"}{" "}<Link href="/family">{en ? "Open family characters" : "打开家庭角色库"}</Link></p>
+        ) : (
+          <p>{en ? "Family voice cloning for storybook videos is currently unavailable. You can listen to bedtime stories in the library without a recording. The family data guide explains voice recording permissions." : "家庭声音克隆用于给自己的绘本视频配旁白，目前暂未开放。睡前直接听绘本馆的故事无需录音。"}{" "}<Link href="/child-family-data#voice" hrefLang="zh-CN">{en ? "Voice recording and consent (Chinese)" : "了解录音与授权"}</Link></p>
+        )}
+      </details>
       <details><summary>{en ? "Who are the stories for?" : "适合多大的孩子？"}</summary><p>{en ? "Library books show their suggested ages; many suit shared reading with children aged 4–8. Parents can adjust the age and story settings for a personal book." : "绘本馆会标注每本的适读年龄，多数适合 4–8 岁孩子与家长共读。创作专属绘本时，可以根据孩子的年龄与兴趣调整设置；AI 内容也需要家长陪读与判断。"}</p></details>
-      <details><summary>{en ? "Can I keep my storybook?" : "生成后可以保存和分享吗？"}</summary><p>{en ? "Books are saved on the current device by default and can be exported as share images. Private cloud copies and public sharing require your own action." : "绘本默认保存在当前浏览器，可继续阅读，也可导出分享长图。私有云端保存和公开分享都需要你主动操作；更换设备前，请先确认作品已导出或另行保存。"}</p></details>
+      <details><summary>{en ? "Can I keep my storybook?" : "生成后可以保存和分享吗？"}</summary><p>{en ? "You can export your book as an image. To read it on another device, sign in with the same email and check the sync status in My books. Growth records with photos need guardian consent on the device holding the originals." : "绘本可以导出分享长图。换设备阅读时，用同一个邮箱登录，在“我的绘本”查看同步状态。含现场照片的成长记录需要在保存原件的设备上确认监护人授权。"}</p></details>
     </section>
   </section>;
 }
