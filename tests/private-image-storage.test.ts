@@ -13,6 +13,13 @@ const VALID_WEBP_BYTES = new Uint8Array([
   0x00, 0x00, 0x00, 0x00,
 ]);
 
+const SAMPLE_WEBP_DATA_URI = `data:image/webp;base64,${Buffer.from(
+  VALID_WEBP_BYTES,
+).toString("base64")}`;
+const SAMPLE_PNG_DATA_URI = `data:image/png;base64,${Buffer.from(
+  "png-source",
+).toString("base64")}`;
+
 afterEach(() => {
   vi.unstubAllGlobals();
   vi.restoreAllMocks();
@@ -89,17 +96,13 @@ function createMockSupabase(options: {
 }
 
 describe("private-image-storage WebP conversion", () => {
-  it("returns existing WebP sources without re-encoding or hitting the server", async () => {
-    const fetchMock = vi.fn().mockResolvedValue(
-      new Response(new Blob([VALID_WEBP_BYTES], { type: "image/webp" }), {
-        status: 200,
-      }),
-    );
+  it("decodes existing WebP data URIs directly without fetch, canvas, or server calls", async () => {
+    const fetchMock = vi.fn();
     vi.stubGlobal("fetch", fetchMock);
 
-    const blob = await imageSourceToWebp("data:image/webp;base64,abc");
+    const blob = await imageSourceToWebp(SAMPLE_WEBP_DATA_URI);
     expect(blob.type).toBe("image/webp");
-    expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect(fetchMock).not.toHaveBeenCalled();
   });
 
   it("keeps native browser WebP encoding local when canvas supports image/webp", async () => {
@@ -107,16 +110,12 @@ describe("private-image-storage WebP conversion", () => {
       (type) =>
         new Blob([VALID_WEBP_BYTES], { type: type || "image/webp" }),
     );
-    const fetchMock = vi.fn().mockResolvedValue(
-      new Response(new Blob(["png-source"], { type: "image/png" }), {
-        status: 200,
-      }),
-    );
+    const fetchMock = vi.fn();
     vi.stubGlobal("fetch", fetchMock);
 
-    const blob = await imageSourceToWebp("data:image/png;base64,abc");
+    const blob = await imageSourceToWebp(SAMPLE_PNG_DATA_URI);
     expect(blob.type).toBe("image/webp");
-    expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect(fetchMock).not.toHaveBeenCalled();
   });
 
   it("falls back to /api/account/webp when WebKit silently returns image/png from canvas.toBlob", async () => {
@@ -129,32 +128,58 @@ describe("private-image-storage WebP conversion", () => {
     });
 
     const { supabase } = createMockSupabase({ token: "session-jwt" });
-    const fetchMock = vi
-      .fn()
-      .mockResolvedValueOnce(
-        new Response(new Blob(["source-png"], { type: "image/png" }), {
-          status: 200,
-        }),
-      )
-      .mockResolvedValueOnce(
-        new Response(VALID_WEBP_BYTES, {
-          status: 200,
-          headers: { "Content-Type": "image/webp" },
-        }),
-      );
+    const fetchMock = vi.fn().mockResolvedValueOnce(
+      new Response(VALID_WEBP_BYTES, {
+        status: 200,
+        headers: { "Content-Type": "image/webp" },
+      }),
+    );
     vi.stubGlobal("fetch", fetchMock);
 
-    const blob = await imageSourceToWebp("data:image/png;base64,abc", {
+    const blob = await imageSourceToWebp(SAMPLE_PNG_DATA_URI, {
       maxDimension: 1600,
       quality: 0.86,
       supabase,
     });
 
     expect(blob.type).toBe("image/webp");
-    expect(fetchMock).toHaveBeenCalledTimes(2);
-    expect(fetchMock).toHaveBeenNthCalledWith(
-      2,
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect(fetchMock).toHaveBeenCalledWith(
       "/api/account/webp?maxDimension=1600&quality=86",
+      expect.objectContaining({
+        method: "POST",
+        headers: expect.objectContaining({
+          Authorization: "Bearer session-jwt",
+          "Content-Type": "image/png",
+        }),
+      }),
+    );
+  });
+
+  it("falls back directly to /api/account/webp if Safari canvas.toBlob throws SecurityError (The operation is insecure.)", async () => {
+    installCanvasStub(() => {
+      const error = new Error("The operation is insecure.");
+      error.name = "SecurityError";
+      throw error;
+    });
+
+    const { supabase } = createMockSupabase({ token: "session-jwt" });
+    const fetchMock = vi.fn().mockResolvedValueOnce(
+      new Response(VALID_WEBP_BYTES, {
+        status: 200,
+        headers: { "Content-Type": "image/webp" },
+      }),
+    );
+    vi.stubGlobal("fetch", fetchMock);
+
+    const blob = await imageSourceToWebp(SAMPLE_PNG_DATA_URI, {
+      supabase,
+    });
+
+    expect(blob.type).toBe("image/webp");
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect(fetchMock).toHaveBeenCalledWith(
+      "/api/account/webp?maxDimension=2000&quality=88",
       expect.objectContaining({
         method: "POST",
         headers: expect.objectContaining({
@@ -177,29 +202,21 @@ describe("private-image-storage WebP conversion", () => {
     });
 
     const { supabase } = createMockSupabase({ token: "session-jwt" });
-    const fetchMock = vi
-      .fn()
-      .mockResolvedValueOnce(
-        new Response(new Blob(["big-png"], { type: "image/png" }), {
-          status: 200,
-        }),
-      )
-      .mockResolvedValueOnce(
-        new Response(VALID_WEBP_BYTES, {
-          status: 200,
-          headers: { "Content-Type": "image/webp" },
-        }),
-      );
+    const fetchMock = vi.fn().mockResolvedValueOnce(
+      new Response(VALID_WEBP_BYTES, {
+        status: 200,
+        headers: { "Content-Type": "image/webp" },
+      }),
+    );
     vi.stubGlobal("fetch", fetchMock);
 
-    const blob = await imageSourceToWebp("data:image/png;base64,big", {
+    const blob = await imageSourceToWebp(SAMPLE_PNG_DATA_URI, {
       supabase,
     });
 
     expect(blob.type).toBe("image/webp");
     expect(context.fillRect).toHaveBeenCalled();
-    expect(fetchMock).toHaveBeenNthCalledWith(
-      2,
+    expect(fetchMock).toHaveBeenCalledWith(
       "/api/account/webp?maxDimension=2000&quality=88",
       expect.objectContaining({
         headers: expect.objectContaining({
@@ -219,11 +236,6 @@ describe("private-image-storage WebP conversion", () => {
     const fetchMock = vi
       .fn()
       .mockResolvedValueOnce(
-        new Response(new Blob(["source"], { type: "image/png" }), {
-          status: 200,
-        }),
-      )
-      .mockResolvedValueOnce(
         new Response(JSON.stringify({ error: "expired" }), {
           status: 401,
           headers: { "Content-Type": "application/json" },
@@ -237,14 +249,14 @@ describe("private-image-storage WebP conversion", () => {
       );
     vi.stubGlobal("fetch", fetchMock);
 
-    const blob = await imageSourceToWebp("data:image/png;base64,abc", {
+    const blob = await imageSourceToWebp(SAMPLE_PNG_DATA_URI, {
       supabase,
     });
 
     expect(blob.type).toBe("image/webp");
     expect(refreshSession).toHaveBeenCalledTimes(1);
     expect(fetchMock).toHaveBeenNthCalledWith(
-      3,
+      2,
       "/api/account/webp?maxDimension=2000&quality=88",
       expect.objectContaining({
         headers: expect.objectContaining({
@@ -252,6 +264,14 @@ describe("private-image-storage WebP conversion", () => {
         }),
       }),
     );
+  });
+
+  it("rejects raw SVG sources cleanly instead of tainting a canvas", async () => {
+    await expect(
+      imageSourceToWebp(
+        "data:image/svg+xml;charset=UTF-8,%3Csvg%3E%3CforeignObject%3E%3C/foreignObject%3E%3C/svg%3E",
+      ),
+    ).rejects.toThrow("private-image-svg-unsupported");
   });
 
   it("rejects non-WebP blobs in uploadPrivateWebp before calling Supabase Storage", async () => {
