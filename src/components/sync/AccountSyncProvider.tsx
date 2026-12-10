@@ -135,7 +135,12 @@ export default function AccountSyncProvider({ children }: { children: ReactNode 
         const growthIds = new Set(remote.growth.map(growthId));
         const pendingStories = stories.filter(row => shouldUpload(row.clientStoryId, row.updatedAt, storyIds, metas.get(`story:${row.clientStoryId}`)));
         const pendingGrowth = growth.filter(row => shouldUpload(growthId(row), row.updatedAt, growthIds, metas.get(`growth-record:${growthId(row)}`)));
-        const consent = localStorage.getItem(consentKey) !== null;
+        let consent = false;
+        try {
+          consent = localStorage.getItem(consentKey) !== null;
+        } catch {
+          consent = false;
+        }
         const photoRecords = pendingGrowth.filter(row => needsPhotoAuthorization(row, consent)).length;
         reportSync({ photoRecords, cloudCounts: { stories: remote.stories.length, growth: remote.growth.length } });
         // Importing a growth record also imports its linked story. Do not revive

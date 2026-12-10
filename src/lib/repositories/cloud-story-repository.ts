@@ -126,6 +126,14 @@ function getAssetKey(page: number | "cover") {
     : `page-${String(page).padStart(2, "0")}`;
 }
 
+function isPlaceholderDemoImage(page: GenerateResponse["pages"][number]) {
+  const normalized = page.imageUrl?.trim().toLowerCase() || "";
+  return (
+    page.imageStatus === "demo" ||
+    normalized.startsWith("data:image/svg+xml")
+  );
+}
+
 async function uploadStoryAssets(
   supabase: SupabaseClient,
   userId: string,
@@ -140,6 +148,16 @@ async function uploadStoryAssets(
   for (let index = 0; index < result.pages.length; index += 1) {
     const page = result.pages[index];
     if (!page.imageUrl) continue;
+
+    if (isPlaceholderDemoImage(page)) {
+      archivedPages[index] = {
+        ...page,
+        imageUrl: undefined,
+        imageStatus:
+          page.imageStatus === "complete" ? "pending" : page.imageStatus,
+      };
+      continue;
+    }
 
     if (
       isPersistedStoragePath(page.imageUrl) &&

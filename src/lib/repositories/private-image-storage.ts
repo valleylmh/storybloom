@@ -1,7 +1,7 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 
 const MAX_SOURCE_IMAGE_BYTES = 16 * 1024 * 1024;
-const MAX_SERVER_TRANSCODE_BYTES = 3_500_000;
+const MAX_SERVER_TRANSCODE_BYTES = 3_800_000;
 const MAX_PNG_TRANSFER_BYTES = 1_500_000;
 const SERVER_WEBP_ENDPOINT = "/api/account/webp";
 
@@ -13,19 +13,73 @@ export interface ImageSourceToWebpOptions {
 }
 
 function normalizeMimeType(value: string | undefined) {
-  return (value || "").split(";")[0].trim().toLowerCase();
+  const base = (value || "").split(";")[0].trim().toLowerCase();
+  return base === "image/jpg" ? "image/jpeg" : base;
+}
+
+function isDirectServerRasterType(mimeType: string) {
+  return mimeType === "image/jpeg" || mimeType === "image/png";
+}
+
+function dataUrlToBlob(source: string) {
+  const match = /^data:([^;,]+)?((?:;[^;,]+)*),([\s\S]*)$/i.exec(source);
+  if (!match) throw new Error("private-image-download-failed");
+  const mimeType = normalizeMimeType(match[1] || "application/octet-stream");
+  const params = (match[2] || "").toLowerCase();
+  const isBase64 = params.split(";").includes("base64");
+  const payload = match[3] || "";
+
+  let bytes: Uint8Array;
+  if (isBase64) {
+    const cleaned = payload.replace(/\s+/g, "");
+    try {
+      const binary = atob(cleaned);
+      bytes = new Uint8Array(binary.length);
+      for (let index = 0; index < binary.length; index += 1) {
+        bytes[index] = binary.charCodeAt(index);
+      }
+    } catch {
+      throw new Error("private-image-download-failed");
+    }
+  } else {
+    try {
+      bytes = new TextEncoder().encode(decodeURIComponent(payload));
+    } catch {
+      throw new Error("private-image-download-failed");
+    }
+  }
+
+  return new Blob([bytes.buffer as ArrayBuffer], { type: mimeType });
 }
 
 async function sourceToBlob(source: string) {
-  const response = await fetch(source);
-  if (!response.ok) throw new Error("private-image-download-failed");
-  const blob = await response.blob();
+  let blob: Blob;
+  if (/^data:/i.test(source.trim())) {
+    blob = dataUrlToBlob(source.trim());
+  } else {
+    const response = await fetch(source);
+    if (!response.ok) throw new Error("private-image-download-failed");
+    const headerType = normalizeMimeType(
+      response.headers?.get("content-type") || "",
+    );
+    const rawBlob = await response.blob();
+    const normalizedType =
+      normalizeMimeType(rawBlob.type) || headerType;
+    // Copy fetched bytes into a fresh same-origin memory Blob so WebKit
+    // never treats the decoded image as cross-origin tainted.
+    const buffer = await rawBlob.arrayBuffer();
+    blob = new Blob([buffer], { type: normalizedType });
+  }
+
   if (blob.size === 0 || blob.size > MAX_SOURCE_IMAGE_BYTES) {
     throw new Error("private-image-size-invalid");
   }
   const normalizedType = normalizeMimeType(blob.type);
   if (!normalizedType.startsWith("image/")) {
     throw new Error("private-image-type-invalid");
+  }
+  if (normalizedType === "image/svg+xml") {
+    throw new Error("private-image-svg-unsupported");
   }
   return normalizedType === blob.type
     ? blob
@@ -38,7 +92,13 @@ function canvasToBlob(
   quality?: number,
 ) {
   return new Promise<Blob | null>((resolve) => {
-    canvas.toBlob((result) => resolve(result), type, quality);
+    try {
+      canvas.toBlob((result) => resolve(result), type, quality);
+    } catch {
+      // Safari/WebKit throws SecurityError ("The operation is insecure.")
+      // synchronously if the canvas is considered tainted.
+      resolve(null);
+    }
   });
 }
 
@@ -64,6 +124,7 @@ function loadHtmlImage(blob: Blob) {
     }
     const objectUrl = URL.createObjectURL(blob);
     const image = new Image();
+    image.crossOrigin = "anonymous";
     const cleanup = () => URL.revokeObjectURL(objectUrl);
     image.onload = () => {
       cleanup();
@@ -161,8 +222,7 @@ async function prepareServerTransferBlob(
 
   if (
     canvasFallbackBlob &&
-    (canvasFallbackBlob.type === "image/png" ||
-      canvasFallbackBlob.type === "image/jpeg") &&
+    isDirectServerRasterType(canvasFallbackBlob.type) &&
     canvasFallbackBlob.size > 0 &&
     canvasFallbackBlob.size <= MAX_SERVER_TRANSCODE_BYTES
   ) {
@@ -170,7 +230,7 @@ async function prepareServerTransferBlob(
   }
 
   if (
-    (sourceBlob.type === "image/png" || sourceBlob.type === "image/jpeg") &&
+    isDirectServerRasterType(sourceBlob.type) &&
     sourceBlob.size > 0 &&
     sourceBlob.size <= MAX_SERVER_TRANSCODE_BYTES
   ) {
@@ -238,10 +298,9 @@ async function transcodeImageToWebpOnServer(
     throw new Error(message);
   }
 
-  const responseType = (response.headers.get("content-type") || "")
-    .split(";")[0]
-    .trim()
-    .toLowerCase();
+  const responseType = normalizeMimeType(
+    response.headers.get("content-type") || "",
+  );
   const webpBuffer = await response.arrayBuffer();
   if (responseType !== "image/webp" || !isWebpBytes(new Uint8Array(webpBuffer))) {
     throw new Error("private-image-processing-failed");
@@ -259,7 +318,20 @@ export async function imageSourceToWebp(
 
   const maxDimension = options.maxDimension ?? 2000;
   const quality = options.quality ?? 0.88;
-  const rendered = await drawBlobToCanvas(blob, maxDimension);
+  const canTranscodeDirectlyOnServer =
+    Boolean(options.accessToken || options.supabase) &&
+    isDirectServerRasterType(blob.type) &&
+    blob.size <= MAX_SERVER_TRANSCODE_BYTES;
+
+  let rendered: Awaited<ReturnType<typeof drawBlobToCanvas>> = null;
+  try {
+    rendered = await drawBlobToCanvas(blob, maxDimension);
+  } catch (error) {
+    if (canTranscodeDirectlyOnServer) {
+      return transcodeImageToWebpOnServer(blob, options);
+    }
+    throw error;
+  }
 
   if (rendered) {
     const webpResult = await canvasToBlob(
@@ -271,22 +343,29 @@ export async function imageSourceToWebp(
       return webpResult;
     }
 
-    // WebKit/iOS Safari silently falls back to image/png when encoding image/webp.
-    // Convert via the authenticated server endpoint so private WebP buckets accept it.
-    const transferBlob = await prepareServerTransferBlob(
-      blob,
-      rendered.canvas,
-      rendered.context,
-      webpResult,
-    );
+    // WebKit/iOS Safari silently falls back to image/png when encoding image/webp,
+    // or throws SecurityError on tainted canvases. Prepare a compact raster
+    // payload (or fall back directly to the source raster blob) and transcode
+    // via the authenticated server endpoint so private WebP buckets accept it.
+    let transferBlob: Blob;
+    try {
+      transferBlob = await prepareServerTransferBlob(
+        blob,
+        rendered.canvas,
+        rendered.context,
+        webpResult,
+      );
+    } catch (error) {
+      if (canTranscodeDirectlyOnServer) {
+        transferBlob = blob;
+      } else {
+        throw error;
+      }
+    }
     return transcodeImageToWebpOnServer(transferBlob, options);
   }
 
-  if (
-    (options.accessToken || options.supabase) &&
-    (blob.type === "image/jpeg" || blob.type === "image/png") &&
-    blob.size <= MAX_SERVER_TRANSCODE_BYTES
-  ) {
+  if (canTranscodeDirectlyOnServer) {
     return transcodeImageToWebpOnServer(blob, options);
   }
 

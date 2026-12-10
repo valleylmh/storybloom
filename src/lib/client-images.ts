@@ -20,7 +20,11 @@ function canvasToBlob(
   quality?: number,
 ) {
   return new Promise<Blob | null>((resolve) => {
-    canvas.toBlob((blob) => resolve(blob), type, quality);
+    try {
+      canvas.toBlob((blob) => resolve(blob), type, quality);
+    } catch {
+      resolve(null);
+    }
   });
 }
 
@@ -32,6 +36,7 @@ function loadFileImage(file: File) {
     }
     const objectUrl = URL.createObjectURL(file);
     const image = new Image();
+    image.crossOrigin = "anonymous";
     const cleanup = () => URL.revokeObjectURL(objectUrl);
     image.onload = () => {
       cleanup();
@@ -127,7 +132,9 @@ export async function preparePrivateImage(
   }
 
   if (webpBlob) return webpBlob;
-  throw new Error("private-image-processing-failed");
+  // If Safari/WebKit raises SecurityError on canvas.toBlob for a validated
+  // local image file, fall back to the original file rather than failing.
+  return file;
 }
 
 export function blobToDataUrl(blob: Blob) {
