@@ -29,6 +29,7 @@ import WorkbenchCanvas from "./WorkbenchCanvas";
 import WorkbenchBook, { ImmersiveWorkbenchReader } from "./WorkbenchBook";
 import { useCustomBook } from "@/hooks/useCustomBook";
 import { exportCustomBookPdf } from "@/lib/custom-book/pdf";
+import { trackA7sEvent } from "@/lib/a7s";
 import s from "./CustomWorkbench.module.css";
 import { BOOK_LAYOUTS, type BookLayout } from "@/lib/custom-book/layout";
 
@@ -294,6 +295,9 @@ export default function CustomWorkbench() {
     try {
       const blob = await exportCustomBookPdf(draft, setMessage);
       download(blob, `${draft.title || "我的绘本"}.pdf`);
+      trackA7sEvent("custom_book_pdf_exported", {
+        page_count: draft.pageCount,
+      });
       setMessage("整本 PDF 已下载，包含封面、全部内页和连续跨页。");
     } catch (error) {
       setMessage(error instanceof Error ? error.message : "PDF 导出失败");

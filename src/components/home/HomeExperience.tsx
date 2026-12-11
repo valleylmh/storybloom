@@ -2,6 +2,7 @@
 
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { homeSearchCopy, localizedPath, PROJECT_REPOSITORY } from "@/lib/seo";
+import { trackA7sEvent } from "@/lib/a7s";
 import {
   readStoryCreationParameters,
   STORY_CREATION_FRAGMENT,
@@ -526,6 +527,13 @@ export default function HomeExperience({ initialLocale, featuredBooks, children 
         setLocalFreeUsage(
           writeLocalFreeUsage(readLocalFreeUsage() + 1),
         );
+        trackA7sEvent("story_generated", {
+          locale,
+          language: generatedResult.input.language,
+          page_count: generatedResult.pages.length,
+          has_growth_moment: Boolean(growthRecordDraft),
+          personalized: Boolean(generatedResult.input.personalizationDraftId),
+        });
       }
     } catch (historyError) {
       console.warn("[story-history] failed to save generated story", historyError);

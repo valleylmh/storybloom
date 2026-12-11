@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, type FormEvent } from "react";
+import { trackA7sEvent } from "@/lib/a7s";
 import styles from "./LibrarySubscribeCard.module.css";
 
 const COPY = {
@@ -50,7 +51,13 @@ export default function LibrarySubscribeCard({ locale = "zh" }: { locale?: "zh" 
       });
       const data = (await response.json().catch(() => ({}))) as { status?: string };
       if (!response.ok) throw new Error("subscribe_failed");
-      setStatus(data.status === "confirmed" ? "confirmed" : "sent");
+      const nextStatus = data.status === "confirmed" ? "confirmed" : "sent";
+      setStatus(nextStatus);
+      trackA7sEvent("newsletter_subscribed", {
+        locale,
+        source: "library-book",
+        status: nextStatus,
+      });
     } catch {
       setStatus("error");
     }

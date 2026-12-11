@@ -15,6 +15,7 @@ import {
   type StoryVideoNarrationMode,
 } from "@/lib/story-video";
 import { useAuth } from "@/hooks/useAuth";
+import { trackA7sEvent } from "@/lib/a7s";
 import { isFamilyVoiceCloningEnabled } from "@/lib/family-voice";
 import { listFamilyCharacterVoices } from "@/lib/repositories/family-character-voice-repository";
 import type { StoryPage } from "@/types";
@@ -353,6 +354,9 @@ export default function StoryVideoPanel({
       );
       setStatus("complete");
       setVideoDialogOpen(true);
+      trackA7sEvent("story_video_generated", {
+        page_count: pages.length,
+      });
     } catch (renderError) {
       if (runIdRef.current !== runId) {
         return;

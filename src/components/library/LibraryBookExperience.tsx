@@ -19,6 +19,7 @@ import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { MoonStars, X } from "@phosphor-icons/react";
 import { useReadingProgressCloudSync } from "@/hooks/useReadingProgressCloudSync";
+import { trackA7sEvent } from "@/lib/a7s";
 import type { BrowserNarrationMode } from "@/lib/browser-narration";
 import {
   calculateReadingProgressPercent,
@@ -129,6 +130,7 @@ export default function LibraryBookExperience({
   const lastSavedFingerprintRef = useRef("");
   const bedtimeExitButtonRef = useRef<HTMLButtonElement>(null);
   const navigatedBookIdRef = useRef<string | null>(null);
+  const trackedAudioBookRef = useRef<string | null>(null);
   const followingPlaybackRef = useRef(false);
   const progressReadyRef = useRef(progressReady);
   progressReadyRef.current = progressReady;
@@ -145,6 +147,21 @@ export default function LibraryBookExperience({
     currentPlaylistItem?.cover ??
     (pages[0]?.imageStatus === "complete" ? pages[0].imageUrl : undefined);
   const currentBookHref = currentPlaylistItem?.href ?? "";
+
+  useEffect(() => {
+    if (playbackStatus !== "playing") return;
+    if (trackedAudioBookRef.current === storyKey) return;
+    trackedAudioBookRef.current = storyKey;
+    const seriesId =
+      contentType === "library" && contentId.includes("/")
+        ? contentId.split("/")[0]
+        : undefined;
+    trackA7sEvent("library_audio_started", {
+      mode: languageMode,
+      content_type: contentType,
+      series_id: seriesId,
+    });
+  }, [contentId, contentType, languageMode, playbackStatus, storyKey]);
 
   useEffect(() => {
     let active = true;
