@@ -2,6 +2,7 @@ import type { LibraryBook, LibrarySeries } from "@/types/library";
 import firstDrafts from "../../../content-drafts/chengyu/chengyu-51-60.json";
 import nextDrafts from "../../../content-drafts/chengyu/chengyu-61-65.json";
 import latestDrafts from "../../../content-drafts/chengyu/chengyu-66-70.json";
+import { libraryAssetUrl } from "@/lib/library-assets";
 
 // Keep the reviewed artwork and narration paths stable when changing series.
 export const YANYU_BOOKS: LibraryBook[] = [...firstDrafts, ...nextDrafts, ...latestDrafts]
@@ -16,7 +17,7 @@ export const YANYU_BOOKS: LibraryBook[] = [...firstDrafts, ...nextDrafts, ...lat
       zhText: page.zh,
       enText: page.en,
       illustrationPrompt: page.prompt,
-      imageUrl: `/library/chengyu/${draft.id}/${pageIndex + 1}.webp`,
+      imageUrl: libraryAssetUrl(`/library/chengyu/${draft.id}/${pageIndex + 1}.webp`),
       imageStatus: "complete",
     })),
   }));

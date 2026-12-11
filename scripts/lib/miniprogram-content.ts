@@ -1,5 +1,6 @@
 import type { LibraryBook, LibrarySeries } from "../../src/types/library";
 import { createLibraryBookSummary } from "../../src/lib/library/catalog";
+import { toLibraryAssetPath } from "../../src/lib/library-assets";
 import type { Book, Catalog, GuideSection } from "../../miniprogram/src/core/types";
 
 /** Paths to audio that has already been generated and uploaded; never provider signed URLs. */
@@ -21,7 +22,7 @@ export function normalizeMediaBase(value: string): string {
 }
 
 export function publicMediaPath(path: string): string {
-  const clean = path.replace(/^\//, "");
+  const clean = toLibraryAssetPath(path).replace(/^\//, "");
   if (!/^(library|audio)\/[a-zA-Z0-9_./-]+$/.test(clean) || clean.split("/").some(part => part === ".." || part === "." || !part)) {
     throw new Error("媒体资源必须使用 library/ 或 audio/ 下的相对路径");
   }

@@ -3,6 +3,7 @@ import { pageMetadata } from "@/lib/seo";
 import Link from "next/link";
 import { illustratedGifts } from "@/components/gifts/illustrated-gifts";
 import styles from "./page.module.css";
+import { libraryAssetUrl } from "@/lib/library-assets";
 
 export const metadata = pageMetadata({
   path: "/gifts",
@@ -34,7 +35,7 @@ const books = [
     theme: "好奇心收藏",
     detail: "26 个故事 · 全集典藏版",
     description: "跟着安安探索城市交通与工程，把爱问为什么的日子装进一本书。",
-    image: "/library/qiche/hong-lu-deng-wei-shen-me-hui-bian-se/1.webp",
+    image: libraryAssetUrl("/library/qiche/hong-lu-deng-wei-shen-me-hui-bian-se/1.webp"),
   },
   {
     id: "journey-to-the-west",
@@ -42,7 +43,7 @@ const books = [
     theme: "东方经典",
     detail: "60 回 · 全集典藏版",
     description: "从石猴出世到五圣成真，跟着悟空走过千山，读懂勇敢与陪伴。",
-    image: "/library/xiyouji/shi-hou-chu-shi/1.webp",
+    image: libraryAssetUrl("/library/xiyouji/shi-hou-chu-shi/1.webp"),
   },
 ];
 

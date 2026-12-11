@@ -46,6 +46,7 @@ import yingZiDraft from "../../../content-drafts/haoqi/ying-zi-wei-shen-me-gen-z
 import yuHuXiDraft from "../../../content-drafts/haoqi/yu-wei-shen-me-neng-zai-shui-li-hu-xi.json";
 import yunDraft from "../../../content-drafts/haoqi/yun-wei-shen-me-hui-piao.json";
 import zhiWuYangGuangDraft from "../../../content-drafts/haoqi/zhi-wu-wei-shen-me-xu-yao-yang-guang.json";
+import { libraryAssetUrl } from "@/lib/library-assets";
 
 // 任务 C：全系列均遵守科学性审核与插图验收流程，并坚持
 // “简化但不错误”的原则（见 docs/feature-roadmap-tasks.md 任务 C）。
@@ -235,7 +236,7 @@ function toStoryPages(
     zhText: item.zh,
     enText: item.en,
     illustrationPrompt: item.prompt,
-    imageUrl: `/library/haoqi/${bookId}/${index + 1}.webp`,
+    imageUrl: libraryAssetUrl(`/library/haoqi/${bookId}/${index + 1}.webp`),
     imageStatus,
   }));
 }
@@ -269,7 +270,7 @@ function generatedDraftToLibraryBook(draft: GeneratedHaoqiDraft): LibraryBook {
     comingSoon: false,
     pages: book.pages.map((page) => ({
       ...page,
-      imageUrl: `/library/haoqi/${book.id}/${page.page}.webp`,
+      imageUrl: libraryAssetUrl(`/library/haoqi/${book.id}/${page.page}.webp`),
       imageStatus: "complete",
     })),
   };

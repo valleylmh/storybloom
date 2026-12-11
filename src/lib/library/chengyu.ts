@@ -14,6 +14,7 @@ import proverbDrafts from "../../../content-drafts/chengyu/chengyu-51-60.json";
 import commonIdiomDrafts from "../../../content-drafts/chengyu/chengyu-71-80.json";
 import secondCommonIdiomDrafts from "../../../content-drafts/chengyu/chengyu-81-90.json";
 import thirdCommonIdiomDrafts from "../../../content-drafts/chengyu/chengyu-91-100.json";
+import { libraryAssetUrl } from "@/lib/library-assets";
 
 // 首批 50 本均已完成文字、插图验收并正式发布。
 
@@ -239,7 +240,7 @@ function toStoryPages(
     zhText: item.zh,
     enText: item.en,
     illustrationPrompt: item.prompt,
-    imageUrl: `/library/chengyu/${bookId}/${item.imageFile ?? `${index + 1}.webp`}`,
+    imageUrl: libraryAssetUrl(`/library/chengyu/${bookId}/${item.imageFile ?? `${index + 1}.webp`}`),
     imageStatus,
   }));
 }

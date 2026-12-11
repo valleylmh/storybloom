@@ -21,6 +21,7 @@ import chopsticks from "../../../content-drafts/qinzi/kuai-zi-jia-zhu-xiao-tuan-
 import scissors from "../../../content-drafts/qinzi/jian-dao-yan-zhe-xiao-lu-zou.json";
 import beans from "../../../content-drafts/qinzi/hua-pen-li-de-yi-ke-dou.json";
 import kite from "../../../content-drafts/qinzi/feng-zheng-deng-yi-zhen-feng.json";
+import { libraryAssetUrl } from "@/lib/library-assets";
 
 type GrowthDraft = {
   book: Omit<LibraryBook, "pages"> & {
@@ -44,7 +45,7 @@ const GROWTH_BOOKS: LibraryBook[] = [
       enText: page.enText,
       illustrationPrompt: page.generationPrompt ?? page.illustrationPrompt,
       imageStatus: page.imageStatus ?? "pending",
-      imageUrl: page.imageStatus === "complete" ? `/library/sanzijing/${book.id}/${page.page}.webp` : undefined,
+      imageUrl: page.imageStatus === "complete" ? libraryAssetUrl(`/library/sanzijing/${book.id}/${page.page}.webp`) : undefined,
     })),
   };
 });

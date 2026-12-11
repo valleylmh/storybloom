@@ -4,6 +4,7 @@ import path from "node:path";
 import { BookAudioTransport, type BookAudio } from "../src/lib/reader/book-audio-transport";
 import { getLibraryChineseAudio } from "../src/lib/library-book-audio";
 import { getAllSeries, getSeriesBooks } from "../src/lib/library";
+import { libraryAssetUrl, toLibraryAssetPath } from "../src/lib/library-assets";
 const asset: BookAudio = { url: "https://example.com/book.mp3", pageStarts: [0, 5.5, 13], duration: 20, contentHash: "test" };
 function setup(page = 0, resume = 0) {
   const audio = { src: "", currentTime: 0, ended: false, paused: false, load: vi.fn(), pause: vi.fn(),
@@ -21,9 +22,11 @@ describe("reused library Chinese audio", () => {
       const audio = getLibraryChineseAudio(series.id, book.id, book.pages);
       expect(audio, `${series.id}/${book.id}`).toBeDefined();
       if (!audio) continue;
-      if (audio.url.startsWith("/library/")) {
-        expect(audio.url).toBe(`/library/${series.id === "yanyu" ? "chengyu" : series.id}/${book.id}/zh-${audio.contentHash.slice(0, 16)}.mp3`);
-        expect(statSync(path.resolve(`public${audio.url}`)).size).toBeGreaterThan(1000);
+      const localPath = toLibraryAssetPath(audio.url);
+      if (localPath.startsWith("/library/")) {
+        const expectedPath = `/library/${series.id === "yanyu" ? "chengyu" : series.id}/${book.id}/zh-${audio.contentHash.slice(0, 16)}.mp3`;
+        expect(audio.url).toBe(libraryAssetUrl(expectedPath));
+        expect(statSync(path.resolve(`public${localPath}`)).size).toBeGreaterThan(1000);
       } else {
         expect(audio.url).toContain("/storage/v1/object/public/library-audio-public/");
       }

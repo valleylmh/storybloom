@@ -64,6 +64,7 @@ import zhiDouJinJiaoYinJiaoDraft from "../../../content-drafts/xiyouji/zhi-dou-j
 import zhuZiGuoJieXinJieDraft from "../../../content-drafts/xiyouji/zhu-zi-guo-jie-xin-jie/draft.json";
 import zhuZiGuoWenWenZhenDraft from "../../../content-drafts/xiyouji/zhu-zi-guo-wen-wen-zhen/draft.json";
 import dingHaiShenZhenRenZhuDraft from "../../../content-drafts/xiyouji/ding-hai-shen-zhen-ren-zhu/draft.json";
+import { libraryAssetUrl } from "@/lib/library-assets";
 
 // 篇章沿原著事件顺序编排；本次图文核对范围见 docs/content-audits。全系列复用
 // docs/library-prompts/xiyouji/characters.md 的角色锚点与低龄改编原则。
@@ -150,7 +151,7 @@ function toStoryPages(
     zhText: item.zh,
     enText: item.en,
     illustrationPrompt: expandXiyoujiIllustrationPrompt(item.prompt),
-    imageUrl: `/library/xiyouji/${bookId}/${index + 1}.webp`,
+    imageUrl: libraryAssetUrl(`/library/xiyouji/${bookId}/${index + 1}.webp`),
     imageStatus,
   }));
 }

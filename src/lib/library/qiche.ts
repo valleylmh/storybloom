@@ -52,6 +52,7 @@ import qiZhongJiDraft from "../../../content-drafts/qiche/qi-zhong-ji-zen-yang-d
 import yaLuJiDraft from "../../../content-drafts/qiche/ya-lu-ji-man-man-zou-lu-mian-bian-jie-shi.json";
 import tanPuJiDraft from "../../../content-drafts/qiche/tan-pu-ji-pu-chu-yi-tiao-xin-ma-lu.json";
 import gongChengCheDraft from "../../../content-drafts/qiche/gong-cheng-che-xiao-dui-jian-hao-xin-gong-yuan.json";
+import { libraryAssetUrl } from "@/lib/library-assets";
 
 type QicheDraft = {
   book: Omit<LibraryBook, "pages"> & {
@@ -101,7 +102,7 @@ function draftToLibraryBook(draft: QicheDraft): LibraryBook {
         page.illustrationPrompt,
         `Avoid: ${draft.imagePromptKit.negative}`,
       ].join(" "),
-      imageUrl: `/library/qiche/${draft.book.id}/${page.page}.webp`,
+      imageUrl: libraryAssetUrl(`/library/qiche/${draft.book.id}/${page.page}.webp`),
       imageStatus: "complete",
     })),
   };
