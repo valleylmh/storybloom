@@ -3,6 +3,7 @@ import { join } from "node:path";
 import sharp from "sharp";
 import { describe, expect, it } from "vitest";
 import sitemap from "@/app/sitemap";
+import { libraryAssetUrl } from "@/lib/library-assets";
 import {
   getAllSeries,
   getBook,
@@ -481,12 +482,12 @@ describe("Tang poetry library series", () => {
       const book = getBook("tangshi", expected.id);
       expect(book).not.toBeNull();
       for (const page of book?.pages ?? []) {
-        const expectedUrl = `/library/tangshi/${expected.id}/${page.page}.webp`;
+        const expectedPath = `/library/tangshi/${expected.id}/${page.page}.webp`;
         expect(page).toMatchObject({
-          imageUrl: expectedUrl,
+          imageUrl: libraryAssetUrl(expectedPath),
           imageStatus: "complete",
         });
-        const imagePath = join(process.cwd(), "public", expectedUrl);
+        const imagePath = join(process.cwd(), "public", expectedPath);
         expect(existsSync(imagePath), `${imagePath} should exist`).toBe(true);
         const stats = statSync(imagePath);
         expect(stats.size).toBeGreaterThan(0);

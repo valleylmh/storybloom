@@ -18,6 +18,7 @@
     "check:production": "tsx scripts/check-production-readiness.ts",
     "audio:generate-featured": "node --env-file=.env --import tsx scripts/generate-featured-audio.mjs",
     "library:generate": "tsx scripts/generate-library-book.ts",
+    "library:sync": "tsx scripts/sync-library-to-r2.ts",
     "wechat:library-picture": "node --import tsx scripts/wechat-publish-library-picture.mjs",
     "cf:build": "opennextjs-cloudflare build",
     "cf:preview": "opennextjs-cloudflare build && opennextjs-cloudflare preview",
@@ -54,6 +55,7 @@
     "zod": "^3.23.0"
   },
   "devDependencies": {
+    "@aws-sdk/client-s3": "^3.1188.0",
     "@electric-sql/pglite": "0.3.14",
     "@opennextjs/cloudflare": "1.19.6",
     "@types/node": "^22.0.0",

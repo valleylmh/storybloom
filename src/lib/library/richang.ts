@@ -56,6 +56,7 @@ import speakingClass from "../../../content-drafts/richang/an-an-man-man-shuo.js
 import littleAntsRace from "../../../content-drafts/richang/xiao-ma-yi-yun-qiu.json";
 import littleBearsRace from "../../../content-drafts/richang/xiao-xiong-yun-nan-gua.json";
 import caterpillarRelay from "../../../content-drafts/richang/mao-mao-chong-xiang-qian-chong.json";
+import { libraryAssetUrl } from "@/lib/library-assets";
 
 type EverydayDraft = {
   book: Omit<LibraryBook, "pages"> & {
@@ -84,7 +85,7 @@ export const RICHANG_BOOKS: LibraryBook[] = [
       zhText: page.zhText,
       enText: page.enText,
       illustrationPrompt: page.generationPrompt ?? [draft.imagePromptKit.globalStyle, draft.imagePromptKit.characterConsistency, page.illustrationPrompt, `Avoid: ${draft.imagePromptKit.negative}`].join("\n"),
-      imageUrl: page.imageStatus === "complete" ? `/library/richang/${draft.book.id}/${page.page}.webp` : undefined,
+      imageUrl: page.imageStatus === "complete" ? libraryAssetUrl(`/library/richang/${draft.book.id}/${page.page}.webp`) : undefined,
       imageStatus: page.imageStatus ?? "pending",
     })),
   };
@@ -95,7 +96,7 @@ export const RICHANG_SERIES: LibrarySeries = {
   title: "日常系列",
   subtitle: "小日子里的大发现",
   description: "跟着安安和家人、朋友，走进餐桌、玩具角、小区、公园和幼儿园。从生活中的选择与感受，到大班里的换牙、自理、交朋友、当值日生、三位老师的默契分工、普通日子里的惊喜礼物和家长志愿服务，在熟悉的小事里感受分享、约定、边界与陪伴。每本 12–20 页中英双语故事，配有中文旁白和亲子共读提示。",
-  coverImage: "/library/richang/lan-ping-guo/1.webp",
+  coverImage: libraryAssetUrl("/library/richang/lan-ping-guo/1.webp"),
   accent: "#cc7a45",
   ageRange: "4–8 岁",
   bookCount: RICHANG_BOOKS.filter((book) => !book.comingSoon).length,

@@ -15,6 +15,7 @@ import { validBookAudio } from "../../miniprogram/src/core/book-audio";
 import type { BookAudio } from "../../miniprogram/src/core/types";
 import { getBook } from "./library";
 import type { StoryPage } from "@/types";
+import { libraryAssetUrl } from "@/lib/library-assets";
 
 /** Return only this book's verified public asset; never bundle the full registry in the client. */
 export function getLibraryChineseAudio(seriesId: string, bookId: string, pages: StoryPage[]): BookAudio | undefined {
@@ -28,6 +29,6 @@ export function getLibraryChineseAudio(seriesId: string, bookId: string, pages: 
   // Validate their exact content-addressed path before reusing the timing validator.
   if (local?.contentHash === hash &&
       local.url === `/library/${assetSeriesId}/${bookId}/zh-${hash.slice(0, 16)}.mp3` &&
-      validBookAudio({ ...local, url: `https://local.invalid${local.url}` }, pages.length)) return local;
+      validBookAudio({ ...local, url: `https://local.invalid${local.url}` }, pages.length)) return { ...local, url: libraryAssetUrl(local.url) };
   return undefined;
 }

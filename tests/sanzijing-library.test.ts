@@ -3,6 +3,7 @@ import { join } from "node:path";
 import sharp from "sharp";
 import { describe, expect, it } from "vitest";
 import sitemap from "@/app/sitemap";
+import { libraryAssetUrl } from "@/lib/library-assets";
 import { getBook, getPublishedBooks, getSeries } from "@/lib/library";
 import { createLibraryBookSummary, groupLibraryBooksBySubseries } from "@/lib/library/catalog";
 import { filterLibraryBooks } from "@/lib/library/discovery";
@@ -167,7 +168,7 @@ describe("Sanzijing parenting library", () => {
         expect(metadata.width).toBe(1200);
         expect(metadata.height).toBe(1200);
         expect(book?.pages[page - 1]?.imageUrl).toBe(
-          `/library/sanzijing/${id}/${page}.webp`,
+          libraryAssetUrl(`/library/sanzijing/${id}/${page}.webp`),
         );
       }
     }

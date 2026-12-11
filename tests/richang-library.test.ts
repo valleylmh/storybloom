@@ -4,6 +4,7 @@ import { execFileSync } from "node:child_process";
 import path from "node:path";
 import sharp from "sharp";
 import { describe, expect, it } from "vitest";
+import { libraryAssetUrl, toLibraryAssetPath } from "@/lib/library-assets";
 import { getAllSeries, getSeries, getPublishedBooks, getAdjacentBooks } from "@/lib/library";
 import { createLibraryBookSummary } from "@/lib/library/catalog";
 import { filterLibraryBooks } from "@/lib/library/discovery";
@@ -57,8 +58,8 @@ describe("Everyday human-character library", () => {
       const draft = JSON.parse(readFileSync(path.resolve("content-drafts/richang", `${book.id}.json`), "utf8"));
       for (const page of book.pages) {
         expect(page.imageStatus).toBe("complete");
-        expect(page.imageUrl).toBe(`/library/richang/${book.id}/${page.page}.webp`);
-        const file = path.resolve(`public${page.imageUrl}`);
+        expect(page.imageUrl).toBe(libraryAssetUrl(`/library/richang/${book.id}/${page.page}.webp`));
+        const file = path.resolve(`public${toLibraryAssetPath(page.imageUrl!)}`);
         expect(statSync(file).size).toBeGreaterThan(1000);
         expect(statSync(file).size).toBeLessThanOrEqual(300 * 1024);
         expect(await sharp(file).metadata()).toMatchObject({ width: 1200, height: 1200, format: "webp" });
@@ -90,12 +91,14 @@ describe("Everyday human-character library", () => {
       const audio = getLibraryChineseAudio("richang", book.id, book.pages);
       expect(audio, book.id).toBeDefined();
       if (!audio) continue;
-      expect(audio.url).toMatch(/^\/library\/richang\/[^/]+\/zh-[a-f0-9]{16}\.mp3$/);
+      const localAudioPath = toLibraryAssetPath(audio.url);
+      expect(localAudioPath).toMatch(/^\/library\/richang\/[^/]+\/zh-[a-f0-9]{16}\.mp3$/);
+      expect(audio.url).toBe(libraryAssetUrl(localAudioPath));
       expect(audio.pageStarts).toHaveLength(book.pages.length);
       expect(audio.pageStarts[0]).toBe(0);
       expect(audio.pageStarts.every((value, i) => i === 0 || value > audio.pageStarts[i - 1])).toBe(true);
       expect(audio.duration).toBeGreaterThan(audio.pageStarts.at(-1)!);
-      const file = path.resolve(`public${audio.url}`);
+      const file = path.resolve(`public${toLibraryAssetPath(audio.url)}`);
       expect(statSync(file).size).toBeGreaterThan(1000);
       const pcm = execFileSync("ffmpeg", ["-v", "error", "-i", file, "-f", "s16le", "-ac", "1", "-ar", "24000", "pipe:1"], { maxBuffer: 64 * 1024 * 1024 });
       expect(Math.abs(pcm.length / 48000 - audio.duration)).toBeLessThan(0.05);

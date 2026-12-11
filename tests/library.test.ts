@@ -3,6 +3,7 @@ import { existsSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import sitemap from "@/app/sitemap";
+import { libraryAssetUrl, toLibraryAssetPath } from "@/lib/library-assets";
 import {
   findAdjacentPublishedBooks,
   getAdjacentBooks,
@@ -243,7 +244,7 @@ describe("library access functions", () => {
     const expectedUrls = (bookId: string) =>
       Array.from(
         { length: 8 },
-        (_, index) => `/library/chengyu/${bookId}/${index + 1}.webp`,
+        (_, index) => libraryAssetUrl(`/library/chengyu/${bookId}/${index + 1}.webp`),
       );
     let verifiedImageCount = 0;
 
@@ -385,13 +386,13 @@ describe("xiyouji and haoqi published series (tasks B/C)", () => {
         expect(page.illustrationPrompt).toBeTruthy();
         expect(page.illustrationPrompt).not.toContain("[[");
         expect(imageUrl).toBe(
-          `/library/xiyouji/${book.id}/${page.page}.webp`,
+          libraryAssetUrl(`/library/xiyouji/${book.id}/${page.page}.webp`),
         );
         if (!imageUrl) {
           continue;
         }
 
-        const imagePath = join(process.cwd(), "public", imageUrl);
+        const imagePath = join(process.cwd(), "public", toLibraryAssetPath(imageUrl));
         const imageExists = existsSync(imagePath);
 
         expect(imageExists, `${imagePath} should exist`).toBe(true);
@@ -488,12 +489,12 @@ describe("xiyouji and haoqi published series (tasks B/C)", () => {
         expect(page.zhText).toBeTruthy();
         expect(page.enText).toBeTruthy();
         expect(page.illustrationPrompt).toBeTruthy();
-        expect(imageUrl).toBe(`/library/haoqi/${book.id}/${page.page}.webp`);
+        expect(imageUrl).toBe(libraryAssetUrl(`/library/haoqi/${book.id}/${page.page}.webp`));
         if (!imageUrl) {
           continue;
         }
 
-        const imagePath = join(process.cwd(), "public", imageUrl);
+        const imagePath = join(process.cwd(), "public", toLibraryAssetPath(imageUrl));
         const imageExists = existsSync(imagePath);
 
         expect(imageExists, `${imagePath} should exist`).toBe(true);

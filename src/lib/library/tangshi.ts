@@ -44,6 +44,7 @@ import zaoFaBaiDiChengDraft from "../../../content-drafts/tangshi/zao-fa-bai-di-
 import zaoChunChengShuiBuZhangShiBaYuanWaiDraft from "../../../content-drafts/tangshi/zao-chun-cheng-shui-bu-zhang-shi-ba-yuan-wai.json";
 import zengWangLunDraft from "../../../content-drafts/tangshi/zeng-wang-lun.json";
 import zhuLiGuanDraft from "../../../content-drafts/tangshi/zhu-li-guan.json";
+import { libraryAssetUrl } from "@/lib/library-assets";
 
 type TangshiDraft = {
   book: Omit<LibraryBook, "pages"> & {
@@ -75,7 +76,7 @@ function draftToLibraryBook(draft: TangshiDraft): LibraryBook {
         page.illustrationPrompt,
         `Avoid: ${draft.imagePromptKit.negative}`,
       ].join(" "),
-      imageUrl: `/library/tangshi/${draft.book.id}/${page.page}.webp`,
+      imageUrl: libraryAssetUrl(`/library/tangshi/${draft.book.id}/${page.page}.webp`),
       imageStatus: "complete",
     })),
   };

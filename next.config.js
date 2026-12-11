@@ -21,6 +21,7 @@ const nextConfig = {
     // Serve source images directly so Vercel's transformation quota cannot break them.
     unoptimized: true,
     remotePatterns: [
+      { protocol: "https", hostname: "assets.valleylmh.vip" },
       { protocol: "https", hostname: "**.r2.dev" },
       { protocol: "https", hostname: "**.cloudflarestorage.com" },
     ],

@@ -1,6 +1,7 @@
 import type { SiteLocale } from "@/lib/seo";
 import { ENGLISH_BOOKS } from "./english-titles";
 import { libraryBookPath } from "./paths";
+import { libraryAssetUrl } from "@/lib/library-assets";
 
 type HomeFeaturedLibraryBook = {
   id: string;
@@ -24,7 +25,7 @@ export const HOME_FEATURED_LIBRARY_BOOKS: HomeFeaturedLibraryBook[] = [
     title: "守株待兔",
     subtitle: "等来等去的农夫",
     href: "/library/chengyu/shou-zhu-dai-tu",
-    coverImage: "/library/chengyu/shou-zhu-dai-tu/1.webp",
+    coverImage: libraryAssetUrl("/library/chengyu/shou-zhu-dai-tu/1.webp"),
     accent: "#b04a2f",
   },
   {
@@ -34,7 +35,7 @@ export const HOME_FEATURED_LIBRARY_BOOKS: HomeFeaturedLibraryBook[] = [
     title: "天空为什么是蓝色的",
     subtitle: "阳光和空气的魔术",
     href: "/library/haoqi/tian-kong-wei-shen-me-shi-lan-se",
-    coverImage: "/library/haoqi/tian-kong-wei-shen-me-shi-lan-se/1.webp",
+    coverImage: libraryAssetUrl("/library/haoqi/tian-kong-wei-shen-me-shi-lan-se/1.webp"),
     accent: "#b98346",
   },
   {
@@ -44,7 +45,7 @@ export const HOME_FEATURED_LIBRARY_BOOKS: HomeFeaturedLibraryBook[] = [
     title: "石猴出世",
     subtitle: "花果山上蹦出的小猴王",
     href: "/library/xiyouji/shi-hou-chu-shi",
-    coverImage: "/library/xiyouji/shi-hou-chu-shi/1.webp",
+    coverImage: libraryAssetUrl("/library/xiyouji/shi-hou-chu-shi/1.webp"),
     accent: "#5c7560",
   },
 ];

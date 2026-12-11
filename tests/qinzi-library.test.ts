@@ -4,6 +4,7 @@ import { execFileSync } from "node:child_process";
 import path from "node:path";
 import sharp from "sharp";
 import { describe, expect, it } from "vitest";
+import { libraryAssetUrl, toLibraryAssetPath } from "@/lib/library-assets";
 import { getBook, getSeries, getPublishedBooks, getAdjacentBooks } from "@/lib/library";
 import { createLibraryBookSummary, groupLibraryBooksBySubseries } from "@/lib/library/catalog";
 import { filterLibraryBooks } from "@/lib/library/discovery";
@@ -49,8 +50,8 @@ describe("Approved parenting and skill stories", () => {
       const source = JSON.parse(readFileSync(path.join(root, `${book.id}.json`), "utf8"));
       for (const page of book.pages) {
         expect(page.imageStatus).toBe("complete");
-        expect(page.imageUrl).toBe(`/library/sanzijing/${book.id}/${page.page}.webp`);
-        const file = path.resolve(`public${page.imageUrl}`);
+        expect(page.imageUrl).toBe(libraryAssetUrl(`/library/sanzijing/${book.id}/${page.page}.webp`));
+        const file = path.resolve(`public${toLibraryAssetPath(page.imageUrl!)}`);
         expect(statSync(file).size).toBeGreaterThan(1000);
         expect(statSync(file).size).toBeLessThanOrEqual(300 * 1024);
         expect(await sharp(file).metadata()).toMatchObject({ width: 1200, height: 1200, format: "webp" });
@@ -70,12 +71,13 @@ describe("Approved parenting and skill stories", () => {
       const audio = getLibraryChineseAudio("sanzijing", book.id, book.pages);
       expect(audio, book.id).toBeDefined();
       if (!audio) continue;
-      expect(audio.url).toBe(`/library/sanzijing/${book.id}/zh-${audio.contentHash.slice(0, 16)}.mp3`);
+      const expectedAudioPath = `/library/sanzijing/${book.id}/zh-${audio.contentHash.slice(0, 16)}.mp3`;
+      expect(audio.url).toBe(libraryAssetUrl(expectedAudioPath));
       expect(audio.pageStarts).toHaveLength(18);
       expect(audio.pageStarts[0]).toBe(0);
       expect(audio.pageStarts.every((time, i) => i === 0 || time > audio.pageStarts[i - 1])).toBe(true);
       expect(audio.duration).toBeGreaterThan(audio.pageStarts[17]);
-      const pcm = execFileSync("ffmpeg", ["-v", "error", "-i", path.resolve(`public${audio.url}`), "-f", "s16le", "-ac", "1", "-ar", "24000", "pipe:1"], { maxBuffer: 64 * 1024 * 1024 });
+      const pcm = execFileSync("ffmpeg", ["-v", "error", "-i", path.resolve(`public${toLibraryAssetPath(audio.url)}`), "-f", "s16le", "-ac", "1", "-ar", "24000", "pipe:1"], { maxBuffer: 64 * 1024 * 1024 });
       expect(Math.abs(pcm.length / 48000 - audio.duration)).toBeLessThan(0.05);
       let energy = 0;
       for (let i = 0; i < pcm.length; i += 2) energy += pcm.readInt16LE(i) ** 2;

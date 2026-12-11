@@ -1,6 +1,7 @@
 import Image from "next/image";
 import Link from "next/link";
 import styles from "./HomeGiftShowcase.module.css";
+import { libraryAssetUrl } from "@/lib/library-assets";
 
 export default function HomeGiftShowcase({ locale }: { locale: "zh" | "en" }) {
   const zh = locale === "zh";
@@ -24,7 +25,7 @@ export default function HomeGiftShowcase({ locale }: { locale: "zh" | "en" }) {
         <Link className={styles.book} href="/gifts/city-motors" aria-label={zh ? "阅读精品绘本《城市汽车小队》" : "Read City Vehicle Crew"}>
           <div className={`${styles.cover} ${styles.city}`}>
             <span className={styles.cityHeading}><small>STORYBLOOM</small><b>城市汽车小队</b><small>26 个故事 · 全集典藏版</small></span>
-            <Image src="/library/qiche/hong-lu-deng-wei-shen-me-hui-bian-se/1.webp" alt={zh ? "安安与妈妈观察城市交通" : "An’an explores city traffic with her mother"} width={1200} height={1200} sizes="(max-width: 640px) 40vw, 240px" />
+            <Image src={libraryAssetUrl("/library/qiche/hong-lu-deng-wei-shen-me-hui-bian-se/1.webp")} alt={zh ? "安安与妈妈观察城市交通" : "An’an explores city traffic with her mother"} width={1200} height={1200} sizes="(max-width: 640px) 40vw, 240px" />
           </div>
           <span className={styles.category}>{zh ? "好奇心收藏 · 26 个故事" : "For curious minds · 26 stories"}</span>
           <strong>{zh ? "城市汽车小队" : "City Vehicle Crew"}</strong>

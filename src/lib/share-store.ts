@@ -7,6 +7,7 @@ import {
   type TemporaryStoryAssetPrincipal,
 } from "@/lib/temporary-story-asset-store";
 import type { StoryInput, StoryPage } from "@/types";
+import { libraryAssetUrl, toLibraryAssetPath } from "@/lib/library-assets";
 
 const SHARE_BUCKET = "story-shares";
 const MAX_PAGES = 16;
@@ -84,6 +85,7 @@ const EXTENSION_BY_TYPE: Record<string, string> = {
 const SAFE_SITE_IMAGE_PREFIXES = ["/sample-books/", "/library/", "/characters/"];
 
 export function isAllowedShareImageUrl(imageUrl: string) {
+  imageUrl = toLibraryAssetPath(imageUrl);
   if (imageUrl.startsWith("data:")) {
     const parsed = parseDataUrl(imageUrl);
     return Boolean(parsed && EXTENSION_BY_TYPE[parsed.contentType]);
@@ -128,7 +130,8 @@ async function persistPageImage(
     bytes = asset.bytes;
   } else if (isAllowedShareImageUrl(imageUrl)) {
     // Site-relative assets are already stable and do not require a server fetch.
-    return { imageUrl };
+    // Library assets on the CDN are stored by canonical path so the host can change.
+    return { imageUrl: toLibraryAssetPath(imageUrl) };
   } else {
     // Never fetch a browser-supplied remote URL: this endpoint must not become
     // an SSRF primitive or an open image importer.
@@ -270,9 +273,18 @@ export async function getSharedStory(
 
   return {
     shareId: data.share_id,
-    story: data.story as SharedStorySnapshot,
+    story: withLibraryAssetUrls(data.story as SharedStorySnapshot),
     createdAt: data.created_at,
     expiresAt: data.expires_at || undefined,
+  };
+}
+
+function withLibraryAssetUrls(story: SharedStorySnapshot): SharedStorySnapshot {
+  return {
+    ...story,
+    pages: story.pages.map((page) =>
+      page.imageUrl ? { ...page, imageUrl: libraryAssetUrl(page.imageUrl) } : page,
+    ),
   };
 }
 

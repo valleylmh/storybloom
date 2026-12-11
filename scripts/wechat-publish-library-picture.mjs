@@ -12,6 +12,9 @@ import process from "node:process";
 import { fileURLToPath } from "node:url";
 import sharp from "sharp";
 import libraryModule from "../src/lib/library/index.ts";
+import libraryAssetsModule from "../src/lib/library-assets.ts";
+
+const { toLibraryAssetPath } = libraryAssetsModule;
 
 const {
   getAllSeries,
@@ -273,10 +276,11 @@ function createOverlaySvg(page) {
 }
 
 function resolvePageImage(page) {
-  if (!page.imageUrl || !page.imageUrl.startsWith("/")) {
+  const imageUrl = page.imageUrl ? toLibraryAssetPath(page.imageUrl) : page.imageUrl;
+  if (!imageUrl || !imageUrl.startsWith("/")) {
     throw new Error(`第 ${page.page} 页缺少可用的本地 imageUrl。`);
   }
-  return path.join(ROOT_DIR, "public", page.imageUrl.slice(1));
+  return path.join(ROOT_DIR, "public", imageUrl.slice(1));
 }
 
 async function renderShareImage(page, outputPath) {

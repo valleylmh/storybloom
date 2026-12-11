@@ -1,5 +1,6 @@
 import type { StoryPage } from "@/types";
 import type { LibraryBook, LibrarySubseries } from "@/types/library";
+import { libraryAssetUrl } from "@/lib/library-assets";
 
 type PageDraft = { zh: string; en: string; scene: string };
 
@@ -16,7 +17,7 @@ function makePages(
     zhText: draft.zh,
     enText: draft.en,
     illustrationPrompt: `${SHARED_STYLE}; ${characterLock}; ${draft.scene}; keep every named character's face, hairstyle, outfit colors, age, and proportions consistent across the whole book; no text, letters, calligraphy, logos, watermark, split panels, shame, threatening gestures, or scary imagery.`,
-    imageUrl: `/library/sanzijing/${bookId}/${index + 1}.webp`,
+    imageUrl: libraryAssetUrl(`/library/sanzijing/${bookId}/${index + 1}.webp`),
     imageStatus: "complete",
   }));
 }
