@@ -1,6 +1,7 @@
 "use client";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useAuth } from "@/hooks/useAuth";
+import { trackA7sEvent } from "@/lib/a7s";
 import type {
   CustomWorkbenchDraft,
   WorkbenchAsset,
@@ -47,6 +48,7 @@ export function useCustomBook(
   const epoch = useRef(0);
   const pending = useRef<{ id: string; draft: unknown } | null>(null);
   const active = useRef(false);
+  const trackedCompletedJobsRef = useRef(new Set<string>());
   const api = useCallback(
     async (path: string, body?: unknown) => {
       if (!session) throw new Error("请先登录后再生成绘本。");
@@ -129,6 +131,17 @@ export function useCustomBook(
       retry = false;
       if (version !== epoch.current) return;
       accept(next);
+      if (
+        current.status !== "complete" &&
+        next.status === "complete" &&
+        !trackedCompletedJobsRef.current.has(next.id)
+      ) {
+        trackedCompletedJobsRef.current.add(next.id);
+        trackA7sEvent("custom_book_completed", {
+          page_count: next.result.pageCount,
+          model: next.model,
+        });
+      }
       if (next.updatedAt === current.updatedAt || next.leaseUntil) {
         messageRef.current(
           "任务正在处理中。可稍后点击“继续任务”，或重新打开工作台恢复。",
@@ -272,6 +285,11 @@ export function useCustomBook(
       const data = await api("redeem", { code });
       if (version !== epoch.current) return;
       await refresh();
+      if (!data.alreadyRedeemed) {
+        trackA7sEvent("custom_book_redeemed", {
+          credits_added: 1,
+        });
+      }
       messageRef.current(
         data.alreadyRedeemed
           ? "该兑换码已兑换到当前账号，不会重复增加次数。"

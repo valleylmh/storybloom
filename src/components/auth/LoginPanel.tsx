@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { ArrowLeft, CheckCircle, SpinnerGap } from "@phosphor-icons/react";
 import { useAuth } from "@/hooks/useAuth";
+import { trackA7sEvent } from "@/lib/a7s";
 import { ACCOUNT_PASSWORD_PATH, sanitizeReturnTo } from "@/lib/auth/return-to";
 import styles from "./AuthForms.module.css";
 
@@ -87,6 +88,10 @@ export default function LoginPanel({
         setResetSent(true);
       } else if (typeof password === "string") {
         await signInWithPassword(address, password);
+        trackA7sEvent("login_completed", {
+          method: "password",
+          variant,
+        });
         router.replace(returnTo);
       }
     } catch (cause) {
@@ -110,6 +115,10 @@ export default function LoginPanel({
     setNotice("");
     try {
       await verifyEmailCode(email, code);
+      trackA7sEvent("login_completed", {
+        method: "email_code",
+        variant,
+      });
       router.replace(returnTo);
     } catch {
       setNotice("验证码无效或已过期，请检查邮件中的最新验证码，或重新发送。");

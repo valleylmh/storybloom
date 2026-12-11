@@ -23,6 +23,8 @@ export default function CustomContactPanel({ platforms }: CustomContactPanelProp
               href={platform.url}
               target="_blank"
               rel="noreferrer"
+              data-a7s-event="custom_order_clicked"
+              data-a7s-prop-platform={platform.id}
             >
               <CustomIcon name="chat" />
               {platform.actionLabel}

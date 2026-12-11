@@ -51,6 +51,19 @@ export default function RootLayout({
           name="google-site-verification"
           content="xsZ_hQ8caAKgUqLQD2aFL0SEMPdRJZ_0Fb3yuBxqrc8"
         />
+        <script
+          dangerouslySetInnerHTML={{
+            __html:
+              "window.a7s=window.a7s||function(){(window.a7s.q=window.a7s.q||[]).push(arguments)};",
+          }}
+        />
+        <script
+          defer
+          data-site="s_8n1jdg5d"
+          data-scroll-depth
+          data-outbound-links
+          src="https://a7s.ai/js/a7s.js"
+        />
       </head>
       <body data-clarity-mask="true">
         <Providers>

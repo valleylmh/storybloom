@@ -10,6 +10,7 @@ import {
   WarningCircle,
 } from "@phosphor-icons/react";
 import { useAuth } from "@/hooks/useAuth";
+import { trackA7sEvent } from "@/lib/a7s";
 import {
   createShareManagementCode,
   forgetStoredShare,
@@ -169,6 +170,11 @@ export default function ShareLinkPanel({ result }: { result: GenerateResponse })
       setStored(share);
       setPreviewOpen(false);
       setRiskConfirmed(false);
+      trackA7sEvent("story_shared", {
+        language: result.input.language,
+        expiry,
+        page_count: result.pages.length,
+      });
       if (!remembered) {
         setError("浏览器未能保存撤销凭据，请立即复制下方管理码。");
       }
