@@ -7,6 +7,9 @@ node_modules/
 # original artwork archives kept outside git
 public/gift-books/**/*.zip
 
+# library picture-book webp/mp3 assets synced to Cloudflare R2 (local copy stays on disk)
+public/library/
+
 # raw generation working files kept outside git
 /content-drafts/*
 !/content-drafts/richang/
