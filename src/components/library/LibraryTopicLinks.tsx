@@ -1,4 +1,4 @@
-import Link from "next/link";
+import Link from "./LibraryLink";
 import { topicPath, type LibraryTopic } from "@/lib/library/topics";
 import styles from "./LibraryTopicLinks.module.css";
 

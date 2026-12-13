@@ -36,6 +36,7 @@ export default function LibraryBookReader({
   playbackPositionMs = 0,
   playbackDurationMs = 0,
   showToolbar = true,
+  optimizeShelfLoad = false,
   onRetryIllustration,
   isIllustrationRetryable,
   getIllustrationStatusDetail,
@@ -53,6 +54,7 @@ export default function LibraryBookReader({
   playbackPositionMs?: number;
   playbackDurationMs?: number;
   showToolbar?: boolean;
+  optimizeShelfLoad?: boolean;
   onRetryIllustration?: (pageNumber: number) => void;
   isIllustrationRetryable?: (page: StoryPage) => boolean;
   getIllustrationStatusDetail?: (page: StoryPage) => string | undefined;
@@ -92,15 +94,40 @@ export default function LibraryBookReader({
 
   useEffect(() => {
     if (readerMode !== "turn") return;
-    const activeThumbnail = thumbnailsRef.current?.querySelector<HTMLElement>(
-      '[role="tab"][aria-selected="true"]',
-    );
-    activeThumbnail?.scrollIntoView({
-      behavior: "auto",
-      block: "nearest",
-      inline: "nearest",
-    });
-  }, [pageIndex, readerMode]);
+    const strip = thumbnailsRef.current;
+    if (!strip) return;
+    const activeThumbnail = strip.querySelector<HTMLElement>('[role="tab"][aria-selected="true"]');
+    if (!optimizeShelfLoad) {
+      activeThumbnail?.scrollIntoView({ behavior: "auto", block: "nearest", inline: "nearest" });
+      return;
+    }
+    // Keep the active thumbnail in view without scrolling the entire document.
+    if (!activeThumbnail) return;
+    const bounds = strip.getBoundingClientRect();
+    const item = activeThumbnail.getBoundingClientRect();
+    if (item.left < bounds.left) strip.scrollLeft += item.left - bounds.left;
+    else if (item.right > bounds.right) strip.scrollLeft += item.right - bounds.right;
+  }, [pageIndex, readerMode, optimizeShelfLoad]);
+
+  useEffect(() => {
+    const strip = thumbnailsRef.current;
+    if (!optimizeShelfLoad || readerMode !== "turn" || !strip) return;
+    const images = strip.querySelectorAll<HTMLImageElement>("img[data-thumb]");
+    if (typeof IntersectionObserver === "undefined") {
+      images.forEach(image => { if (image.dataset.thumb) image.src = image.dataset.thumb; });
+      return;
+    }
+    // Native lazy loading can eagerly download the whole horizontal strip.
+    const observer = new IntersectionObserver(entries => {
+      for (const { target, isIntersecting } of entries) {
+        if (!isIntersecting || !(target instanceof HTMLImageElement)) continue;
+        if (target.dataset.thumb) target.src = target.dataset.thumb;
+        observer.unobserve(target);
+      }
+    }, { root: strip, rootMargin: "0px 64px" });
+    images.forEach(img => observer.observe(img));
+    return () => observer.disconnect();
+  }, [readerMode, pages, optimizeShelfLoad]);
 
   const goToPage = useCallback(
     (nextIndex: number) => {
@@ -362,6 +389,7 @@ export default function LibraryBookReader({
                     <img
                       src={page.imageUrl}
                       alt={`${title} 第 ${page.page} 页插图`}
+                      fetchPriority={optimizeShelfLoad ? "high" : undefined}
                       className="book-image"
                     />
                   </button>
@@ -433,7 +461,14 @@ export default function LibraryBookReader({
                 aria-label={`跳到第 ${item.page} 页，${getIllustrationStatusLabel(item)}`}
               >
                 {item.imageUrl && item.imageStatus === "complete" ? (
-                  <img src={item.imageUrl} alt="" loading="lazy" />
+                  <img
+                    key={item.imageUrl}
+                    src={optimizeShelfLoad ? undefined : item.imageUrl}
+                    data-thumb={optimizeShelfLoad ? item.imageUrl : undefined}
+                    alt=""
+                    loading="lazy"
+                    fetchPriority={optimizeShelfLoad ? "low" : undefined}
+                  />
                 ) : (
                   <span
                     className="book-thumb-fallback"

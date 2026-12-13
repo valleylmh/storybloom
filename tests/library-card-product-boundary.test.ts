@@ -56,14 +56,14 @@ describe("library series card product boundary", () => {
     expect(cardSource).toContain("library-catalog-minimal-progress");
   });
 
-  it("previews four books per series and links to the complete series catalog", () => {
-    expect(catalogSource).toContain("books={allSeriesBooks.slice(0, 4)}");
+  it("previews four books and expands each series inline without losing its detail link", () => {
+    expect(catalogSource).toContain("const previewCount = 4");
+    expect(catalogSource).toContain("expanded ? allSeriesBooks : allSeriesBooks.slice(0, previewCount)");
+    expect(catalogSource).toContain("allSeriesBooks.slice(previewCount, previewCount + 4)");
+    expect(catalogSource).toContain("aria-expanded={expanded} aria-controls={shelfId}");
+    expect(catalogSource).toContain("展开全部 {item.bookCount} 本");
+    expect(catalogSource).toContain("收起系列");
     expect(catalogSource).toContain('href={`/library/${item.id}`}');
-    expect(catalogSource).toContain("查看全部 {allSeriesBooks.length} 本");
-    expect(catalogSource).not.toContain("expandedSeriesIds");
-    expect(catalogSource).not.toContain("library-series-expand");
-    expect(catalogSource).not.toContain("展开全部");
-    expect(catalogSource).not.toContain("item.href");
   });
 
   it("uses a centered series heading without an extra kicker", () => {

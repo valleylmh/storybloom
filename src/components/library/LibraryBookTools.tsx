@@ -1,11 +1,11 @@
 "use client";
 
-import { useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
+import dynamic from "next/dynamic";
 import { CheckCircle, Copy, ShareNetwork, SpinnerGap } from "@phosphor-icons/react";
 import SocialShareDialog, {
   type SocialSharePreviewPage,
 } from "@/components/book/SocialShareDialog";
-import StoryVideoPanel from "@/components/video/StoryVideoPanel";
 import { createZipBlob } from "@/lib/client-zip";
 import {
   createBilingualStoryText,
@@ -14,6 +14,11 @@ import {
   sanitizeFileName,
 } from "@/lib/social-share";
 import type { StoryPage } from "@/types";
+
+const StoryVideoPanel = dynamic(() => import("@/components/video/StoryVideoPanel"), {
+  ssr: false,
+  loading: () => <div role="status">正在加载视频工具…</div>,
+});
 
 const STORY_VIDEO_ENABLED =
   process.env.NEXT_PUBLIC_STORY_VIDEO_ENABLED !== "0";
@@ -55,6 +60,24 @@ export default function LibraryBookTools({
   pages: StoryPage[];
   shareUrl: string;
 }) {
+  const tools = useRef<HTMLElement>(null);
+  const [nearTools, setNearTools] = useState(false);
+  useEffect(() => {
+    const target = tools.current;
+    if (!target || !STORY_VIDEO_ENABLED) return;
+    if (typeof IntersectionObserver === "undefined") {
+      setNearTools(true);
+      return;
+    }
+    const observer = new IntersectionObserver(entries => {
+      if (entries.some(entry => entry.isIntersecting)) {
+        setNearTools(true);
+        observer.disconnect();
+      }
+    }, { rootMargin: "480px" });
+    observer.observe(target);
+    return () => observer.disconnect();
+  }, []);
   const [shareStatus, setShareStatus] = useState<ShareStatus>("idle");
   const [shareMessage, setShareMessage] = useState("");
   const [socialShareStatus, setSocialShareStatus] = useState<
@@ -160,8 +183,8 @@ export default function LibraryBookTools({
   }
 
   return (
-    <section className="library-book-tools" aria-label="绘本视频与分享">
-      {STORY_VIDEO_ENABLED ? (
+    <section ref={tools} className="library-book-tools" aria-label="绘本视频与分享">
+      {STORY_VIDEO_ENABLED && nearTools ? (
         <StoryVideoPanel
           title={title}
           pages={pages}

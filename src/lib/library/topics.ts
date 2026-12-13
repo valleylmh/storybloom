@@ -817,6 +817,14 @@ export function getTopicBooks(topic: LibraryTopic): Array<{ series: LibrarySerie
   });
 }
 
+/** Display the suggested starting point once, followed by the remaining curated order. */
+export function getTopicReadingOrder(topic: LibraryTopic) {
+  const books = getTopicBooks(topic);
+  const index = books.findIndex(({ series, book }) => `${series.id}/${book.id}` === topic.startWith);
+  if (index > 0) books.unshift(...books.splice(index, 1));
+  return books;
+}
+
 /** Topics that include the book; the first one is its primary topic. */
 export function getBookTopics(book: LibraryBook): LibraryTopic[] {
   const contentId = `${book.seriesId}/${book.id}`;

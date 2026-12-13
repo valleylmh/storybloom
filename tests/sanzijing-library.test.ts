@@ -134,7 +134,10 @@ describe("Sanzijing parenting library", () => {
     );
     expect(source).toContain("activeThumbnail?.scrollIntoView");
     expect(source).toContain('inline: "nearest"');
-    expect(source).toContain("[pageIndex, readerMode]");
+    expect(source).toContain("[pageIndex, readerMode, optimizeShelfLoad]");
+    expect(source).toContain("strip.scrollLeft += item.left - bounds.left");
+    expect(source).toContain("strip.scrollLeft += item.right - bounds.right");
+    expect(source).toContain('root: strip, rootMargin: "0px 64px"');
   });
 
   it("includes the series and six books in the sitemap", () => {

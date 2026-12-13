@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { ArrowsClockwise, CloudCheck, DeviceMobile } from "@phosphor-icons/react";
+import { openLoginModalFromLink } from "@/components/auth/AuthProvider";
 import { useAuth } from "@/hooks/useAuth";
 import { buildLoginPath } from "@/lib/auth/return-to";
 import {
@@ -41,7 +42,7 @@ function syncErrorMessage(error: unknown) {
 }
 
 export default function ReadingSyncControl() {
-  const { supabase, user, loading } = useAuth();
+  const { supabase, user, loading, openLoginModal } = useAuth();
   const [enabled, setEnabled] = useState(false);
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState("");
@@ -102,7 +103,12 @@ export default function ReadingSyncControl() {
           <strong>当前进度和收藏只保存在这台设备</strong>
           <p>登录后可由家长主动选择合并，不会因为登录自动上传。</p>
         </div>
-        <Link href={buildLoginPath("/library")}>登录账户</Link>
+        <Link
+          href={buildLoginPath("/library")}
+          onClick={(event) => openLoginModalFromLink(event, openLoginModal)}
+        >
+          登录账户
+        </Link>
       </section>
     );
   }

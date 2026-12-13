@@ -2,17 +2,27 @@ import JsonLd from "@/components/seo/JsonLd";
 import { pageMetadata } from "@/lib/seo";
 import { libraryBreadcrumbs } from "@/lib/library/seo";
 import { toAbsoluteAppUrl } from "@/lib/site-url";
-import Link from "next/link";
+import Link from "@/components/library/LibraryLink";
 import LibraryCatalogExperience from "@/components/library/LibraryCatalogExperience";
-import LibraryTopicLinks from "@/components/library/LibraryTopicLinks";
+import { getLibraryChineseAudio } from "@/lib/library-book-audio";
+import styles from "@/components/library/LibraryHome.module.css";
 import {
   getAllSeries,
   getPublishedBookCount,
-  getSeriesBooks,
+  getBook,
+  getPublishedBooks,
+  getSeries,
   getUpcomingSeries,
 } from "@/lib/library";
 import { createLibraryBookSummary } from "@/lib/library/catalog";
-import { getAllTopics } from "@/lib/library/topics";
+import { getAllTopics, topicPath } from "@/lib/library/topics";
+
+// Use the published illustration and the verified first page of the existing narration.
+const picks = [
+  ["haoqi/ying-huo-chong-wei-shen-me-hui-fa-guang", "草丛里，一盏盏小灯笼亮了起来。它们在和谁说话呢？"],
+  ["richang/jin-wan-de-xiao-deng-ke-yi-liang-zhe-ma", "窗帘旁的影子越来越长，安安把小熊抱得更紧了。"],
+  ["sanzijing/feng-zheng-deng-yi-zhen-feng", "蓝燕子想飞上天，宁宁却得先学会等一阵风。"],
+] as const;
 
 const PUBLISHED_BOOK_COUNT = getPublishedBookCount();
 const HAS_PUBLISHED_BOOKS = PUBLISHED_BOOK_COUNT > 0;
@@ -26,46 +36,48 @@ export const metadata = pageMetadata({
 export default function LibraryPage() {
   const series = getAllSeries();
   const upcoming = getUpcomingSeries();
-  const books = series.flatMap((item) =>
-    getSeriesBooks(item.id).map((book) =>
-      ({ ...createLibraryBookSummary(item, book), searchText: "" }),
-    ),
+  // Render each visible row and the faded preview. Fetch the rest on demand.
+  const books = series.flatMap(item =>
+    getPublishedBooks(item.id).slice(0, 8).map(book => createLibraryBookSummary(item, book, "")),
   );
-
+  const highlights = picks.flatMap(([key, description]) => {
+    const [seriesId, bookId] = key.split("/");
+    const item = getSeries(seriesId);
+    const book = getBook(seriesId, bookId);
+    if (!item || !book) return [];
+    const summary = createLibraryBookSummary(item, book, "");
+    if (summary.comingSoon || !summary.coverImage) return [];
+    const audio = getLibraryChineseAudio(book.seriesId, book.id, book.pages);
+    return [{
+      title: book.title, href: summary.href, cover: summary.coverImage, description,
+      age: summary.metadata.ageRange, minutes: summary.metadata.estimatedMinutes,
+      series: summary.seriesTitle,
+      ...(audio ? { audio: { url: audio.url, end: audio.pageStarts[1] ?? audio.duration } } : {}),
+    }];
+  });
+  const allTopics = getAllTopics();
+  const topics = allTopics.map(topic => ({
+    name: topic.name, group: topic.group, href: topicPath(topic),
+  }));
   return (
-    <main className="library-page library-index-page">
+    <main className={`library-page library-index-page ${styles.library}`}>
       <JsonLd data={{ "@context": "https://schema.org", "@graph": [
         { "@type": "CollectionPage", name: "StoryBloom 绘本馆", url: toAbsoluteAppUrl("/library"), mainEntity: { "@type": "ItemList", numberOfItems: series.length, itemListElement: series.map((item, index) => ({ "@type": "ListItem", position: index + 1, name: item.title, url: toAbsoluteAppUrl(`/library/${item.id}`) })) } },
         libraryBreadcrumbs(),
       ] }} />
-      <nav className="library-topbar" aria-label="页面导航">
-        <Link href="/" className="library-back">
-          ← 返回首页
-        </Link>
-        <Link href="/en/library" hrefLang="en" className="library-back">English →</Link>
-        <Link href="/library/reading" className="library-back">阅读记录与收藏 →</Link>
-      </nav>
-
-      <header className="library-hero">
-        <p className="library-kicker">STORYBLOOM 绘本馆</p>
-        <h1>今晚，先读一本好故事</h1>
-        <p className="library-lead">
-          精选内容、有声阅读和家庭收藏，匿名打开即可使用。
-        </p>
-      </header>
-
-      <LibraryTopicLinks topics={getAllTopics()} label="按场景与主题找" showAll />
-
       <LibraryCatalogExperience
+        highlights={highlights}
+        topics={topics}
         books={books}
         series={series.map((item) => ({
           id: item.id,
           title: item.title,
           subtitle: item.subtitle,
+          bookCount: item.bookCount,
         }))}
       />
 
-      <section className="library-catalog" aria-label="即将上线绘本">
+      {upcoming.length > 0 && <section className="library-catalog" aria-label="即将上线绘本">
         {upcoming.map((item) => (
           <section
             key={item.id}
@@ -80,7 +92,7 @@ export default function LibraryPage() {
             </header>
           </section>
         ))}
-      </section>
+      </section>}
 
       <section className="library-cta" aria-label="生成专属绘本">
         <h2>想要一本以孩子为主角的绘本？</h2>

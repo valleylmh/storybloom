@@ -28,6 +28,7 @@ export type LibraryBookSummary = {
 export function createLibraryBookSummary(
   series: LibrarySeries,
   book: LibraryBook,
+  searchText?: string,
 ): LibraryBookSummary {
   const coverPage = book.pages[0];
   const metadata = resolveLibraryBookMetadata(book);
@@ -47,7 +48,7 @@ export function createLibraryBookSummary(
     ...(book.episodeNumber ? { episodeNumber: book.episodeNumber } : {}),
     comingSoon: Boolean(book.comingSoon),
     metadata,
-    searchText: [
+    searchText: searchText ?? [
       book.title,
       book.subtitle,
       series.title,

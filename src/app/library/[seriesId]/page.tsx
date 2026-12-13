@@ -1,7 +1,7 @@
 import JsonLd from "@/components/seo/JsonLd";
 import { seriesMetadata, seriesStructuredData } from "@/lib/library/seo";
 import type { Metadata } from "next";
-import Link from "next/link";
+import Link from "@/components/library/LibraryLink";
 import { notFound } from "next/navigation";
 import LibrarySeriesExperience from "@/components/library/LibrarySeriesExperience";
 import LibraryTopicLinks from "@/components/library/LibraryTopicLinks";
@@ -45,7 +45,7 @@ export default async function LibrarySeriesPage({
 
   const books = getSeriesBooks(seriesId);
   const bookSummaries = books.map((book) =>
-    createLibraryBookSummary(series, book),
+    createLibraryBookSummary(series, book, ""),
   );
   const seriesTopics = getSeriesTopics(series.id);
   const topicsLabel = seriesTopics.every((topic) => topic.group === "parenting")

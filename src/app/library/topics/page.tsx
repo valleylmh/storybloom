@@ -1,13 +1,11 @@
-import Image from "next/image";
-import Link from "next/link";
+import { TopicGrid, TopicNav } from "./TopicGrid";
+import styles from "./Topics.module.css";
+import LibraryScrollRestorer from "@/components/library/LibraryScrollRestorer";
 import JsonLd from "@/components/seo/JsonLd";
-import { bookCover } from "@/lib/library/seo";
 import {
   getAllTopics,
-  getTopicBooks,
   getTopicsByGroup,
   topicPath,
-  type LibraryTopic,
 } from "@/lib/library/topics";
 import { breadcrumbs, pageMetadata } from "@/lib/seo";
 import { toAbsoluteAppUrl } from "@/lib/site-url";
@@ -22,42 +20,13 @@ export const metadata = pageMetadata({
   description: DESCRIPTION,
 });
 
-function TopicGrid({ topics, label }: { topics: LibraryTopic[]; label: string }) {
-  return (
-    <div className="library-book-grid" aria-label={label}>
-      {topics.map((topic) => {
-        const books = getTopicBooks(topic);
-        const cover = books.map(({ book }) => bookCover(book)).find(Boolean);
-        return (
-          <Link key={topic.id} href={topicPath(topic)} className="library-book-card">
-            <div className="library-book-cover">
-              {cover ? (
-                <Image
-                  src={cover}
-                  alt=""
-                  width={320}
-                  height={320}
-                  sizes="(max-width: 580px) 44vw, 280px"
-                />
-              ) : null}
-            </div>
-            <h3>{topic.name}</h3>
-            <p className="library-book-subtitle">{topic.heading}</p>
-            <span className="library-book-open">{books.length} 本绘本 →</span>
-          </Link>
-        );
-      })}
-    </div>
-  );
-}
-
 export default function LibraryTopicsPage() {
   const topics = getAllTopics();
   const parentingTopics = getTopicsByGroup("parenting");
   const themeTopics = getTopicsByGroup("theme");
 
   return (
-    <main className="library-page library-index-page">
+    <main className={styles.page}>
       <JsonLd
         data={{
           "@context": "https://schema.org",
@@ -88,34 +57,27 @@ export default function LibraryTopicsPage() {
         }}
       />
 
-      <nav className="library-topbar" aria-label="页面导航">
-        <Link href="/library" className="library-back">← 绘本馆</Link>
-        <Link href="/en/library/topics" hrefLang="en" className="library-back">English →</Link>
-      </nav>
-
-      <header className="library-hero">
-        <p className="library-kicker">绘本专题 · {topics.length} 个精选合集</p>
-        <h1>孩子正在经历什么，或想读什么，就打开哪一组</h1>
-        <p className="library-lead">{DESCRIPTION}</p>
+      <LibraryScrollRestorer />
+      <TopicNav index />
+      <header className={styles.intro}>
+        <div>
+          <h1>绘本专题</h1>
+          <p>从孩子今天遇到的小事，找到今晚想读的故事。</p>
+        </div>
+        <nav className={styles.jump} aria-label="按分类浏览">
+          <a href="#parenting">成长场景 <span>{parentingTopics.length}</span></a>
+          <a href="#themes">阅读主题 <span>{themeTopics.length}</span></a>
+        </nav>
       </header>
 
-      <div className="library-catalog">
-        <section className="library-series-section" aria-labelledby="topics-parenting-heading">
-          <header className="library-series-section-header">
-            <h2 id="topics-parenting-heading">按育儿情境找</h2>
-            <span className="library-series-count">{parentingTopics.length} 个专题</span>
-          </header>
-          <TopicGrid topics={parentingTopics} label="育儿情境专题" />
-        </section>
-
-        <section className="library-series-section" aria-labelledby="topics-theme-heading">
-          <header className="library-series-section-header">
-            <h2 id="topics-theme-heading">按阅读主题找</h2>
-            <span className="library-series-count">{themeTopics.length} 个专题</span>
-          </header>
-          <TopicGrid topics={themeTopics} label="阅读主题专题" />
-        </section>
-      </div>
+      <section id="parenting" className={styles.group} aria-labelledby="topics-parenting-heading">
+        <h2 id="topics-parenting-heading">成长场景</h2>
+        <TopicGrid topics={parentingTopics} label="育儿情境专题" first />
+      </section>
+      <section id="themes" className={styles.group} aria-labelledby="topics-theme-heading">
+        <h2 id="topics-theme-heading">阅读主题</h2>
+        <TopicGrid topics={themeTopics} label="阅读主题专题" />
+      </section>
     </main>
   );
 }

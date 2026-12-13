@@ -3,7 +3,7 @@
 import Link from "next/link";
 import Image from "next/image";
 import { ListBullets } from "@phosphor-icons/react";
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
 
 export default function LibraryPlaylist({ books, currentId, playing = false }: {
   books: Array<{ id: string; title: string; href: string; cover?: string }>;
@@ -11,6 +11,7 @@ export default function LibraryPlaylist({ books, currentId, playing = false }: {
   playing?: boolean;
 }) {
   const ref = useRef<HTMLDetailsElement>(null);
+  const [opened, setOpened] = useState(false);
   useEffect(() => {
     const closeOutside = (event: PointerEvent) => {
       if (ref.current && event.target instanceof Node && !ref.current.contains(event.target)) ref.current.open = false;
@@ -19,7 +20,7 @@ export default function LibraryPlaylist({ books, currentId, playing = false }: {
     return () => document.removeEventListener("pointerdown", closeOutside);
   }, []);
   return (
-    <details ref={ref} className="library-book-playlist" onKeyDown={(event) => {
+    <details ref={ref} className="library-book-playlist" onToggle={event => { if (event.currentTarget.open) setOpened(true); }} onKeyDown={(event) => {
       if (event.key === "Escape" && ref.current?.open) {
         event.stopPropagation();
         ref.current.open = false;
@@ -37,7 +38,7 @@ export default function LibraryPlaylist({ books, currentId, playing = false }: {
               <Link href={item.href} prefetch={false} aria-current={item.id === currentId ? "page" : undefined} onClick={() => { if (ref.current) ref.current.open = false; }}>
                 <span className="library-playlist-cover" aria-hidden="true">
                   <span aria-hidden="true">{item.title.slice(0, 1)}</span>
-                  {item.cover ? <Image src={item.cover} alt="" width={64} height={64} sizes="64px" loading="lazy" onError={(event) => { event.currentTarget.hidden = true; }} /> : null}
+                  {opened && item.cover ? <Image src={item.cover} alt="" width={64} height={64} sizes="64px" loading="lazy" onError={(event) => { event.currentTarget.hidden = true; }} /> : null}
                 </span>
                 <span className="library-playlist-copy">
                   <span>{item.title}</span>

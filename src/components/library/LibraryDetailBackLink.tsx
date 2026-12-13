@@ -1,6 +1,7 @@
 "use client";
 
 import type { MouseEvent } from "react";
+import LibraryLink from "./LibraryLink";
 import {
   readLibraryHistoryReturnPosition,
   readLibraryReturnPosition,
@@ -37,9 +38,9 @@ export default function LibraryDetailBackLink({
   };
 
   return (
-    <a href={fallbackHref} className="library-back" onClick={handleClick}>
+    <LibraryLink href={fallbackHref} className="library-back" onClick={handleClick}>
       ← 返回上一页
       <span className="sr-only">，直接访问时返回{fallbackLabel}</span>
-    </a>
+    </LibraryLink>
   );
 }

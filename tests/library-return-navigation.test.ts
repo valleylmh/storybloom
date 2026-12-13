@@ -1,6 +1,9 @@
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
+import {
+  readLibraryHistoryReturnPosition, readLibraryReturnPosition, rememberLibraryReturnPosition,
+} from "@/lib/library/navigation";
 
 function read(relativePath: string) {
   return readFileSync(
@@ -25,6 +28,31 @@ const restorerSource = read(
 );
 
 describe("library return navigation", () => {
+  it("remembers an open topic guide and its scroll offset even when session storage is blocked", () => {
+    const history = {
+      state: { preserved: true },
+      replaceState(state: {preserved: boolean}) { this.state = state; },
+    };
+    const pathname = "/library/topics/gong-cheng-che";
+    const href = "/library/qiche/gong-cheng-che-xiao-dui-jian-hao-xin-gong-yuan";
+    vi.stubGlobal("window", {
+      location: { pathname, origin: "http://localhost", search: "", hash: "#guide" },
+      scrollY: 1407, history,
+      sessionStorage: { setItem: () => { throw new Error("blocked"); } },
+    });
+    vi.stubGlobal("document", { querySelectorAll: () => [{ id: "questions" }, { id: "faq" }] });
+    try {
+      rememberLibraryReturnPosition(href);
+      expect(readLibraryReturnPosition()).toBeNull();
+      expect(history.state.preserved).toBe(true);
+      expect(readLibraryHistoryReturnPosition()).toMatchObject({
+        sourcePathname: pathname, destinationPathname: href, scrollY: 1407, openSections: ["questions","faq"],
+      });
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
   it("records the exact source scroll position before opening a detail", () => {
     expect(cardSource).toContain("rememberLibraryReturnPosition(book.href)");
     expect(catalogSource).toContain("rememberLibraryReturnPosition(book.href)");

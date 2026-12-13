@@ -1,9 +1,9 @@
 import { breadcrumbs } from "@/lib/seo";
 import { toAbsoluteAppUrl } from "@/lib/site-url";
-import { getTopicBooks, topicPath, type LibraryTopic } from "./topics";
+import { getTopicReadingOrder, topicPath, type LibraryTopic } from "./topics";
 
 export function topicStructuredData(topic: LibraryTopic) {
-  const books = getTopicBooks(topic);
+  const books = getTopicReadingOrder(topic);
   const url = toAbsoluteAppUrl(topicPath(topic));
   return {
     "@context": "https://schema.org",

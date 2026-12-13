@@ -24,6 +24,7 @@ import {
   getSeriesTopics,
   getTopic,
   getTopicBooks,
+  getTopicReadingOrder,
   getTopicsByGroup,
   topicPath,
 } from "@/lib/library/topics";
@@ -50,6 +51,19 @@ describe("library topics", () => {
         ).toBe(true);
       }
       expect(topic.idea.length, topic.id).toBeLessThanOrEqual(100);
+    }
+  });
+
+  it("shows the first read once and keeps the other books and structured data in order", () => {
+    for (const topic of getAllTopics()) {
+      const expected = [topic.startWith, ...topic.bookIds.filter(key => key !== topic.startWith)];
+      const order = getTopicReadingOrder(topic).map(({series, book}) => `${series.id}/${book.id}`);
+      expect(order, topic.id).toEqual(expected);
+      const collection = topicStructuredData(topic)["@graph"].find(item => item["@type"] === "CollectionPage");
+      const list = collection?.mainEntity as {itemListElement: Array<{url: string}>};
+      expect(list.itemListElement.map(item => new URL(item.url).pathname), topic.id).toEqual(
+        expected.map(key => "/library/" + key),
+      );
     }
   });
 

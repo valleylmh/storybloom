@@ -1,6 +1,7 @@
 export type LibraryReturnPosition = {
   sourcePathname: string;
   sourceHref: string;
+  openSections?: string[];
   destinationPathname: string;
   scrollY: number;
   capturedAt: number;
@@ -13,7 +14,7 @@ export const LIBRARY_RETURN_HISTORY_STATE_KEY =
 
 export type LibraryHistoryReturnPosition = Pick<
   LibraryReturnPosition,
-  "sourcePathname" | "destinationPathname" | "scrollY" | "capturedAt"
+  "sourcePathname" | "destinationPathname" | "scrollY" | "capturedAt" | "openSections"
 >;
 
 function isValidReturnPosition(value: unknown): value is LibraryReturnPosition {
@@ -39,6 +40,7 @@ export function rememberLibraryReturnPosition(destinationHref: string) {
     destinationPathname: destination.pathname,
     scrollY: Math.max(0, window.scrollY),
     capturedAt: Date.now(),
+    openSections: Array.from(document.querySelectorAll("details[data-library-section][open]"), node => node.id),
   };
   try {
     window.sessionStorage.setItem(
@@ -57,6 +59,7 @@ export function rememberLibraryReturnPosition(destinationHref: string) {
           destinationPathname: record.destinationPathname,
           scrollY: record.scrollY,
           capturedAt: record.capturedAt,
+          openSections: record.openSections,
         } satisfies LibraryHistoryReturnPosition,
       },
       "",

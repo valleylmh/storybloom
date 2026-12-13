@@ -1,6 +1,6 @@
 "use client";
 
-import Link from "next/link";
+import Link from "./LibraryLink";
 import Image from "next/image";
 import { Heart, Play } from "@phosphor-icons/react";
 import type { LibraryBookSummary } from "@/lib/library/catalog";
@@ -50,7 +50,8 @@ export default function LibraryCatalogCard({
       <Link
         href={book.href}
         className="library-catalog-card-link"
-        onClick={() => rememberLibraryReturnPosition(book.href)}
+        pendingLabel={`正在打开《${book.title}》…`}
+        beforeOpen={() => rememberLibraryReturnPosition(book.href)}
       >
         <div
           className="library-catalog-cover"
