@@ -17,7 +17,11 @@ import {
 } from "@/lib/token-plan-tts-server";
 import { getSupabaseAdmin } from "@/lib/email/supabase-admin";
 import { FAMILY_VOICE_TARGET_MODEL } from "@/lib/family-voice";
-import { MimoFamilyVoiceError, synthesizeMimoFamilyVoice } from "@/lib/mimo-family-voice-server";
+import {
+  MimoFamilyVoiceError,
+  synthesizeMimoFamilyVoice,
+  synthesizeMimoVoiceFromInlineSample,
+} from "@/lib/mimo-family-voice-server";
 import { getCachedStory } from "@/lib/storage";
 
 const STORY_AUDIO_BUCKET = "story-audio";
@@ -111,6 +115,12 @@ export interface TrustedFamilyVoice {
   revision: string;
 }
 
+export interface TrustedTrialVoice {
+  contentType: "audio/wav" | "audio/mpeg";
+  base64: string;
+  sha256: string;
+}
+
 export interface ResolvedNarrationRequest {
   storyId?: string;
   text: string;
@@ -128,6 +138,7 @@ export interface ResolvedNarrationRequest {
   familyCharacterId?: string;
   familyVoiceRevision?: string;
   familySample?: TrustedFamilyVoice["sample"];
+  trialSample?: TrustedTrialVoice;
   disablePersistentCache?: boolean;
 }
 
@@ -304,6 +315,7 @@ function makeCacheKey(request: Omit<ResolvedNarrationRequest, "cacheKey">) {
         voice: request.voice,
         familyCharacterId: request.familyCharacterId,
         familyVoiceRevision: request.familyVoiceRevision,
+        trialVoiceSha256: request.trialSample?.sha256,
         format: request.format,
         sampleRate: request.sampleRate,
       }),
@@ -313,7 +325,7 @@ function makeCacheKey(request: Omit<ResolvedNarrationRequest, "cacheKey">) {
 
 export async function resolveNarrationRequest(
   input: NarrationRequestInput,
-  options: { familyVoice?: TrustedFamilyVoice } = {},
+  options: { familyVoice?: TrustedFamilyVoice; trialVoice?: TrustedTrialVoice } = {},
 ): Promise<ResolvedNarrationRequest> {
   const mode = input.mode || "zh";
   let text = "";
@@ -346,11 +358,20 @@ export async function resolveNarrationRequest(
   }
 
   const familyVoice = options.familyVoice;
-  if (familyVoice && !process.env.MIMO_API_KEY?.trim()) {
+  const trialVoice = familyVoice ? undefined : options.trialVoice;
+  if ((familyVoice || trialVoice) && !process.env.MIMO_API_KEY?.trim()) {
     throw new NarrationAudioError("家庭 MiMo 旁白尚未配置。", 503);
   }
-  const model = familyVoice ? FAMILY_VOICE_TARGET_MODEL : getConfiguredModel(input.model);
-  const providerVoice = model === FAMILY_VOICE_TARGET_MODEL ? "family-voice" : getConfiguredVoice(mode, model, input.voice);
+  const model =
+    familyVoice || trialVoice
+      ? FAMILY_VOICE_TARGET_MODEL
+      : getConfiguredModel(input.model);
+  const providerVoice =
+    model === FAMILY_VOICE_TARGET_MODEL
+      ? trialVoice
+        ? "trial-voice"
+        : "family-voice"
+      : getConfiguredVoice(mode, model, input.voice);
   const baseRequest = {
     storyId: input.storyId,
     text,
@@ -364,7 +385,8 @@ export async function resolveNarrationRequest(
     familyCharacterId: familyVoice?.familyCharacterId,
     familyVoiceRevision: familyVoice?.revision,
     familySample: familyVoice?.sample,
-    disablePersistentCache: Boolean(familyVoice),
+    trialSample: trialVoice,
+    disablePersistentCache: Boolean(familyVoice || trialVoice),
   } satisfies Omit<ResolvedNarrationRequest, "cacheKey">;
 
   return {
@@ -389,6 +411,9 @@ async function synthesizeNarration(
 
   try {
     if (request.model === FAMILY_VOICE_TARGET_MODEL) {
+      if (request.trialSample) {
+        return await synthesizeMimoVoiceFromInlineSample(request.text, request.trialSample);
+      }
       if (!request.familySample) throw new NarrationAudioError("家庭录音绑定缺失。", 409);
       return await synthesizeMimoFamilyVoice(request.text, request.familySample);
     }

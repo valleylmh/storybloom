@@ -3,7 +3,7 @@ import "server-only";
 const DEFAULT_ENDPOINT =
   "https://token-plan.cn-beijing.maas.aliyuncs.com/api/v1/services/audio/tts/SpeechSynthesizer";
 const DEFAULT_MODEL = "qwen-audio-3.0-tts-plus";
-const DEFAULT_TIMEOUT_MS = 5_000;
+const DEFAULT_TIMEOUT_MS = 25_000;
 const DEFAULT_SAMPLE_RATE = 24_000;
 
 interface TokenPlanTtsResponse {

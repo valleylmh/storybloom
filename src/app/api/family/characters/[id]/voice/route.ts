@@ -214,6 +214,29 @@ async function downloadFamilyVoiceSampleWithRetry(
   );
 }
 
+function isMissingMimoVoiceMigrationError(error: unknown) {
+  if (!error || typeof error !== "object") return false;
+  const candidate = error as {
+    code?: unknown;
+    message?: unknown;
+    details?: unknown;
+    hint?: unknown;
+  };
+  const code =
+    typeof candidate.code === "string" ? candidate.code.toUpperCase() : "";
+  const message = [candidate.message, candidate.details, candidate.hint]
+    .filter((part): part is string => typeof part === "string")
+    .join(" ");
+  return (
+    ((code === "42703" || code === "PGRST204") &&
+      /sample_sha256/i.test(message)) ||
+    (code === "23514" &&
+      /family_character_voices_(?:target_model|ready_voice_id)_check/i.test(
+        message,
+      ))
+  );
+}
+
 function isDuplicateKeyError(error: unknown) {
   return (
     error !== null &&
@@ -935,7 +958,20 @@ export async function POST(
       );
     }
 
-    console.error("[family-character-voice] voice enrollment failed");
+    if (isMissingMimoVoiceMigrationError(error)) {
+      return errorResponse(
+        "家庭 MiMo 声音数据库迁移尚未完成，请先执行 202611250001_mimo_family_voices.sql，或先切换为「仅本次试用」。",
+        503,
+        cleanupSampleAllowed,
+      );
+    }
+
+    console.error("[family-character-voice] voice enrollment failed", {
+      code:
+        error && typeof error === "object" && "code" in error
+          ? (error as { code?: unknown }).code
+          : undefined,
+    });
     return errorResponse(
       "声音创建失败，请稍后再试。",
       500,

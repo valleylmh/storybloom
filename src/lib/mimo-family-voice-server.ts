@@ -28,21 +28,17 @@ export async function readMimoVoiceSample(blob: Blob) {
   return { bytes, prefix, sha256: createHash("sha256").update(bytes).digest("hex") };
 }
 
-export async function synthesizeMimoFamilyVoice(
+export function hasMimoVoiceConfig() {
+  return Boolean(process.env.MIMO_API_KEY?.trim());
+}
+
+export async function synthesizeMimoVoiceFromInlineSample(
   text: string,
-  sample: { path: string; sha256: string },
+  reference: { contentType: "audio/wav" | "audio/mpeg"; base64: string },
 ) {
   const key = process.env.MIMO_API_KEY?.trim();
   if (!key) throw new MimoFamilyVoiceError("家庭 MiMo 旁白尚未配置。", 503);
-
-  const { data, error } = await getSupabaseAdmin().storage
-    .from(FAMILY_VOICE_SAMPLE_BUCKET)
-    .download(sample.path);
-  if (error || !data) throw new MimoFamilyVoiceError("无法读取已授权的家庭录音，请重试。", 502);
-  const reference = await readMimoVoiceSample(data);
-  if (reference.sha256 !== sample.sha256) {
-    throw new MimoFamilyVoiceError("家庭录音已变化，请重新录制并授权。", 409);
-  }
+  const voiceDataUrl = `data:${reference.contentType};base64,${reference.base64}`;
 
   try {
     const response = await fetch("https://api.xiaomimimo.com/v1/chat/completions", {
@@ -57,7 +53,7 @@ export async function synthesizeMimoFamilyVoice(
           { role: "user", content: "用温和清晰的语气读绘本，按原文顺序朗读每一句。切换语言时稍作停顿，英文自然、清晰。" },
           { role: "assistant", content: text },
         ],
-        audio: { format: "mp3", voice: reference.prefix + reference.bytes.toString("base64") },
+        audio: { format: "mp3", voice: voiceDataUrl },
         stream: false,
       }),
     });
@@ -79,7 +75,7 @@ export async function synthesizeMimoFamilyVoice(
         !(bytes[0] === 0xff && (bytes[1] & 0xe0) === 0xe0))) {
       throw new MimoFamilyVoiceError("MiMo 返回的旁白音频格式无效。", 502);
     }
-    return { bytes, contentType: "audio/mpeg" };
+    return { bytes, contentType: "audio/mpeg" as const };
   } catch (error) {
     if (error instanceof MimoFamilyVoiceError) throw error;
     if (error instanceof Error && ["AbortError", "TimeoutError"].includes(error.name)) {
@@ -87,4 +83,25 @@ export async function synthesizeMimoFamilyVoice(
     }
     throw new MimoFamilyVoiceError("MiMo 旁白服务暂时无法连接，请重试。", 502);
   }
+}
+
+export async function synthesizeMimoFamilyVoice(
+  text: string,
+  sample: { path: string; sha256: string },
+) {
+  if (!hasMimoVoiceConfig()) throw new MimoFamilyVoiceError("家庭 MiMo 旁白尚未配置。", 503);
+
+  const { data, error } = await getSupabaseAdmin().storage
+    .from(FAMILY_VOICE_SAMPLE_BUCKET)
+    .download(sample.path);
+  if (error || !data) throw new MimoFamilyVoiceError("无法读取已授权的家庭录音，请重试。", 502);
+  const reference = await readMimoVoiceSample(data);
+  if (reference.sha256 !== sample.sha256) {
+    throw new MimoFamilyVoiceError("家庭录音已变化，请重新录制并授权。", 409);
+  }
+  const contentType = reference.prefix === "data:audio/mpeg;base64," ? "audio/mpeg" : "audio/wav";
+  return synthesizeMimoVoiceFromInlineSample(text, {
+    contentType,
+    base64: reference.bytes.toString("base64"),
+  });
 }
