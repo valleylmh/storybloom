@@ -1,4 +1,5 @@
 import "server-only";
+import { MAX_STORY_PAGE_COUNT } from "@/lib/story-page-count";
 
 import { nanoid } from "nanoid";
 import { getSupabaseAdmin } from "@/lib/email/supabase-admin";
@@ -10,7 +11,6 @@ import type { StoryInput, StoryPage } from "@/types";
 import { libraryAssetUrl, toLibraryAssetPath } from "@/lib/library-assets";
 
 const SHARE_BUCKET = "story-shares";
-const MAX_PAGES = 16;
 const MAX_IMAGE_BYTES = 4 * 1024 * 1024;
 
 function isLifecycleSchemaMissing(error: unknown) {
@@ -167,7 +167,7 @@ export async function createSharedStory(input: {
   const uploadedPaths: string[] = [];
   try {
     const pageResults = await Promise.allSettled(
-      input.pages.slice(0, MAX_PAGES).map(async (page) => {
+      input.pages.slice(0, MAX_STORY_PAGE_COUNT).map(async (page) => {
         const persisted = page.imageUrl
           ? await persistPageImage(
               shareId,

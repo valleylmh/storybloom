@@ -1,15 +1,38 @@
 "use client";
 
+import {
+  AlbumFlipVideoComposition,
+  registerFlipbookAssets,
+  releaseFlipbookAssets,
+  type AlbumFlipVideoCompositionProps,
+  type FlipbookRenderAudioTrack,
+} from "@/components/video/AlbumFlipVideoComposition";
 import type {
   StoryVideoCompositionProps,
   StoryVideoRenderScene,
 } from "@/components/video/StoryVideoComposition";
 import { StoryVideoComposition } from "@/components/video/StoryVideoComposition";
+import type { Sheet } from "@/lib/album-turn";
+import { createImage } from "@/lib/social-share";
 import {
+  albumOpenings,
+  getAlbumImage,
+  narrationForPage,
+  normalizeEdition,
+  paperThemes,
+  type Edition,
+} from "@/lib/story-edition";
+import { drawExportOpening, type DrawnTextLine } from "@/lib/story-edition-canvas";
+import {
+  FLIPBOOK_VIDEO_FPS,
+  FLIPBOOK_VIDEO_HEIGHT,
+  FLIPBOOK_VIDEO_WIDTH,
   STORY_VIDEO_FPS,
   STORY_VIDEO_HEIGHT,
   STORY_VIDEO_WIDTH,
+  createFlipbookVideoTimeline,
   createStoryVideoTimeline,
+  getFlipbookVideoTotalFrames,
   getStoryVideoNarrationText,
   getStoryVideoTotalFrames,
   type StoryVideoAudioAsset,
@@ -197,6 +220,74 @@ async function getAudioDuration(blob: Blob, signal: AbortSignal) {
   }
 }
 
+async function generateTextAudio({
+  page,
+  text,
+  audioMode,
+  label,
+  familyCharacterId,
+  familyVoiceRevision,
+  voiceSampleToken,
+  accessToken,
+  signal,
+}: {
+  page: number;
+  text: string;
+  audioMode: Exclude<StoryVideoNarrationMode, "none">;
+  label: string;
+  familyCharacterId?: string;
+  familyVoiceRevision?: string;
+  voiceSampleToken?: string;
+  accessToken?: string;
+  signal: AbortSignal;
+}) {
+  if (!text) {
+    return null;
+  }
+
+  let lastError: Error | null = null;
+  for (let attempt = 1; attempt <= 2; attempt += 1) {
+    throwIfAborted(signal);
+    const response = await fetch("/api/audio", {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        ...(accessToken ? { Authorization: `Bearer ${accessToken}` } : {}),
+      },
+      body: JSON.stringify({
+        text,
+        mode: audioMode,
+        sampleRate: 24000,
+        familyCharacterId,
+        familyVoiceRevision,
+        ...(!familyCharacterId && voiceSampleToken ? { voiceSampleToken } : {}),
+      }),
+      signal,
+    });
+    const data = (await response.json().catch(() => null)) as {
+      audioUrl?: string;
+      error?: string;
+    } | null;
+    if (response.ok && data?.audioUrl) {
+      const audioBlob = await fetchBlob(data.audioUrl, signal);
+      const durationSeconds = await getAudioDuration(audioBlob, signal);
+      return {
+        page,
+        text,
+        audioDataUrl: data.audioUrl,
+        durationSeconds,
+      } satisfies StoryVideoAudioAsset;
+    }
+    lastError = new Error(data?.error || `${label}配音生成失败。`);
+    if (attempt < 2 && (response.status === 502 || response.status === 503 || response.status === 504)) {
+      await new Promise((resolve) => window.setTimeout(resolve, 600));
+      continue;
+    }
+    throw lastError;
+  }
+  throw lastError || new Error(`${label}配音生成失败。`);
+}
+
 async function generatePageAudio({
   page,
   narrationMode,
@@ -213,41 +304,37 @@ async function generatePageAudio({
   signal: AbortSignal;
 }) {
   const text = getStoryVideoNarrationText(page, narrationMode);
-  if (!text) {
-    return null;
-  }
-
-  const response = await fetch("/api/audio", {
-    method: "POST",
-    headers: {
-      "Content-Type": "application/json",
-      ...(accessToken ? { Authorization: `Bearer ${accessToken}` } : {}),
-    },
-    body: JSON.stringify({
-      text,
-      mode: narrationMode,
-      sampleRate: 24000,
-      familyCharacterId,
-      familyVoiceRevision,
-    }),
-    signal,
-  });
-  const data = (await response.json().catch(() => null)) as {
-    audioUrl?: string;
-    error?: string;
-  } | null;
-  if (!response.ok || !data?.audioUrl) {
-    throw new Error(data?.error || `第 ${page.page} 页配音生成失败。`);
-  }
-
-  const audioBlob = await fetchBlob(data.audioUrl, signal);
-  const durationSeconds = await getAudioDuration(audioBlob, signal);
-  return {
+  return generateTextAudio({
     page: page.page,
     text,
-    audioDataUrl: data.audioUrl,
-    durationSeconds,
-  } satisfies StoryVideoAudioAsset;
+    audioMode: narrationMode,
+    label: `第 ${page.page} 页`,
+    familyCharacterId,
+    familyVoiceRevision,
+    accessToken,
+    signal,
+  });
+}
+
+// Cached narration can outlive a recording or a consent revision in an open tab.
+export async function verifiedAudioCache(
+  assets: StoryVideoAudioAsset[] | undefined,
+  voice: { familyCharacterId?: string; familyVoiceRevision?: string; voiceSampleToken?: string },
+  accessToken: string | undefined,
+  signal: AbortSignal,
+) {
+  if (assets?.length && (voice.familyCharacterId || voice.voiceSampleToken)) {
+    const response = await fetch("/api/audio", {
+      method: "POST", signal, cache: "no-store",
+      headers: { "Content-Type": "application/json", ...(accessToken ? { Authorization: "Bearer " + accessToken } : {}) },
+      body: JSON.stringify({ ...voice, verifyVoiceOnly: true }),
+    });
+    const data = await response.json().catch(() => null);
+    if (!response.ok || data?.valid !== true) {
+      throw new Error(data?.error || "暂时无法确认声音授权，请重新选择声音后再试。");
+    }
+  }
+  return new Map((assets ?? []).map(asset => [asset.page, asset]));
 }
 
 async function prepareAudioAssets({
@@ -274,9 +361,8 @@ async function prepareAudioAssets({
   }
 
   const sortedPages = [...pages].sort((first, second) => first.page - second.page);
-  const cachedByPage = new Map(
-    (cachedAudioAssets ?? []).map((asset) => [asset.page, asset]),
-  );
+  const cachedByPage = await verifiedAudioCache(cachedAudioAssets,
+    { familyCharacterId, familyVoiceRevision }, accessToken, signal);
   const prepared: StoryVideoAudioAsset[] = [];
 
   for (const [index, page] of sortedPages.entries()) {
@@ -318,7 +404,11 @@ type EncodingPlan = {
 
 type HardwareAcceleration = "no-preference" | "prefer-hardware" | "prefer-software";
 
-async function getEncodingPlans(muted: boolean): Promise<EncodingPlan[]> {
+async function getEncodingPlans(
+  muted: boolean,
+  width = STORY_VIDEO_WIDTH,
+  height = STORY_VIDEO_HEIGHT,
+): Promise<EncodingPlan[]> {
   const { canRenderMediaOnWeb } = await import("@remotion/web-renderer");
   const plans: EncodingPlan[] = [];
 
@@ -327,8 +417,8 @@ async function getEncodingPlans(muted: boolean): Promise<EncodingPlan[]> {
     videoCodec: "h264",
     audioCodec: muted ? null : "aac",
     muted,
-    width: STORY_VIDEO_WIDTH,
-    height: STORY_VIDEO_HEIGHT,
+    width,
+    height,
     videoBitrate: "high",
     audioBitrate: "high",
   });
@@ -347,8 +437,8 @@ async function getEncodingPlans(muted: boolean): Promise<EncodingPlan[]> {
     videoCodec: "vp8",
     audioCodec: muted ? null : "opus",
     muted,
-    width: STORY_VIDEO_WIDTH,
-    height: STORY_VIDEO_HEIGHT,
+    width,
+    height,
     videoBitrate: "high",
     audioBitrate: "high",
   });
@@ -445,13 +535,14 @@ async function runRenderMediaOnWeb({
   return rendered.getBlob();
 }
 
-export async function renderStoryVideo({
+async function prepareFlipbookAudioAssets({
   title,
   pages,
   narrationMode,
   cachedAudioAssets,
   familyCharacterId,
   familyVoiceRevision,
+  voiceSampleToken,
   accessToken,
   signal,
   onProgress,
@@ -462,10 +553,469 @@ export async function renderStoryVideo({
   cachedAudioAssets?: StoryVideoAudioAsset[];
   familyCharacterId?: string;
   familyVoiceRevision?: string;
+  voiceSampleToken?: string;
+  accessToken?: string;
+  signal: AbortSignal;
+  onProgress?: (progress: StoryVideoProgress) => void;
+}) {
+  if (narrationMode === "none") {
+    return [];
+  }
+
+  const sortedPages = [...pages].sort((first, second) => first.page - second.page);
+  const cachedByPage = await verifiedAudioCache(cachedAudioAssets,
+    { familyCharacterId, familyVoiceRevision, voiceSampleToken }, accessToken, signal);
+  const prepared: StoryVideoAudioAsset[] = [];
+  const totalSteps = sortedPages.length + (title.trim() ? 1 : 0);
+  let completed = 0;
+
+  const trimmedTitle = title.trim();
+  if (trimmedTitle) {
+    throwIfAborted(signal);
+    const cachedCover = cachedByPage.get(0);
+    if (cachedCover?.text === trimmedTitle) {
+      prepared.push(cachedCover);
+    } else {
+      const hasChinese = /[\u4e00-\u9fff]/.test(trimmedTitle);
+      const hasLatin = /[A-Za-z]/.test(trimmedTitle);
+      const coverAudioMode: Exclude<StoryVideoNarrationMode, "none"> =
+        hasChinese && !hasLatin
+          ? "zh"
+          : !hasChinese && hasLatin
+            ? "en"
+            : narrationMode;
+      const generated = await generateTextAudio({
+        page: 0,
+        text: trimmedTitle,
+        audioMode: coverAudioMode,
+        label: "封面书名",
+        familyCharacterId,
+        familyVoiceRevision,
+        voiceSampleToken,
+        accessToken,
+        signal,
+      });
+      if (generated) prepared.push(generated);
+    }
+    completed += 1;
+    onProgress?.({
+      progress: 0.25 + (completed / Math.max(1, totalSteps)) * 0.23,
+      message: "正在准备封面书名配音",
+    });
+  }
+
+  for (const [index, page] of sortedPages.entries()) {
+    throwIfAborted(signal);
+    const expectedText = narrationForPage(page, narrationMode).trim();
+    const cached = cachedByPage.get(page.page);
+    if (cached?.text === expectedText) {
+      prepared.push(cached);
+    } else if (expectedText) {
+      const generated = await generateTextAudio({
+        page: page.page,
+        text: expectedText,
+        audioMode: narrationMode,
+        label: `第 ${page.page} 页`,
+        familyCharacterId,
+        familyVoiceRevision,
+        voiceSampleToken,
+        accessToken,
+        signal,
+      });
+      if (generated) prepared.push(generated);
+    }
+    completed += 1;
+    onProgress?.({
+      progress: 0.25 + (completed / Math.max(1, totalSteps)) * 0.23,
+      message: `正在准备第 ${index + 1}/${sortedPages.length} 页配音`,
+    });
+  }
+
+  return prepared;
+}
+
+async function runFlipbookRenderMediaOnWeb({
+  plan,
+  hardwareAcceleration,
+  props,
+  totalFrames,
+  muted,
+  licenseKey,
+  signal,
+  onProgress,
+}: {
+  plan: EncodingPlan;
+  hardwareAcceleration: HardwareAcceleration;
+  props: AlbumFlipVideoCompositionProps;
+  totalFrames: number;
+  muted: boolean;
+  licenseKey: string | undefined;
+  signal: AbortSignal;
+  onProgress?: (progress: StoryVideoProgress) => void;
+}): Promise<Blob> {
+  const { renderMediaOnWeb } = await import("@remotion/web-renderer");
+  const rendered = await renderMediaOnWeb({
+    composition: {
+      id: `storybloom-flipbook-${Date.now()}`,
+      component: AlbumFlipVideoComposition,
+      durationInFrames: totalFrames,
+      fps: FLIPBOOK_VIDEO_FPS,
+      width: FLIPBOOK_VIDEO_WIDTH,
+      height: FLIPBOOK_VIDEO_HEIGHT,
+      defaultProps: props,
+    },
+    inputProps: props,
+    container: plan.container,
+    videoCodec: plan.videoCodec,
+    audioCodec: plan.audioCodec,
+    muted,
+    videoBitrate: "high",
+    audioBitrate: "high",
+    hardwareAcceleration,
+    pageResponsiveness: "high",
+    outputTarget: null,
+    signal,
+    logLevel: "warn",
+    allowHtmlInCanvas: false,
+    isProduction: process.env.NODE_ENV === "production",
+    ...(licenseKey ? { licenseKey } : {}),
+    onProgress: ({ progress }) => {
+      onProgress?.({
+        progress: 0.5 + progress * 0.5,
+        message: "正在编码横屏翻书视频",
+      });
+    },
+  });
+  return rendered.getBlob();
+}
+
+async function createBlurredBackdrop(
+  imageSrc: string | undefined,
+  themeKey: Edition["theme"],
+): Promise<HTMLCanvasElement> {
+  const width = FLIPBOOK_VIDEO_WIDTH;
+  const height = FLIPBOOK_VIDEO_HEIGHT;
+  const canvas = document.createElement("canvas");
+  canvas.width = width;
+  canvas.height = height;
+  const ctx = canvas.getContext("2d")!;
+  const theme = paperThemes[themeKey];
+
+  // Warm paper base fallback.
+  const baseGrad = ctx.createRadialGradient(
+    width * 0.5, height * 0.25, 60,
+    width * 0.5, height * 0.5, width * 0.72,
+  );
+  baseGrad.addColorStop(0, theme.paper);
+  baseGrad.addColorStop(1, theme.lining);
+  ctx.fillStyle = baseGrad;
+  ctx.fillRect(0, 0, width, height);
+
+  if (imageSrc) {
+    let loaded: Awaited<ReturnType<typeof createImage>> | undefined;
+    try {
+      loaded = await createImage(imageSrc);
+      // Downscale first so blur is smooth and uniform even if ctx.filter is unavailable.
+      const small = document.createElement("canvas");
+      small.width = 160;
+      small.height = 90;
+      const sctx = small.getContext("2d")!;
+      const scale = Math.max(small.width / loaded.naturalWidth, small.height / loaded.naturalHeight);
+      const sw = loaded.naturalWidth * scale;
+      const sh = loaded.naturalHeight * scale;
+      sctx.imageSmoothingEnabled = true;
+      sctx.imageSmoothingQuality = "high";
+      sctx.drawImage(loaded, (small.width - sw) / 2, (small.height - sh) / 2, sw, sh);
+
+      ctx.save();
+      ctx.imageSmoothingEnabled = true;
+      ctx.imageSmoothingQuality = "high";
+      if ("filter" in ctx) {
+        ctx.filter = "blur(28px) saturate(1.16) brightness(0.95)";
+      }
+      // Overscan draw bounds so blur kernels never sample transparent edges.
+      const pad = 96;
+      ctx.drawImage(small, -pad, -pad, width + pad * 2, height + pad * 2);
+      ctx.restore();
+
+      // Soft translucent warm cream veil + gentle cinematic vignette so the book pops.
+      ctx.fillStyle = "rgba(248, 243, 234, 0.28)";
+      ctx.fillRect(0, 0, width, height);
+      const vignette = ctx.createRadialGradient(
+        width * 0.5, height * 0.48, height * 0.25,
+        width * 0.5, height * 0.5, width * 0.75,
+      );
+      vignette.addColorStop(0, "rgba(255, 250, 242, 0.06)");
+      vignette.addColorStop(1, "rgba(38, 28, 18, 0.26)");
+      ctx.fillStyle = vignette;
+      ctx.fillRect(0, 0, width, height);
+    } catch {
+      // Keep warm paper gradient fallback if backdrop artwork fails to load.
+    } finally {
+      loaded?.cleanupObjectUrl?.();
+    }
+  }
+
+  return canvas;
+}
+
+async function renderFlipbookVideo({
+  title,
+  pages,
+  edition: rawEdition,
+  dedication,
+  en = false,
+  narrationMode,
+  cachedAudioAssets,
+  familyCharacterId,
+  familyVoiceRevision,
+  voiceSampleToken,
+  accessToken,
+  signal,
+  onProgress,
+}: {
+  title: string;
+  pages: StoryPage[];
+  edition?: Partial<Edition>;
+  dedication?: string;
+  en?: boolean;
+  narrationMode: StoryVideoNarrationMode;
+  cachedAudioAssets?: StoryVideoAudioAsset[];
+  familyCharacterId?: string;
+  familyVoiceRevision?: string;
+  voiceSampleToken?: string;
   accessToken?: string;
   signal: AbortSignal;
   onProgress?: (progress: StoryVideoProgress) => void;
 }): Promise<StoryVideoRenderResult> {
+  throwIfAborted(signal);
+  onProgress?.({ progress: 0.02, message: "正在检查浏览器视频能力" });
+  const muted = narrationMode === "none";
+  const encodingPlans = await getEncodingPlans(
+    muted,
+    FLIPBOOK_VIDEO_WIDTH,
+    FLIPBOOK_VIDEO_HEIGHT,
+  );
+  throwIfAborted(signal);
+
+  const sortedPages = [...pages].sort((first, second) => first.page - second.page);
+  const edition = normalizeEdition(rawEdition, dedication, sortedPages.length);
+  const album = { coverTitle: title, pages: sortedPages, edition };
+  const groups = albumOpenings(edition);
+  const sheets: Sheet[] = [];
+  const backdrops: HTMLCanvasElement[] = [];
+  const textLinesByOpening: DrawnTextLine[][] = [];
+  const temporaryUrls: string[] = [];
+  const renderSessionId = `flip-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+  const boardColor = paperThemes[edition.theme].ink;
+
+  try {
+    const coverImageSrc = getAlbumImage(album, 0);
+    const backdropCache = new Map<string, HTMLCanvasElement>();
+    const getBackdrop = async (src: string | undefined) => {
+      const key = src || "__fallback__";
+      const existing = backdropCache.get(key);
+      if (existing) return existing;
+      const created = await createBlurredBackdrop(src, edition.theme);
+      backdropCache.set(key, created);
+      return created;
+    };
+
+    for (const [index, group] of groups.entries()) {
+      throwIfAborted(signal);
+      const sheetCanvas = document.createElement("canvas");
+      const drawn = await drawExportOpening(sheetCanvas, album, group, en);
+      sheets.push({ n: group[0], canvas: sheetCanvas, boardColor, totalPages: sortedPages.length });
+      textLinesByOpening.push(drawn.textLines);
+      const bgSrc = group[0] === 0 || group[0] > sortedPages.length
+        ? coverImageSrc
+        : getAlbumImage(album, group[0]) ?? coverImageSrc;
+      backdrops.push(await getBackdrop(bgSrc));
+      onProgress?.({
+        progress: 0.05 + ((index + 1) / groups.length) * 0.2,
+        message: `正在排版绘本画页 (${index + 1}/${groups.length})`,
+      });
+    }
+
+    const audioAssets = await prepareFlipbookAudioAssets({
+      title,
+      pages: sortedPages,
+      narrationMode,
+      cachedAudioAssets,
+      familyCharacterId,
+      familyVoiceRevision,
+      voiceSampleToken,
+      accessToken,
+      signal,
+      onProgress,
+    });
+
+    const timeline = createFlipbookVideoTimeline({
+      edition,
+      narrationMode,
+      audioAssets,
+      fps: FLIPBOOK_VIDEO_FPS,
+    });
+    const totalFrames = getFlipbookVideoTotalFrames(timeline);
+    if (totalFrames <= 0) {
+      throw new Error("视频时间轴为空。");
+    }
+
+    const audioTracks: FlipbookRenderAudioTrack[] = [];
+    const audioVolume = familyCharacterId || voiceSampleToken ? 10 ** (-5 / 20) : 1;
+    for (const opening of timeline) {
+      for (const clip of opening.audioClips) {
+        throwIfAborted(signal);
+        const audioBlob = await awaitBlobFromDataUrl(clip.audioDataUrl);
+        const audioSrc = URL.createObjectURL(audioBlob);
+        temporaryUrls.push(audioSrc);
+        const absStart = opening.startFrame + clip.startFrame;
+        audioTracks.push({
+          id: `opening-${opening.index}-page-${clip.page}`,
+          startFrame: absStart,
+          durationInFrames: Math.max(
+            1,
+            Math.min(clip.durationInFrames + 6, totalFrames - absStart),
+          ),
+          audioSrc,
+          volume: audioVolume,
+        });
+      }
+    }
+
+    const turnBuffer = document.createElement("canvas");
+    turnBuffer.width = 1900;
+    turnBuffer.height = 1140;
+    registerFlipbookAssets(renderSessionId, {
+      sheets,
+      backdrops,
+      textLines: textLinesByOpening,
+      turnBuffer,
+    });
+    const props: AlbumFlipVideoCompositionProps = {
+      renderSessionId,
+      narrationMode,
+      openings: timeline.map(({ index, startFrame, turnInFrames, durationInFrames, audioClips }) => ({
+        index,
+        startFrame,
+        turnInFrames,
+        durationInFrames,
+        sweepClips: audioClips.map(({ page, startFrame: clipStart, durationInFrames: clipDuration }) => ({
+          page,
+          startFrame: clipStart,
+          durationInFrames: clipDuration,
+        })),
+      })),
+      audioTracks,
+    };
+
+    const licenseKey = process.env.NEXT_PUBLIC_REMOTION_LICENSE_KEY?.trim();
+    onProgress?.({ progress: 0.5, message: "正在渲染 16:9 横屏翻书视频" });
+
+    const attempts: Array<{
+      plan: EncodingPlan;
+      hardwareAcceleration: HardwareAcceleration;
+    }> = [];
+    for (const plan of encodingPlans) {
+      attempts.push({ plan, hardwareAcceleration: "prefer-hardware" });
+      attempts.push({ plan, hardwareAcceleration: "prefer-software" });
+    }
+
+    let lastError: unknown = null;
+    for (const [index, attempt] of attempts.entries()) {
+      throwIfAborted(signal);
+      try {
+        const blob = await runFlipbookRenderMediaOnWeb({
+          plan: attempt.plan,
+          hardwareAcceleration: attempt.hardwareAcceleration,
+          props,
+          totalFrames,
+          muted,
+          licenseKey,
+          signal,
+          onProgress,
+        });
+        throwIfAborted(signal);
+        onProgress?.({ progress: 1, message: "横屏翻书视频已生成" });
+        return {
+          blob,
+          extension: attempt.plan.extension,
+          mimeType: attempt.plan.mimeType,
+          audioAssets,
+        };
+      } catch (attemptError) {
+        if (
+          attemptError instanceof DOMException &&
+          attemptError.name === "AbortError"
+        ) {
+          throw attemptError;
+        }
+        lastError = attemptError;
+        const isLastAttempt = index === attempts.length - 1;
+        if (isLastAttempt || !isEncoderSupportError(attemptError)) {
+          throw attemptError;
+        }
+        onProgress?.({ progress: 0.5, message: "正在切换视频编码方式" });
+      }
+    }
+
+    throw lastError instanceof Error
+      ? lastError
+      : new Error("视频生成失败，请稍后重试。");
+  } finally {
+    releaseFlipbookAssets(renderSessionId);
+    temporaryUrls.forEach((url) => URL.revokeObjectURL(url));
+  }
+}
+
+export async function renderStoryVideo({
+  title,
+  pages,
+  format = "vertical",
+  edition,
+  dedication,
+  en = false,
+  narrationMode,
+  cachedAudioAssets,
+  familyCharacterId,
+  familyVoiceRevision,
+  voiceSampleToken,
+  accessToken,
+  signal,
+  onProgress,
+}: {
+  title: string;
+  pages: StoryPage[];
+  format?: "flipbook" | "vertical";
+  edition?: Partial<Edition>;
+  dedication?: string;
+  en?: boolean;
+  narrationMode: StoryVideoNarrationMode;
+  cachedAudioAssets?: StoryVideoAudioAsset[];
+  familyCharacterId?: string;
+  familyVoiceRevision?: string;
+  voiceSampleToken?: string;
+  accessToken?: string;
+  signal: AbortSignal;
+  onProgress?: (progress: StoryVideoProgress) => void;
+}): Promise<StoryVideoRenderResult> {
+  if (format === "flipbook") {
+    return renderFlipbookVideo({
+      title,
+      pages,
+      edition,
+      dedication,
+      en,
+      narrationMode,
+      cachedAudioAssets,
+      familyCharacterId,
+      familyVoiceRevision,
+      voiceSampleToken,
+      accessToken,
+      signal,
+      onProgress,
+    });
+  }
   throwIfAborted(signal);
   onProgress?.({ progress: 0.02, message: "正在检查浏览器视频能力" });
   const encodingPlans = await getEncodingPlans(narrationMode === "none");

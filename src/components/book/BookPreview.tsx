@@ -3,12 +3,14 @@
 import Link from "next/link";
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import {
-  DownloadSimple,
+  BookOpenText, CalendarDots, CheckCircle, DownloadSimple, FilmSlate,
   ImagesSquare,
   MagicWand,
   ShareNetwork,
   SpinnerGap,
 } from "@phosphor-icons/react";
+import StudioDialog from "./StudioDialog";
+import studio from "./StoryWorkbench.module.css";
 import SampleStoryImage from "@/components/book/SampleStoryImage";
 import NarrationToolbar from "@/components/book/NarrationToolbar";
 import LibraryBookExperience from "@/components/library/LibraryBookExperience";
@@ -18,6 +20,8 @@ import SocialShareDialog, {
 } from "@/components/book/SocialShareDialog";
 import StoryVideoPanel from "@/components/video/StoryVideoPanel";
 import { createZipBlob } from "@/lib/client-zip";
+import { normalizeEdition } from "@/lib/story-edition";
+import { downloadAlbum } from "@/lib/story-edition-canvas";
 import {
   createBilingualStoryText,
   createImage,
@@ -35,9 +39,21 @@ import {
   isWaitingImagePage,
   summarizeIllustrationProgress,
 } from "@/lib/illustration-request-policy";
-import { getLiveIllustrationConcurrency } from "@/lib/illustration-client-concurrency";
+import { getLiveIllustrationConcurrency, nextIllustrations } from "@/lib/illustration-client-concurrency";
 import {
+  applyPageChange,
+  candidateKey,
+  editRequest,
+  getCandidateImage,
+  localSetting,
+  openWorkbench,
+} from "@/lib/workbench-client";
+import { canSaveRecord } from "@/lib/sync/account-ownership";
+import StoryWorkbench, { type WorkspaceControls } from "./StoryWorkbench";
+import {
+  IllustrationRequestError,
   pollIllustrationPage,
+  fetchIllustrationApi,
   requestIllustrationPage,
 } from "@/lib/illustration-client-request";
 import type {
@@ -60,21 +76,13 @@ const STORY_VIDEO_ENABLED =
   process.env.NEXT_PUBLIC_STORY_VIDEO_ENABLED !== "0";
 
 interface Props {
+  workspace?: WorkspaceControls;
   result: GenerateResponse;
   onBack: () => void;
   variant?: "own" | "sample" | "custom";
   backLabel?: string;
   onResultUpdate?: (result: GenerateResponse) => void;
   waitingLibrary?: ReactNode;
-  sampleBooks?: Array<
-    GenerateResponse & {
-      sampleMeta?: {
-        themeLabel: string;
-        ageLabel: string;
-      };
-    }
-  >;
-  onOpenSample?: (sample: GenerateResponse) => void;
 }
 
 function getPageLabel(page: StoryPage) {
@@ -130,46 +138,24 @@ function restorePendingIllustrations(pages: StoryPage[]): StoryPage[] {
   );
 }
 
-function getSingleLineText(
-  ctx: CanvasRenderingContext2D,
-  text: string,
-  maxWidth: number,
-) {
-  if (ctx.measureText(text).width <= maxWidth) {
-    return text;
-  }
-
-  const characters = Array.from(text);
-  let low = 0;
-  let high = characters.length;
-  while (low < high) {
-    const middle = Math.ceil((low + high) / 2);
-    const candidate = `${characters.slice(0, middle).join("")}…`;
-    if (ctx.measureText(candidate).width <= maxWidth) {
-      low = middle;
-    } else {
-      high = middle - 1;
-    }
-  }
-
-  return `${characters.slice(0, low).join("")}…`;
-}
-
 export default function BookPreview({
+  workspace,
   result,
   onBack,
   variant = "own",
   backLabel,
   onResultUpdate,
   waitingLibrary,
-  sampleBooks = [],
-  onOpenSample,
 }: Props) {
   const [pages, setPages] = useState(() =>
     restorePendingIllustrations(result.pages),
   );
+  const [tool, setTool] = useState<"more" | "share" | "reader" | "video" | null>(null);
+  const en = workspace?.locale === "en";
+  const t = (zh: string, english: string) => en ? english : zh;
   const [nowMs, setNowMs] = useState(() => Date.now());
   const [shareStatus, setShareStatus] = useState<"idle" | "rendering">("idle");
+  const [pdfPage, setPdfPage] = useState(0);
   const [shareError, setShareError] = useState<string | null>(null);
   const [shareImageUrl, setShareImageUrl] = useState<string | null>(null);
   const [shareDialogOpen, setShareDialogOpen] = useState(false);
@@ -188,10 +174,32 @@ export default function BookPreview({
     useState<SampleImageModel>("gpt-image-2");
   const mountedRef = useRef(false);
   const activeStoryIdRef = useRef(result.storyId);
-  const requestedImagePagesRef = useRef(new Set<number>());
+  const redrawRef = useRef<(page: number) => void>(null);
+  const [held, setHeld] = useState(new Set<number>());
+  const pauseRequested = useRef(false);
+  pauseRequested.current = !!workspace?.paused;
+  const [queueTick, setQueueTick] = useState(0);
   const activeImageRequestsRef = useRef(new Set<number>());
+  const explicitArtwork = useRef(new Map<number, { run: () => Promise<void>; cancel: () => void }>());
+  const enqueueArtwork = useCallback((page: number, job: () => Promise<string>) =>
+    new Promise<string>((resolve, reject) => {
+      explicitArtwork.current.get(page)?.cancel();
+      explicitArtwork.current.set(page, {
+        run: async () => {
+          try { resolve(await job()); }
+          catch (error) { reject(error); }
+        },
+        cancel: () => reject(new Error("绘本已切换。")),
+      });
+      setQueueTick(value => value + 1);
+    }), []);
   const onResultUpdateRef = useRef(onResultUpdate);
-  const lastPublishedPagesKeyRef = useRef("");
+  const resultRef = useRef(result);
+  resultRef.current = result;
+  const pagesRef = useRef(pages);
+  pagesRef.current = pages;
+  const workbenchRecoverySessionRef = useRef<Promise<string> | null>(null);
+  const lastPublishedPagesRef = useRef<StoryPage[] | null>(null);
   const socialShareFilesRef = useRef<File[] | null>(null);
   const socialSharePreviewUrlsRef = useRef<string[]>([]);
   const socialShareSourceKeyRef = useRef("");
@@ -264,6 +272,8 @@ export default function BookPreview({
     mountedRef.current = true;
     return () => {
       mountedRef.current = false;
+      for (const task of explicitArtwork.current.values()) task.cancel();
+      explicitArtwork.current.clear();
       socialSharePreviewUrlsRef.current.forEach((url) => {
         URL.revokeObjectURL(url);
       });
@@ -288,7 +298,8 @@ export default function BookPreview({
       function replacePageInState(updatedPage: StoryPage) {
         setPages((current) =>
           current.map((item) =>
-            item.page === updatedPage.page ? updatedPage : item,
+            item.page === updatedPage.page && (updatedPage.editRevision ?? 0) >= (item.editRevision ?? 0)
+              ? { ...updatedPage, previousText: item.previousText, previousImage: item.previousImage } : item,
           ),
         );
       }
@@ -335,16 +346,67 @@ export default function BookPreview({
             setTimeout(resolve, AUTOMATIC_ILLUSTRATION_RETRY_DELAY_MS),
           );
           if (!isActive()) return;
-
+          if (pauseRequested.current) {
+            replacePageInState(outcome.page);
+            return;
+          }
           outcome = await requestIllustrationPage({
             ...input,
             page: outcome.page,
             useFreeFallback: true,
           });
         }
+        if (isActive() && outcome.page.imageStatus === "demo") {
+          throw new Error("插图服务暂未返回成品，请稍后重试。");
+        }
         if (isActive()) replacePageInState(outcome.page);
       } catch (error) {
         if (!isActive()) return;
+        if (
+          error instanceof IllustrationRequestError &&
+          error.status === 404 &&
+          variant === "own" &&
+          canSaveRecord("story", result.storyId)
+        ) {
+          try {
+            const sessionPromise =
+              workbenchRecoverySessionRef.current ??
+              (workbenchRecoverySessionRef.current = openWorkbench({
+                ...resultRef.current,
+                pages: pagesRef.current,
+              }).finally(() => {
+                if (workbenchRecoverySessionRef.current === sessionPromise) {
+                  workbenchRecoverySessionRef.current = null;
+                }
+              }));
+            const sessionId = await sessionPromise;
+            if (!isActive()) return;
+            const { candidateId, revision } = await editRequest<{
+              candidateId: string;
+              revision: number;
+            }>("pages/" + page.page + "/redraw", {
+              sessionId,
+              revision: page.editRevision ?? 0,
+              direction: "",
+            });
+            if (!isActive()) return;
+            await getCandidateImage(
+              { candidateId, revision, sessionId, page: page.page },
+              false,
+              isActive,
+            );
+            if (!isActive()) return;
+            const applied = await applyPageChange(sessionId, page, {
+              kind: "image",
+              candidateId,
+            });
+            if (isActive()) replacePageInState(applied);
+            return;
+          } catch (recoveryError) {
+            if (!isActive()) return;
+            error = recoveryError;
+          }
+        }
         setPages((current) =>
           current.map((item) =>
             item.page === page.page
@@ -359,16 +421,20 @@ export default function BookPreview({
         );
       } finally {
         requests.delete(page.page);
+        if (isActive()) setQueueTick(value => value + 1);
       }
     },
-    [result.storyId],
+    [result.storyId, variant],
   );
 
   useEffect(() => {
     if (activeStoryIdRef.current === result.storyId) return;
 
     activeStoryIdRef.current = result.storyId;
-    requestedImagePagesRef.current.clear();
+    workbenchRecoverySessionRef.current = null;
+    setHeld(new Set());
+    for (const task of explicitArtwork.current.values()) task.cancel();
+    explicitArtwork.current.clear();
     activeImageRequestsRef.current = new Set();
     setRetryingPages([]);
     setPages(restorePendingIllustrations(result.pages));
@@ -524,54 +590,59 @@ export default function BookPreview({
     }
   }
 
+  const waitingReference = pages.find(page => page.referencePendingUntil);
   useEffect(() => {
-    if (!canRegenerateImages) {
-      return;
-    }
-
-    async function generateLiveImages() {
-      const requests = activeImageRequestsRef.current;
-      const illustrationTasks = result.pages.flatMap((page) => {
-        if (requestedImagePagesRef.current.has(page.page)) return [];
-
-        const action = getInitialIllustrationAction(page);
-        if (action === "wait") return [];
-
-        requestedImagePagesRef.current.add(page.page);
-        return [{ page, action }];
-      });
-
-      let nextIndex = 0;
-
-      async function worker() {
-        while (
-          nextIndex < illustrationTasks.length &&
-          mountedRef.current &&
-          activeImageRequestsRef.current === requests
-        ) {
-          const { page, action } = illustrationTasks[nextIndex];
-          nextIndex += 1;
-          await resolveIllustrationPage(page, action);
-        }
-      }
-
-      await Promise.all(
-        Array.from(
-          {
-            length: Math.min(
-              getLiveIllustrationConcurrency(
-                illustrationTasks.map((task) => task.page),
-              ),
-              illustrationTasks.length,
-            ),
-          },
-          () => worker(),
-        ),
+    if (!canRegenerateImages || !waitingReference) return;
+    let stopped = false;
+    let timeout: ReturnType<typeof setTimeout>;
+    const check = async () => {
+      const response = await fetchIllustrationApi(
+        "/api/illustration?storyId=" + encodeURIComponent(result.storyId) + "&page=" + waitingReference.page,
+        { cache: "no-store" },
       );
-    }
+      if (stopped) return;
+      if ((response?.ok && response.data?.page && !response.data.page.referencePendingUntil) ||
+          Date.now() >= waitingReference.referencePendingUntil!) {
+        setPages(current => current.map(p => p.referencePendingUntil ? { ...p, referencePendingUntil: undefined } : p));
+      } else timeout = setTimeout(check, 2000);
+    };
+    timeout = setTimeout(check, 700);
+    return () => { stopped = true; clearTimeout(timeout); };
+  }, [canRegenerateImages, result.storyId, waitingReference]);
 
-    void generateLiveImages();
-  }, [canRegenerateImages, resolveIllustrationPage, result.pages]);
+  useEffect(() => {
+    if (!canRegenerateImages) return;
+    const active = activeImageRequestsRef.current;
+    // Explicit redraws share slots with automatic art, even when paused.
+    // The old page remains readable and never becomes the candidate job.
+    for (const [number, task] of explicitArtwork.current) {
+      if (active.size >= getLiveIllustrationConcurrency(pages)) break;
+      if (active.has(number)) continue;
+      const target = pages[number - 1];
+      if (!target) {
+        explicitArtwork.current.delete(number);
+        task.cancel();
+        continue;
+      }
+      const isCpa = (page: StoryPage) => (page.imagePlannedProvider || page.imageProvider) === "cpa";
+      if (isCpa(target) && pages.some(p => active.has(p.page) && isCpa(p))) continue;
+      explicitArtwork.current.delete(number);
+      active.add(number);
+      void task.run().finally(() => {
+        active.delete(number);
+        if (mountedRef.current && active === activeImageRequestsRef.current) setQueueTick(value => value + 1);
+      });
+    }
+    const blocked = new Set(held);
+    for (const p of pages) {
+      if (localSetting(candidateKey(result.storyId, p.page))) blocked.add(p.page);
+    }
+    const next = nextIllustrations(pages, active, workspace?.selected ?? 1, !!workspace?.paused, blocked);
+    for (const page of next) {
+      const action = getInitialIllustrationAction(page);
+      if (action !== "wait") void resolveIllustrationPage(page, action);
+    }
+  }, [canRegenerateImages, pages, workspace?.selected, workspace?.paused, held, queueTick, resolveIllustrationPage, result.storyId]);
 
   const illustrationProgress = useMemo(
     () => summarizeIllustrationProgress(pages),
@@ -648,35 +719,43 @@ export default function BookPreview({
       return;
     }
 
-    const pagesKey = JSON.stringify(
-      pages.map((page) => ({
-        page: page.page,
-        imageUrl: page.imageUrl,
-        imageStatus: page.imageStatus,
-        imageError: page.imageError,
-        imageStartedAt: page.imageStartedAt,
-        imageAttemptId: page.imageAttemptId,
-        imageDurableJob: page.imageDurableJob,
-        imageJobId: page.imageJobId,
-        imageCompletedAt: page.imageCompletedAt,
-        imageDurationMs: page.imageDurationMs,
-        imageRequestCount: page.imageRequestCount,
-        imageRetryCount: page.imageRetryCount,
-        imageQuality: page.imageQuality,
-      })),
-    );
-    if (lastPublishedPagesKeyRef.current === pagesKey) {
-      return;
-    }
-
-    lastPublishedPagesKeyRef.current = pagesKey;
+    const last = lastPublishedPagesRef.current;
+    if (last === pages) return;
+    lastPublishedPagesRef.current = pages;
+    // Page updates are immutable. Do not serialize all eight image data URLs
+    // just to notice one text edit, or save identical polling responses.
+    if (!last && pages.every((p, i) => result.pages[i] === p)) return;
+    if (last && last.length === pages.length && pages.every((p, i) => {
+      const previous = last[i];
+      return previous === p || (previous.editRevision === p.editRevision &&
+        previous.referencePendingUntil === p.referencePendingUntil &&
+        previous.imageStatus === p.imageStatus && previous.imageUrl === p.imageUrl &&
+        previous.imageAttemptId === p.imageAttemptId && previous.imageError === p.imageError &&
+        previous.imageJobId === p.imageJobId && previous.imageStartedAt === p.imageStartedAt &&
+        previous.imageRequestCount === p.imageRequestCount && previous.imageCompletedAt === p.imageCompletedAt &&
+        previous.zhText === p.zhText && previous.enText === p.enText);
+    })) return;
     onResultUpdateRef.current({
       ...result,
+      ...(pages.some(page => page.editRevision) ? { narrationAudio: undefined } : {}),
       pages,
       totalPages: pages.length,
       imagesPending: hasPendingImages,
     });
-  }, [hasPendingImages, canRegenerateImages, pages, result.storyId]);
+  }, [hasPendingImages, canRegenerateImages, pages, result]);
+
+  async function handleAlbumDownload() {
+    setPdfPage(1);
+    setShareError(null);
+    try {
+      const edition = normalizeEdition(result.edition, result.input.dedication, pages.length);
+      await downloadAlbum({ coverTitle: result.coverTitle, pages, edition }, en, setPdfPage);
+    } catch (error) {
+      setShareError(error instanceof Error ? error.message : t("导出失败，请重试。", "Export failed. Please retry."));
+    } finally {
+      setPdfPage(0);
+    }
+  }
 
   async function handleRetryPage(pageNumber: number) {
     const requests = activeImageRequestsRef.current;
@@ -851,15 +930,40 @@ export default function BookPreview({
     }
   }
 
+  const edition = result.storyId + "." + pages.map(page => page.editRevision || 0).join(".");
   return (
-    <div className="preview-wrap">
+    <div className={workspace ? "studio-shell" : "preview-wrap"}>
+      {variant === "own" && workspace && <StoryWorkbench
+        {...workspace}
+        book={{ ...result, pages }}
+        onBack={onBack}
+        onTool={setTool}
+        quality={illustrationQualitySummary}
+        onRetry={n => void handleRetryPage(n)}
+        onDesign={(coverTitle, edition) => {
+          onResultUpdateRef.current?.({ ...result, coverTitle, edition, pages, imagesPending: hasPendingImages });
+          setShareImageUrl(null);
+          setShareDialogOpen(false);
+          clearSocialSharePreview();
+        }}
+        onHolds={setHeld}
+        redrawRef={redrawRef}
+        enqueueArtwork={enqueueArtwork}
+        onChange={next => {
+          setPages(current => current.map(p =>
+            p.page === next.page && (next.editRevision ?? 0) > (p.editRevision ?? 0) ? next : p));
+          setShareImageUrl(null);
+          setShareDialogOpen(false);
+          clearSocialSharePreview();
+        }}
+      />}
       {variant !== "own" ? (
         <button className="back-btn" onClick={onBack}>
           ← {backLabel || "返回重新生成"}
         </button>
       ) : null}
 
-      <section className="preview-header">
+      {(!workspace || variant !== "own") && <section className="preview-header">
         <div className="preview-badge">
           {isSamplePreview
             ? "精选绘本 · 等待时先读一本"
@@ -887,102 +991,64 @@ export default function BookPreview({
                     : ` 插图正在逐页生成（${illustrationProgress.complete}/${illustrationProgress.total}）。`
               }`}
         </p>
-      </section>
+      </section>}
 
-      {variant === "own" && sourceLibraryHref ? (
-        <section className="personalized-source-link" aria-label="来源绘本">
-          <div>
-            <span>家庭专属版本</span>
-            <strong>保留馆藏故事结构，用确认过的家庭角色重新讲述</strong>
+      {variant === "own" && tool === "more" && (
+        <StudioDialog title={t("绘本工具","Book tools")} en={en} onClose={() => setTool(null)}>
+          <div className={studio.menu}>
+            {workspace?.growth && <Link href={workspace.growth.href}>
+              <CalendarDots />{t("查看时间轴","Timeline")}<small>{workspace.growth.name}{workspace.growth.version ? " · " + workspace.growth.version + t(" 个版本", " versions") : ""}</small>
+            </Link>}
+            {result.input.protagonistFamilyCharacterId && <button onClick={handleContinueWithCharacter}>
+              <MagicWand/>{t("沿用角色创作下一本","Create another story with this character")}
+            </button>}
+            {sourceLibraryHref && <Link href={sourceLibraryHref}><BookOpenText/>{t("查看原始馆藏故事","Read the original book")}</Link>}
+            <button onClick={() => setTool("reader")}><BookOpenText/>{t("打开阅读器","Open reader")}<small>{t("睡前模式 · 平铺查看","Bedtime and grid view")}</small></button>
+            {STORY_VIDEO_ENABLED && allImagesReady && <button onClick={() => setTool("video")}><FilmSlate/>{t("生成绘本视频","Create a video")}</button>}
+            {illustrationQualitySummary && <>
+              <div className={studio.quality}>
+                <CheckCircle weight="fill"/>
+                <div>
+                  <strong>{illustrationQualitySummary.warning > 0
+                    ? t(illustrationQualitySummary.warning + " 页建议复查", "Some illustrations need review")
+                    : illustrationQualitySummary.checked === illustrationQualitySummary.total
+                      ? t("插图质量检查通过","Illustrations checked") : t("插图质量已检查","Art reviewed")}</strong>
+                  <p>{t("已检查 " + illustrationQualitySummary.checked + "/" + illustrationQualitySummary.total +
+                    " 页的尺寸、清晰度和占位图残留","Checked size, sharpness and placeholders.")}</p>
+                </div>
+              </div>
+              {pages.filter(p => p.imageQuality?.status === "warning").map(p => <button key={p.page}
+                onClick={() => {workspace?.onSelect(p.page); setTool(null);}}>
+                {t("复查第 " + p.page + " 页","Review page " + p.page)}
+              </button>)}
+            </>}
+            {retryablePageNumbers.length > 0 && <button disabled={!!retryingPages.length} onClick={() => { setTool(null); void handleRetryAllPages(); }}>
+              {t("重试未完成插图（" + retryablePageNumbers.length + "）","Retry missing illustrations")}
+            </button>}
+            {!allImagesReady && pendingElapsedLabel && <small>{pendingElapsedLabel}</small>}
           </div>
-          <Link href={sourceLibraryHref}>查看原始馆藏故事</Link>
-        </section>
-      ) : null}
-
-      {variant === "own" && result.input.protagonistFamilyCharacterId ? (
-        <section className="story-continuation-card" aria-label="继续创作">
-          <div>
-            <span>家庭角色系列</span>
-            <strong>让这个角色继续下一次冒险</strong>
-            <p>沿用已确认的人物身份和画风；新故事不会自动沿用旧服装与场景。</p>
-          </div>
-          <button type="button" onClick={handleContinueWithCharacter}>
-            <MagicWand /> 沿用角色创作下一本
-          </button>
-        </section>
-      ) : null}
-
-      {variant === "own" && !allImagesReady ? (
-        <section className="illustration-progress-card" aria-label="插图生成进度">
-          <div>
-            <strong>
-              插图进度 {illustrationProgress.complete}/{illustrationProgress.total}
-            </strong>
-            <span>
-              {[
-                retryablePageNumbers.length > 0
-                  ? `失败 ${retryablePageNumbers.length} 页`
-                  : null,
-                illustrationProgress.pending > 0
-                  ? `${illustrationProgress.pending} 页生成中`
-                  : null,
-                pendingElapsedLabel,
-              ]
-                .filter(Boolean)
-                .join(" · ") || "等待插图任务更新"}
-            </span>
-          </div>
-          {retryablePageNumbers.length > 0 ? (
-            <button
-              type="button"
-              className="secondary-btn"
-              onClick={() => void handleRetryAllPages()}
-              disabled={retryingPages.length > 0}
-            >
-              {retryingPages.length > 0
-                ? "正在重试…"
-                : `重试未完成插图（${retryablePageNumbers.length}）`}
-            </button>
-          ) : null}
-        </section>
-      ) : null}
-
-      {variant === "own" && hasPendingImages ? waitingLibrary : null}
-      {variant === "own" && illustrationQualitySummary ? (
-        <section
-          className="illustration-progress-card illustration-quality-card"
-          aria-label="插图质量检查结果"
-        >
-          <div>
-            <strong>
-              {illustrationQualitySummary.warning > 0
-                ? `${illustrationQualitySummary.warning} 页建议复查`
-                : illustrationQualitySummary.checked ===
-                    illustrationQualitySummary.total
-                  ? "插图质量检查通过"
-                  : "插图质量已检查"}
-            </strong>
-            <span>
-              已检查 {illustrationQualitySummary.checked}/
-              {illustrationQualitySummary.total} 页的尺寸、清晰度和占位图残留
-            </span>
-          </div>
-        </section>
-      ) : null}
-
-      {variant === "own" ? (
-        <section className="personalized-reader" aria-label="专属绘本阅读器">
+        </StudioDialog>
+      )}
+      {variant === "own" && tool === "reader" && (
+        <StudioDialog wide title={result.coverTitle} en={en} onClose={() => setTool(null)}>
+        <section id="story-reader" className="personalized-reader" aria-label="专属绘本阅读器">
           <LibraryBookExperience
+            key={edition}
             title={result.coverTitle}
             pages={pages}
             accent="#df6d47"
-            storyKey={result.storyId}
+            storyKey={edition}
             contentType="personalized"
             contentId={result.storyId}
             preferCloudTts={true}
-            initialReaderMode="grid"
+            initialReaderMode="turn"
             onRetryIllustration={(pageNumber) => {
-              void handleRetryPage(pageNumber);
+              if (redrawRef.current && pages[pageNumber - 1]?.imageStatus === "complete") {
+                setTool(null);
+                redrawRef.current(pageNumber);
+              } else {
+                void handleRetryPage(pageNumber);
+              }
             }}
             isIllustrationRetryable={(page) =>
               retryablePageNumbers.includes(page.page)
@@ -1002,7 +1068,9 @@ export default function BookPreview({
             retryingIllustrationPages={retryingPages}
           />
         </section>
-      ) : (
+        </StudioDialog>
+      )}
+      {variant !== "own" && (
         <section className="storybook-tools" aria-label="绘本工具">
           <NarrationToolbar
             pages={pages}
@@ -1220,23 +1288,44 @@ export default function BookPreview({
         </section>
       ) : null}
 
-      {variant === "own" && !allImagesReady ? (
-        <section className="tool-panel deferred-tools-card" aria-label="高级功能提示">
-          <strong>视频与分享功能将在插图完成后开放</strong>
-          <p>先继续阅读文字和已完成的页面；全部插图完成后，可以生成绘本视频、分享长图和分享包。</p>
-        </section>
-      ) : canRegenerateImages && STORY_VIDEO_ENABLED ? (
+      {variant === "own" && tool === "video" && allImagesReady && STORY_VIDEO_ENABLED && (
+        <StudioDialog title={t("绘本视频","Book video")} en={en} onClose={() => setTool(null)}>
         <StoryVideoPanel
-          key={result.storyId}
+          key={edition + "." + result.coverTitle + "." + JSON.stringify(result.edition ?? null)}
           title={result.coverTitle}
           pages={pages}
           totalPages={result.totalPages}
           disabled={false}
           familyCharacterId={result.input.protagonistFamilyCharacterId}
+          format="flipbook"
+          edition={result.edition}
+          dedication={result.input.dedication}
+          en={en}
         />
-      ) : null}
+        </StudioDialog>
+      )}
 
-      {variant !== "own" || allImagesReady ? <section className="tool-panel social-share-panel" aria-label="社交分享">
+      {variant === "own" && tool === "share" && (
+        <StudioDialog title={t("分享与导出","Share and export")} locked={!!pdfPage} en={en} onClose={() => setTool(null)}>
+          {allImagesReady ? <>
+            <div className={studio.menu}>
+              <button aria-label={t("下载绘本 PDF","Download picture book PDF")} disabled={!!pdfPage || shareStatus !== "idle" || socialShareStatus !== "idle"} onClick={handleAlbumDownload}>
+                <BookOpenText/>{t("下载绘本","Download picture book")}<small>{pdfPage ? t(`正在排版第 ${pdfPage} 页`, `Page ${pdfPage}`) : "PDF"}</small>
+              </button>
+              {STORY_VIDEO_ENABLED && <button disabled={!!pdfPage} onClick={() => setTool("video")}><FilmSlate/>{t("生成绘本视频","Create video")}</button>}
+              <button disabled={!!pdfPage || shareStatus !== "idle" || socialShareStatus !== "idle"} onClick={handleShareImage}>
+                <ImagesSquare/>{t("生成分享长图","Create long image")}<small>{shareStatus === "rendering" ? t("生成中…","Working…") : "PNG"}</small>
+              </button>
+              <button disabled={!!pdfPage || shareStatus !== "idle" || socialShareStatus !== "idle"} onClick={handleDownloadSocialPack}>
+                <DownloadSimple/>{t("下载逐页分享包","Download all pages")}<small>{socialShareStatus !== "idle" ? t("生成中…","Working…") : "ZIP"}</small>
+              </button>
+            </div>
+            {shareError && <p role="alert" className={studio.warning}>{shareError}</p>}
+            <ShareLinkPanel key={edition} result={{ ...result, pages }}/>
+          </> : <p className={studio.hint}>{t("还差 "+(result.totalPages-illustrationProgress.complete)+" 张插图，完成后就能生成视频、长图和阅读链接。","Finish the illustrations to share or export a video.")}</p>}
+        </StudioDialog>
+      )}
+      {variant !== "own" ? <section className="tool-panel social-share-panel" aria-label="社交分享">
         <div className="social-share-toolbar">
           <div className="social-share-copy">
             <h3 className="section-accent-title">社交分享</h3>
@@ -1284,47 +1373,9 @@ export default function BookPreview({
           </div>
         ) : null}
         {shareError ? <div className="tool-error">{shareError}</div> : null}
-        {variant === "own" ? <ShareLinkPanel result={result} /> : null}
       </section> : null}
 
-      {canRegenerateImages && !(hasPendingImages && waitingLibrary) && sampleBooks.length > 0 && onOpenSample ? (
-        <section
-          className="sample-shelf preview-sample-shelf"
-          aria-label="精选绘本"
-        >
-          <div className="sample-shelf-header">
-            <h3>精选绘本</h3>
-            <p>
-              这里放了 3
-              本完整示例，可以随时打开阅读，也可以对比不同生图模型的效果。
-            </p>
-          </div>
-          <div className="sample-book-grid">
-            {sampleBooks.map((sample) => (
-              <button
-                key={sample.storyId}
-                type="button"
-                className="sample-book-card"
-                onClick={() => onOpenSample(sample)}
-              >
-                <SampleStoryImage
-                  className="sample-book-image-frame"
-                  placeholderSrc={sample.pages[0]?.sampleImage?.placeholder}
-                  realSrc={sample.pages[0]?.sampleImage?.variants["gpt-image-2"]}
-                  alt=""
-                />
-                <span className="sample-book-title">{sample.coverTitle}</span>
-                <span className="sample-book-meta">
-                  {sample.sampleMeta
-                    ? `${sample.sampleMeta.themeLabel} · ${sample.sampleMeta.ageLabel}`
-                    : "精选绘本"}
-                </span>
-                <span className="sample-book-open">开始阅读</span>
-              </button>
-            ))}
-          </div>
-        </section>
-      ) : null}
+      {variant === "own" && waitingLibrary}
     </div>
   );
 }

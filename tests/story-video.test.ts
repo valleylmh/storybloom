@@ -1,15 +1,20 @@
 import { describe, expect, it } from "vitest";
 import {
+  FLIPBOOK_VIDEO_FPS,
   STORY_VIDEO_FPS,
   calculateStoryVideoSceneFrames,
+  createFlipbookVideoTimeline,
   createStoryVideoFilename,
   createStoryVideoSubtitlePairs,
   createStoryVideoTimeline,
+  getFlipbookFrameState,
+  getFlipbookVideoTotalFrames,
   getStoryVideoImageReveal,
   getStoryVideoNarrationText,
   getStoryVideoReadinessError,
   getStoryVideoTotalFrames,
 } from "@/lib/story-video";
+import { normalizeEdition } from "@/lib/story-edition";
 import type { StoryPage } from "@/types";
 
 const pages: StoryPage[] = [
@@ -175,5 +180,53 @@ describe("story video filenames", () => {
     expect(createStoryVideoFilename(' 星光/愿望: "新篇" ', "mp4")).toBe(
       "星光-愿望-新篇.mp4",
     );
+  });
+});
+
+describe("flipbook 3D video timeline", () => {
+  it("starts at cover with title audio, turns through paired and spread openings, and closes on back cover", () => {
+    const edition = normalizeEdition({
+      coverLayout: "band",
+      spans: [1, 1, 2, 2, 2, 2, 2, 2],
+    });
+    const timeline = createFlipbookVideoTimeline({
+      edition,
+      narrationMode: "zh",
+      audioAssets: [
+        { page: 0, text: "童童的投篮比赛", audioDataUrl: "data:audio/mp3;base64,cover", durationSeconds: 2.0 },
+        { page: 1, text: "第一页", audioDataUrl: "data:audio/mp3;base64,p1", durationSeconds: 3.0 },
+        { page: 2, text: "第二页", audioDataUrl: "data:audio/mp3;base64,p2", durationSeconds: 2.5 },
+      ],
+    });
+    // Cover [0], paired [1,2], spreads [3]..[8], back cover [9] => 9 openings total.
+    expect(timeline.map((entry) => entry.pages)).toEqual([
+      [0], [1, 2], [3], [4], [5], [6], [7], [8], [9],
+    ]);
+    // Cover holds with cover title narration and no turn-in animation.
+    expect(timeline[0].turnInFrames).toBe(0);
+    expect(timeline[0].audioClips).toHaveLength(1);
+    expect(timeline[0].audioClips[0].page).toBe(0);
+    // Opening [1,2] plays hardcover open turn, then page 1 audio, then page 2 audio sequentially.
+    expect(timeline[1].turnInFrames).toBe(Math.round(0.78 * FLIPBOOK_VIDEO_FPS));
+    expect(timeline[1].audioClips.map((c) => c.page)).toEqual([1, 2]);
+    expect(timeline[1].audioClips[0].startFrame).toBeGreaterThan(timeline[1].turnInFrames);
+    expect(timeline[1].audioClips[1].startFrame).toBeGreaterThan(
+      timeline[1].audioClips[0].startFrame + timeline[1].audioClips[0].durationInFrames,
+    );
+    // Back cover has hardcover closing turn and silent hold.
+    const back = timeline[timeline.length - 1];
+    expect(back.turnInFrames).toBe(Math.round(0.78 * FLIPBOOK_VIDEO_FPS));
+    expect(back.audioClips).toHaveLength(0);
+    // Frame state transitions smoothly from opening 0 -> 1 during turnInFrames and rests after.
+    expect(getFlipbookFrameState(timeline, 0)).toEqual({ fromIndex: 0, toIndex: 0, progress: 1 });
+    const midTurn = getFlipbookFrameState(timeline, timeline[1].startFrame + 9);
+    expect(midTurn.fromIndex).toBe(0);
+    expect(midTurn.toIndex).toBe(1);
+    expect(midTurn.progress).toBeGreaterThan(0);
+    expect(midTurn.progress).toBeLessThan(1);
+    expect(getFlipbookFrameState(timeline, timeline[1].startFrame + timeline[1].turnInFrames)).toEqual({
+      fromIndex: 1, toIndex: 1, progress: 1,
+    });
+    expect(getFlipbookVideoTotalFrames(timeline)).toBe(back.startFrame + back.durationInFrames);
   });
 });

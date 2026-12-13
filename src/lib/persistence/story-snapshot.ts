@@ -1,3 +1,4 @@
+import { normalizeEdition } from "@/lib/story-edition";
 import type {
   FamilyCharacterInput,
   GenerateResponse,
@@ -52,6 +53,8 @@ export interface PersistedStoryInput {
 }
 
 export interface PersistedStoryPage {
+  editRevision?: number;
+  illustrationOutdated?: boolean;
   page: number;
   zhText: string;
   enText: string;
@@ -63,6 +66,7 @@ export interface PersistedStoryPage {
 }
 
 export interface PersistedStorySnapshot {
+  edition?: GenerateResponse["edition"];
   version: typeof PERSISTED_STORY_SNAPSHOT_VERSION;
   storyId: string;
   input: PersistedStoryInput;
@@ -194,6 +198,8 @@ function toPersistedPage(page: StoryPage): PersistedStoryPage {
 
   return {
     page: page.page,
+    editRevision: page.editRevision,
+    illustrationOutdated: page.illustrationOutdated,
     zhText: sanitizePersistedText(page.zhText),
     enText: sanitizePersistedText(page.enText),
     illustrationPrompt: sanitizePersistedText(page.illustrationPrompt),
@@ -219,6 +225,11 @@ export function toPersistedStorySnapshot(
     storyId: result.storyId,
     input: toPersistedInput(result.input),
     coverTitle: sanitizePersistedText(result.coverTitle),
+    ...(result.edition ? { edition: normalizeEdition({
+      ...result.edition,
+      byline: sanitizePersistedText(result.edition.byline),
+      dedication: sanitizePersistedText(result.edition.dedication),
+    }) } : {}),
     pages: result.pages.map(toPersistedPage),
     totalPages: result.totalPages,
     generationMode: result.generationMode,
@@ -238,6 +249,7 @@ export function fromPersistedStorySnapshot(
 
   return {
     storyId: snapshot.storyId,
+    ...(snapshot.edition ? { edition: normalizeEdition(snapshot.edition) } : {}),
     input: {
       childName: snapshot.input.childName,
       narrativePerspective: snapshot.input.narrativePerspective,
@@ -291,6 +303,8 @@ export function fromPersistedStorySnapshot(
     coverTitle: snapshot.coverTitle,
     pages: snapshot.pages.map((page) => ({
       page: page.page,
+      editRevision: page.editRevision,
+      illustrationOutdated: page.illustrationOutdated,
       zhText: page.zhText,
       enText: page.enText,
       illustrationPrompt: page.illustrationPrompt,

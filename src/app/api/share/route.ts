@@ -1,3 +1,4 @@
+import { MAX_STORY_PAGE_COUNT } from "@/lib/story-page-count";
 import crypto from "node:crypto";
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
@@ -24,7 +25,7 @@ import {
 export const runtime = "nodejs";
 
 const pageSchema = z.object({
-  page: z.number().int().min(1).max(16),
+  page: z.number().int().min(1).max(MAX_STORY_PAGE_COUNT),
   zhText: z.string().max(500),
   enText: z.string().max(1000),
   imageUrl: z.string().max(4_000_000).optional(),
@@ -35,7 +36,7 @@ const createSchema = z.object({
   coverTitle: z.string().trim().min(1).max(120),
   childName: z.string().trim().min(1).max(40),
   language: z.enum(["zh-en", "en-zh", "zh", "en"]),
-  pages: z.array(pageSchema).min(1).max(16),
+  pages: z.array(pageSchema).min(1).max(MAX_STORY_PAGE_COUNT),
   expiry: z.enum(["7d", "30d", "never"]).default("30d"),
 });
 

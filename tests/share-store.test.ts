@@ -71,6 +71,13 @@ beforeEach(() => {
 });
 
 describe("shared story temporary assets", () => {
+  it("keeps all 20 pages in the shared snapshot", async () => {
+    const pages = Array.from({length:20}, (_,i) => ({page:i+1,zhText:"故事",enText:"Story"}));
+    await createSharedStory({coverTitle:"故事",childName:"小熊",language:"zh-en",pages});
+    expect(mocks.insert.mock.calls[0][0].story.pages).toHaveLength(20);
+    expect(mocks.insert.mock.calls[0][0].story.pages.at(-1).page).toBe(20);
+  });
+
   it("copies an authorized temporary image into the stable public share bucket", async () => {
     mocks.readTemporaryStoryAsset.mockResolvedValue({
       contentType: "image/png",

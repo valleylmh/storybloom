@@ -38,6 +38,27 @@ export function createHistoryRecord(
   existing?: StoryHistoryRecord
 ): StoryHistoryRecord {
   const now = new Date().toISOString();
+  // The task snapshot never contains local undo history. Keep it when a
+  // refresh resumes the same page revision while other pages are drawing.
+  if (existing) {
+    const pages = result.pages.map((page, i) => {
+      const prior = existing.result.pages[i];
+      if (!prior || prior.page !== page.page) return page;
+      if ((prior.editRevision ?? 0) > (page.editRevision ?? 0)) return prior;
+      if (prior.editRevision !== page.editRevision || (!prior.previousText && !prior.previousImage)) return page;
+      return {
+        ...page,
+        previousText: page.previousText ?? prior.previousText,
+        previousImage: page.previousImage ?? prior.previousImage,
+      };
+    });
+    result = {
+      ...result, pages,
+      ...(!result.edition && existing.result.edition ? {
+        coverTitle: existing.result.coverTitle, edition: existing.result.edition,
+      } : {}),
+    };
+  }
   const imageProgress = getImageProgress(result);
   const hasFailed = result.pages.some((page) => page.imageStatus === "failed");
   const status =
@@ -116,8 +137,9 @@ function writeFallbackHistory(records: StoryHistoryRecord[]) {
       JSON.stringify(trimHistory(records))
     );
   } catch {
-    // Storage can be full or disabled; history is a convenience feature.
+    return false;
   }
+  return true;
 }
 
 function openHistoryDb() {
@@ -157,23 +179,31 @@ async function readIndexedDbHistory(db: IDBDatabase) {
   });
 }
 
-async function writeIndexedDbHistory(
-  db: IDBDatabase,
-  records: StoryHistoryRecord[]
-) {
-  const nextRecords = trimHistory(records);
-  return new Promise<boolean>((resolve) => {
-    try {
-      const transaction = db.transaction(STORE_NAME, "readwrite");
-      const store = transaction.objectStore(STORE_NAME);
-      store.clear();
-      nextRecords.forEach((record) => store.put(record));
-      transaction.oncomplete = () => resolve(true);
-      transaction.onerror = () => resolve(false);
-      transaction.onabort = () => resolve(false);
-    } catch {
-      resolve(false);
-    }
+// Read and revise the shelf in one transaction. Updating a single page
+// must not clear and re-serialize every other book, or lose another tab's save.
+function changeHistory(db: IDBDatabase, id: string, result?: GenerateResponse) {
+  return new Promise<StoryHistoryRecord[]>((resolve, reject) => {
+    const transaction = db.transaction(STORE_NAME, "readwrite");
+    const store = transaction.objectStore(STORE_NAME);
+    const read = store.getAll();
+    let next: StoryHistoryRecord[] = [];
+    read.onsuccess = () => {
+      const records = read.result as StoryHistoryRecord[];
+      const existing = records.find(record => record.storyId === id);
+      const others = records.filter(record => record.storyId !== id);
+      if (result) {
+        const revised = createHistoryRecord(result, existing);
+        next = trimHistory([revised, ...others]);
+        store.put(revised);
+        const retained = new Set(next.map(record => record.storyId));
+        for (const record of others) if (!retained.has(record.storyId)) store.delete(record.storyId);
+      } else {
+        store.delete(id);
+        next = trimHistory(others);
+      }
+    };
+    transaction.oncomplete = () => resolve(next);
+    transaction.onerror = transaction.onabort = () => reject(new Error("local-story-save-failed"));
   });
 }
 
@@ -191,49 +221,28 @@ export async function listHistory() {
 
 export async function upsertHistory(result: GenerateResponse) {
   const db = await openHistoryDb();
-  if (!db) {
-    const records = readFallbackHistory();
-    const existing = records.find((record) => record.storyId === result.storyId);
-    const next = [
-      createHistoryRecord(result, existing),
-      ...records.filter((record) => record.storyId !== result.storyId),
-    ];
-    writeFallbackHistory(next);
-    return trimHistory(next);
+  if (db) {
+    try {
+      return await changeHistory(db, result.storyId, result);
+    } finally {
+      db.close();
+    }
   }
-
-  const records = await readIndexedDbHistory(db);
-  const existing = records.find((record) => record.storyId === result.storyId);
-  const next = [
-    createHistoryRecord(result, existing),
-    ...records.filter((record) => record.storyId !== result.storyId),
-  ];
-  const didWriteIndexedDb = await writeIndexedDbHistory(db, next);
-  db.close();
-  if (!didWriteIndexedDb) {
-    writeFallbackHistory(next);
-  }
+  const records = readFallbackHistory();
+  const existing = records.find(record => record.storyId === result.storyId);
+  const next = [createHistoryRecord(result, existing), ...records.filter(record => record.storyId !== result.storyId)];
+  if (!writeFallbackHistory(next)) throw new Error("local-story-save-failed");
   return trimHistory(next);
 }
 
 export async function deleteHistory(storyId: string) {
   const db = await openHistoryDb();
-  if (!db) {
-    const next = readFallbackHistory().filter((record) => record.storyId !== storyId);
-    writeFallbackHistory(next);
-    return trimHistory(next);
+  const fallback = readFallbackHistory().filter(record => record.storyId !== storyId);
+  try {
+    const records = db ? await changeHistory(db, storyId) : trimHistory(fallback);
+    writeFallbackHistory(fallback);
+    return records;
+  } finally {
+    db?.close();
   }
-
-  const records = await readIndexedDbHistory(db);
-  const next = records.filter((record) => record.storyId !== storyId);
-  const didWriteIndexedDb = await writeIndexedDbHistory(db, next);
-  db.close();
-  const fallbackNext = readFallbackHistory().filter(
-    (record) => record.storyId !== storyId
-  );
-  writeFallbackHistory(fallbackNext);
-  if (!didWriteIndexedDb) {
-    return trimHistory(fallbackNext);
-  }
-  return trimHistory(next);
 }

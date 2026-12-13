@@ -1,3 +1,5 @@
+import type { Edition } from "@/lib/story-edition";
+import { albumOpenings } from "@/lib/story-edition";
 import type { StoryPage } from "@/types";
 
 export type StoryVideoNarrationMode = "zh" | "en" | "zh-en" | "none";
@@ -218,6 +220,159 @@ export function getStoryVideoTotalFrames(
 ) {
   const lastScene = scenes[scenes.length - 1];
   return lastScene ? lastScene.startFrame + lastScene.durationInFrames : 0;
+}
+
+export const FLIPBOOK_VIDEO_FPS = 24;
+export const FLIPBOOK_VIDEO_WIDTH = 1280;
+export const FLIPBOOK_VIDEO_HEIGHT = 720;
+export const FLIPBOOK_COVER_MIN_SECONDS = 2.2;
+export const FLIPBOOK_BACK_HOLD_SECONDS = 2.6;
+export const FLIPBOOK_SILENT_PAGE_SECONDS = 4.2;
+export const FLIPBOOK_MIN_PAGE_SECONDS = 2.4;
+export const FLIPBOOK_AUDIO_LEAD_IN_SECONDS = 0.35;
+export const FLIPBOOK_AUDIO_TAIL_SECONDS = 0.45;
+export const FLIPBOOK_HARDCOVER_TURN_SECONDS = 0.78;
+export const FLIPBOOK_PAGE_TURN_SECONDS = 0.67;
+
+export type FlipbookVideoAudioClip = {
+  page: number;
+  startFrame: number;
+  durationInFrames: number;
+  audioDataUrl: string;
+  durationSeconds: number;
+};
+
+export type FlipbookVideoOpening = {
+  index: number;
+  pages: number[];
+  startFrame: number;
+  turnInFrames: number;
+  durationInFrames: number;
+  audioClips: FlipbookVideoAudioClip[];
+};
+
+export function createFlipbookVideoTimeline({
+  edition,
+  narrationMode,
+  audioAssets = [],
+  fps = FLIPBOOK_VIDEO_FPS,
+}: {
+  edition: Edition;
+  narrationMode: StoryVideoNarrationMode;
+  audioAssets?: StoryVideoAudioAsset[];
+  fps?: number;
+}): FlipbookVideoOpening[] {
+  const openings = albumOpenings(edition);
+  const audioByPage = new Map(audioAssets.map((asset) => [asset.page, asset]));
+  const leadInFrames = Math.round(FLIPBOOK_AUDIO_LEAD_IN_SECONDS * fps);
+  const tailFrames = Math.round(FLIPBOOK_AUDIO_TAIL_SECONDS * fps);
+  const hardcoverTurnFrames = Math.round(FLIPBOOK_HARDCOVER_TURN_SECONDS * fps);
+  const pageTurnFrames = Math.round(FLIPBOOK_PAGE_TURN_SECONDS * fps);
+
+  let cursor = 0;
+  return openings.map((group, index) => {
+    const isCover = group[0] === 0;
+    const isBack = group[0] > edition.layouts.length;
+    const prevIsCover = index > 0 && openings[index - 1][0] === 0;
+    const turnInFrames = isCover
+      ? 0
+      : isBack || prevIsCover
+        ? hardcoverTurnFrames
+        : pageTurnFrames;
+
+    const audioClips: FlipbookVideoAudioClip[] = [];
+    let bodyFrames = 0;
+
+    if (isCover) {
+      const coverAudio = narrationMode === "none" ? undefined : audioByPage.get(0);
+      if (coverAudio && coverAudio.durationSeconds > 0) {
+        const clipFrames = Math.ceil(coverAudio.durationSeconds * fps);
+        audioClips.push({
+          page: 0,
+          startFrame: leadInFrames,
+          durationInFrames: clipFrames,
+          audioDataUrl: coverAudio.audioDataUrl,
+          durationSeconds: coverAudio.durationSeconds,
+        });
+        bodyFrames = Math.max(
+          Math.ceil(FLIPBOOK_COVER_MIN_SECONDS * fps),
+          leadInFrames + clipFrames + Math.round(0.65 * fps),
+        );
+      } else {
+        bodyFrames = Math.ceil(FLIPBOOK_COVER_MIN_SECONDS * fps);
+      }
+    } else if (isBack) {
+      bodyFrames = Math.ceil(FLIPBOOK_BACK_HOLD_SECONDS * fps);
+    } else {
+      let localCursor = turnInFrames;
+      for (const pageNumber of group) {
+        const asset = narrationMode === "none" ? undefined : audioByPage.get(pageNumber);
+        if (asset && asset.durationSeconds > 0) {
+          const clipStart = localCursor + leadInFrames;
+          const clipFrames = Math.ceil(asset.durationSeconds * fps);
+          audioClips.push({
+            page: pageNumber,
+            startFrame: clipStart,
+            durationInFrames: clipFrames,
+            audioDataUrl: asset.audioDataUrl,
+            durationSeconds: asset.durationSeconds,
+          });
+          const narratedSlot = leadInFrames + clipFrames + tailFrames;
+          localCursor += Math.max(Math.ceil(FLIPBOOK_MIN_PAGE_SECONDS * fps), narratedSlot);
+        } else {
+          localCursor += Math.ceil(FLIPBOOK_SILENT_PAGE_SECONDS * fps);
+        }
+      }
+      bodyFrames = localCursor - turnInFrames;
+    }
+
+    const durationInFrames = turnInFrames + bodyFrames;
+    const entry: FlipbookVideoOpening = {
+      index,
+      pages: group,
+      startFrame: cursor,
+      turnInFrames,
+      durationInFrames,
+      audioClips,
+    };
+    cursor += durationInFrames;
+    return entry;
+  });
+}
+
+export function getFlipbookVideoTotalFrames(
+  openings: Pick<FlipbookVideoOpening, "startFrame" | "durationInFrames">[],
+) {
+  const last = openings[openings.length - 1];
+  return last ? last.startFrame + last.durationInFrames : 0;
+}
+
+export function getFlipbookFrameState(
+  openings: Pick<FlipbookVideoOpening, "index" | "startFrame" | "turnInFrames" | "durationInFrames">[],
+  frame: number,
+): { fromIndex: number; toIndex: number; progress: number } {
+  if (openings.length === 0) return { fromIndex: 0, toIndex: 0, progress: 1 };
+  const clamped = Math.max(0, frame);
+  let active = openings[openings.length - 1];
+  for (const opening of openings) {
+    if (clamped < opening.startFrame + opening.durationInFrames) {
+      active = opening;
+      break;
+    }
+  }
+  const local = clamped - active.startFrame;
+  if (active.index > 0 && active.turnInFrames > 0 && local < active.turnInFrames) {
+    return {
+      fromIndex: active.index - 1,
+      toIndex: active.index,
+      progress: local / active.turnInFrames,
+    };
+  }
+  return {
+    fromIndex: active.index,
+    toIndex: active.index,
+    progress: 1,
+  };
 }
 
 export function createStoryVideoFilename(

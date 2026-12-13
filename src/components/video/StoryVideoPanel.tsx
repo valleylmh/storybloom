@@ -3,11 +3,21 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import {
+  ArrowRight,
   Check,
   FilmSlate,
+  Microphone,
+  Plus,
   SpinnerGap,
+  Trash,
+  UsersThree,
+  Waveform,
   X,
 } from "@phosphor-icons/react";
+import TrialVoiceDialog from "@/components/book/TrialVoiceDialog";
+import { useUserFamilyVoices } from "@/hooks/useUserFamilyVoices";
+import type { FamilyVoiceOption } from "@/lib/family-voice-client";
+import { useTrialVoice } from "@/lib/trial-voice-client";
 import {
   createStoryVideoFilename,
   getStoryVideoReadinessError,
@@ -18,7 +28,9 @@ import { useAuth } from "@/hooks/useAuth";
 import { trackA7sEvent } from "@/lib/a7s";
 import { isFamilyVoiceCloningEnabled } from "@/lib/family-voice";
 import { listFamilyCharacterVoices } from "@/lib/repositories/family-character-voice-repository";
+import type { Edition } from "@/lib/story-edition";
 import type { StoryPage } from "@/types";
+import studio from "@/components/book/StoryWorkbench.module.css";
 
 type VideoStatus = "idle" | "preparing" | "rendering" | "complete" | "error";
 
@@ -35,6 +47,27 @@ const VIDEO_NARRATION_OPTIONS: Array<{
 
 const FAMILY_VOICE_CLONING_ENABLED = isFamilyVoiceCloningEnabled();
 
+type CachedRenderedVideo = {
+  blob: Blob;
+  extension: "mp4" | "webm";
+};
+
+const MAX_CACHED_VIDEOS = 4;
+const MAX_CACHED_AUDIO_SETS = 12;
+const renderedVideoCache = new Map<string, CachedRenderedVideo>();
+const lastRenderedModeCache = new Map<string, StoryVideoNarrationMode>();
+const sharedAudioCache = new Map<string, StoryVideoAudioAsset[]>();
+
+function putBoundedCache<T>(map: Map<string, T>, key: string, value: T, limit: number) {
+  if (map.has(key)) map.delete(key);
+  map.set(key, value);
+  while (map.size > limit) {
+    const oldest = map.keys().next().value;
+    if (oldest === undefined) break;
+    map.delete(oldest);
+  }
+}
+
 export default function StoryVideoPanel({
   title,
   pages,
@@ -42,6 +75,10 @@ export default function StoryVideoPanel({
   disabled,
   familyCharacterId,
   compact = false,
+  format = "vertical",
+  edition,
+  dedication,
+  en = false,
 }: {
   title: string;
   pages: StoryPage[];
@@ -49,6 +86,10 @@ export default function StoryVideoPanel({
   disabled: boolean;
   familyCharacterId?: string;
   compact?: boolean;
+  format?: "flipbook" | "vertical";
+  edition?: Edition;
+  dedication?: string;
+  en?: boolean;
 }) {
   const {
     session,
@@ -59,15 +100,33 @@ export default function StoryVideoPanel({
   const [familyVoiceState, setFamilyVoiceState] = useState<
     "checking" | "absent" | "present" | "error"
   >(
-    FAMILY_VOICE_CLONING_ENABLED && familyCharacterId
+    format !== "flipbook" && FAMILY_VOICE_CLONING_ENABLED && familyCharacterId
       ? "checking"
       : "absent",
   );
   const [familyVoiceRevision, setFamilyVoiceRevision] = useState<string>();
   const [familyVoiceError, setFamilyVoiceError] = useState<string | null>(null);
   const [familyVoiceRetryKey, setFamilyVoiceRetryKey] = useState(0);
-  const [narrationMode, setNarrationMode] =
-    useState<StoryVideoNarrationMode>("zh");
+  const contentCacheKey = useMemo(
+    () =>
+      [
+        title.trim(),
+        format,
+        pages
+          .map(
+            (page) =>
+              `${page.page}:${page.editRevision ?? 0}:${page.zhText}:${page.enText}:${page.imageUrl ?? ""}`,
+          )
+          .join("|"),
+        JSON.stringify(edition ?? null),
+        dedication ?? "",
+        en ? "en" : "zh",
+      ].join("::"),
+    [dedication, edition, en, format, pages, title],
+  );
+  const [narrationMode, setNarrationMode] = useState<StoryVideoNarrationMode>(
+    () => lastRenderedModeCache.get(contentCacheKey) ?? "zh",
+  );
   const [languageMenuOpen, setLanguageMenuOpen] = useState(false);
   const [status, setStatus] = useState<VideoStatus>("idle");
   const [progress, setProgress] = useState(0);
@@ -88,19 +147,97 @@ export default function StoryVideoPanel({
   const languageMenuRef = useRef<HTMLDivElement>(null);
   const languageTriggerRef = useRef<HTMLButtonElement>(null);
   const languageOptionRefs = useRef<Array<HTMLButtonElement | null>>([]);
-  const audioCacheRef = useRef(
-    new Map<StoryVideoNarrationMode, StoryVideoAudioAsset[]>(),
-  );
   const readinessError = useMemo(
     () => getStoryVideoReadinessError(pages, totalPages),
     [pages, totalPages],
   );
   const isBusy = status === "preparing" || status === "rendering";
-  const activeFamilyCharacterId =
-    familyVoiceState === "present" ? familyCharacterId : undefined;
+  const trial = useTrialVoice(format === "flipbook");
+  const userFamilyVoices = useUserFamilyVoices(
+    format === "flipbook" && narrationMode !== "none",
+    familyCharacterId,
+  );
+  const [justSavedFamilyVoice, setJustSavedFamilyVoice] =
+    useState<FamilyVoiceOption | null>(null);
+  const availableFamilyVoices = useMemo(() => {
+    if (!justSavedFamilyVoice) return userFamilyVoices.readyVoices;
+    const exists = userFamilyVoices.readyVoices.some(
+      (item) => item.characterId === justSavedFamilyVoice.characterId,
+    );
+    return exists
+      ? userFamilyVoices.readyVoices
+      : [justSavedFamilyVoice, ...userFamilyVoices.readyVoices];
+  }, [justSavedFamilyVoice, userFamilyVoices.readyVoices]);
+  const [flipbookVoiceSource, setFlipbookVoiceSource] = useState<
+    "narrator" | "family" | "trial"
+  >(() => (format === "flipbook" && Boolean(trial.sample) ? "trial" : "narrator"));
+  const [selectedFamilyVoiceId, setSelectedFamilyVoiceId] = useState<string>("");
+  const [trialDialogOpen, setTrialDialogOpen] = useState(false);
+  const [recorderDefaultMode, setRecorderDefaultMode] = useState<"family" | "trial">("family");
+  const [offerStandardFallback, setOfferStandardFallback] = useState(false);
+
+  const selectedFamilyVoice = useMemo(() => {
+    if (availableFamilyVoices.length === 0) return undefined;
+    return (
+      availableFamilyVoices.find((item) => item.characterId === selectedFamilyVoiceId) ||
+      availableFamilyVoices[0]
+    );
+  }, [availableFamilyVoices, selectedFamilyVoiceId]);
 
   useEffect(() => {
-    if (!FAMILY_VOICE_CLONING_ENABLED || !familyCharacterId) {
+    setJustSavedFamilyVoice(null);
+    setSelectedFamilyVoiceId("");
+    setFlipbookVoiceSource((current) => (current === "family" ? "narrator" : current));
+  }, [session?.user.id]);
+
+  useEffect(() => {
+    if (flipbookVoiceSource === "trial" && !trial.sample) {
+      setFlipbookVoiceSource("narrator");
+    }
+  }, [flipbookVoiceSource, trial.sample]);
+
+  useEffect(() => {
+    if (availableFamilyVoices.length === 0) {
+      if (flipbookVoiceSource === "family") setFlipbookVoiceSource("narrator");
+      return;
+    }
+    if (
+      !selectedFamilyVoiceId ||
+      !availableFamilyVoices.some((item) => item.characterId === selectedFamilyVoiceId)
+    ) {
+      setSelectedFamilyVoiceId(availableFamilyVoices[0].characterId);
+    }
+  }, [availableFamilyVoices, flipbookVoiceSource, selectedFamilyVoiceId]);
+
+  const activeFamilyCharacterId =
+    format === "flipbook"
+      ? narrationMode !== "none" && flipbookVoiceSource === "family"
+        ? selectedFamilyVoice?.characterId
+        : undefined
+      : familyVoiceState === "present"
+        ? familyCharacterId
+        : undefined;
+  const activeFamilyVoiceRevision =
+    format === "flipbook"
+      ? selectedFamilyVoice?.revision
+      : familyVoiceRevision;
+  const activeTrialToken =
+    format === "flipbook" &&
+    narrationMode !== "none" &&
+    flipbookVoiceSource === "trial" &&
+    trial.sample
+      ? trial.sample.token
+      : undefined;
+  const activeVoiceKey = activeFamilyCharacterId
+    ? `${activeFamilyCharacterId}:${activeFamilyVoiceRevision ?? ""}`
+    : activeTrialToken
+      ? `trial:${activeTrialToken}`
+      : "default";
+  const currentVideoKey = `${contentCacheKey}::${narrationMode}::${activeVoiceKey}`;
+  const currentAudioKey = `${title.trim()}::${pages.map((p) => `${p.page}:${p.zhText}:${p.enText}`).join("|")}::${narrationMode}::${activeVoiceKey}`;
+
+  useEffect(() => {
+    if (format === "flipbook" || !FAMILY_VOICE_CLONING_ENABLED || !familyCharacterId) {
       setFamilyVoiceState("absent");
       setFamilyVoiceError(null);
       return;
@@ -170,6 +307,32 @@ export default function StoryVideoPanel({
     session?.user.id,
     supabase,
   ]);
+
+  // Restore a previously generated video for this exact book/design/language
+  // when reopening the dialog or switching back to an already-rendered mode.
+  useEffect(() => {
+    if (status === "preparing" || status === "rendering") return;
+    const cached = renderedVideoCache.get(currentVideoKey);
+    if (cached) {
+      const nextUrl = URL.createObjectURL(cached.blob);
+      replaceVideoUrl(nextUrl);
+      setVideoExtension(cached.extension);
+      setProgress(1);
+      setProgressMessage(
+        cached.extension === "mp4"
+          ? "MP4 视频已生成。"
+          : "当前浏览器已生成 WebM 视频。",
+      );
+      setError(null);
+      setStatus("complete");
+    } else {
+      replaceVideoUrl(null);
+      setVideoDialogOpen(false);
+      setStatus("idle");
+      setProgress(0);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [currentVideoKey]);
 
   useEffect(() => {
     return () => {
@@ -277,7 +440,7 @@ export default function StoryVideoPanel({
     setVideoUrl(nextUrl);
   }
 
-  async function handleGenerateVideo() {
+  async function handleGenerateVideo(forceStandardVoice = false) {
     setLanguageMenuOpen(false);
     const currentReadinessError = getStoryVideoReadinessError(
       pages,
@@ -288,16 +451,28 @@ export default function StoryVideoPanel({
       return;
     }
     if (
+      format !== "flipbook" &&
       familyCharacterId &&
       (familyVoiceState === "checking" || familyVoiceState === "error")
     ) {
       setError("家庭声音状态尚未确认，请重试后再生成视频。");
       return;
     }
-    if (activeFamilyCharacterId && !session?.access_token) {
+    const familyIdForRun = forceStandardVoice ? undefined : activeFamilyCharacterId;
+    const familyRevisionForRun = familyIdForRun ? activeFamilyVoiceRevision : undefined;
+    if (familyIdForRun && !session?.access_token) {
       setError("登录状态已失效，请重新登录后再生成家庭声音视频。");
       return;
     }
+
+    const trialTokenForRun = forceStandardVoice ? undefined : activeTrialToken;
+    const voiceKeyForRun = familyIdForRun
+      ? `${familyIdForRun}:${familyRevisionForRun ?? ""}`
+      : trialTokenForRun
+        ? `trial:${trialTokenForRun}`
+        : "default";
+    const videoKeyForRun = `${contentCacheKey}::${narrationMode}::${voiceKeyForRun}`;
+    const audioKeyForRun = `${title.trim()}::${pages.map((p) => `${p.page}:${p.zhText}:${p.enText}`).join("|")}::${narrationMode}::${voiceKeyForRun}`;
 
     runIdRef.current += 1;
     const runId = runIdRef.current;
@@ -307,6 +482,7 @@ export default function StoryVideoPanel({
     setVideoDialogOpen(false);
     replaceVideoUrl(null);
     setError(null);
+    setOfferStandardFallback(false);
     setStatus("preparing");
     setProgress(0);
     setProgressMessage("正在加载浏览器视频引擎");
@@ -316,13 +492,16 @@ export default function StoryVideoPanel({
       const rendered = await renderStoryVideo({
         title,
         pages,
+        format,
+        edition,
+        dedication,
+        en,
         narrationMode,
-        cachedAudioAssets: activeFamilyCharacterId
-          ? undefined
-          : audioCacheRef.current.get(narrationMode),
-        familyCharacterId: activeFamilyCharacterId,
-        familyVoiceRevision: activeFamilyCharacterId ? familyVoiceRevision : undefined,
-        accessToken: activeFamilyCharacterId
+        cachedAudioAssets: sharedAudioCache.get(audioKeyForRun),
+        familyCharacterId: familyIdForRun,
+        familyVoiceRevision: familyRevisionForRun,
+        voiceSampleToken: trialTokenForRun,
+        accessToken: familyIdForRun
           ? session?.access_token
           : undefined,
         signal: controller.signal,
@@ -340,9 +519,22 @@ export default function StoryVideoPanel({
         return;
       }
 
-      if (!activeFamilyCharacterId) {
-        audioCacheRef.current.set(narrationMode, rendered.audioAssets);
+      if (rendered.audioAssets.length > 0) {
+        putBoundedCache(
+          sharedAudioCache,
+          audioKeyForRun,
+          rendered.audioAssets,
+          MAX_CACHED_AUDIO_SETS,
+        );
       }
+      // Restoring a completed video bypasses the audio authorization check.
+      if (!familyIdForRun && !trialTokenForRun) putBoundedCache(
+        renderedVideoCache,
+        videoKeyForRun,
+        { blob: rendered.blob, extension: rendered.extension },
+        MAX_CACHED_VIDEOS,
+      );
+      lastRenderedModeCache.set(contentCacheKey, narrationMode);
       const nextVideoUrl = URL.createObjectURL(rendered.blob);
       replaceVideoUrl(nextVideoUrl);
       setVideoExtension(rendered.extension);
@@ -372,12 +564,17 @@ export default function StoryVideoPanel({
         return;
       }
 
-      setStatus("error");
-      setError(
+      const message =
         renderError instanceof Error
           ? renderError.message
-          : "视频生成失败，请稍后重试。",
-      );
+          : "视频生成失败，请稍后重试。";
+      if (trialTokenForRun && /已过期/.test(message)) {
+        trial.markExpired();
+        setFlipbookVoiceSource("narrator");
+      }
+      setStatus("error");
+      setOfferStandardFallback(Boolean(trialTokenForRun || familyIdForRun));
+      setError(message);
     } finally {
       if (runIdRef.current === runId) {
         abortControllerRef.current = null;
@@ -522,7 +719,7 @@ export default function StoryVideoPanel({
         familyVoiceState === "checking" ||
         familyVoiceState === "error"
       }
-      onClick={handleGenerateVideo}
+      onClick={() => void handleGenerateVideo()}
     >
       {isBusy ? (
         <SpinnerGap aria-hidden="true" />
@@ -546,7 +743,9 @@ export default function StoryVideoPanel({
           >
             <div
               ref={videoDialogRef}
-              className="share-dialog story-video-dialog"
+              className={`share-dialog story-video-dialog ${
+                format === "flipbook" ? "story-video-dialog-landscape" : ""
+              }`}
               role="dialog"
               aria-modal="true"
               aria-labelledby="story-video-dialog-title"
@@ -573,7 +772,7 @@ export default function StoryVideoPanel({
                 <video
                   ref={videoPreviewRef}
                   src={videoUrl}
-                  poster={pages[0]?.imageUrl}
+                  poster={format === "flipbook" ? undefined : pages[0]?.imageUrl}
                   controls
                   playsInline
                   preload="metadata"
@@ -602,6 +801,302 @@ export default function StoryVideoPanel({
           document.body,
         )
       : null;
+
+  if (format === "flipbook") {
+    return (
+      <>
+        <div className={studio.form}>
+          <p className={studio.hint}>
+            按当前封面与排版生成 16:9 横屏 3D 翻书视频，封面朗读书名，每页读完自动翻页。
+          </p>
+          <strong>旁白语言</strong>
+          <div className={studio.segment} role="group" aria-label="选择视频旁白语言">
+            {VIDEO_NARRATION_OPTIONS.map((option) => (
+              <button
+                key={option.mode}
+                type="button"
+                aria-pressed={narrationMode === option.mode}
+                disabled={isBusy}
+                onClick={() => setNarrationMode(option.mode)}
+              >
+                {option.label}
+              </button>
+            ))}
+          </div>
+
+          {narrationMode !== "none" &&
+            (trial.enabled || availableFamilyVoices.length > 0 || userFamilyVoices.enabled) && (
+            <>
+              <strong>朗读声音</strong>
+              <div className={studio.segment} role="group" aria-label="选择视频朗读声音">
+                <button
+                  type="button"
+                  aria-pressed={flipbookVoiceSource === "narrator"}
+                  disabled={isBusy}
+                  onClick={() => {
+                    setFlipbookVoiceSource("narrator");
+                    setError(null);
+                    setOfferStandardFallback(false);
+                  }}
+                >
+                  标准旁白
+                </button>
+                {availableFamilyVoices.length > 0 && (
+                  <button
+                    type="button"
+                    aria-pressed={flipbookVoiceSource === "family"}
+                    disabled={isBusy}
+                    onClick={() => {
+                      setFlipbookVoiceSource("family");
+                      setError(null);
+                      setOfferStandardFallback(false);
+                    }}
+                  >
+                    <UsersThree />
+                    家庭声音
+                  </button>
+                )}
+                {(trial.enabled || (userFamilyVoices.enabled && availableFamilyVoices.length === 0)) && (
+                  <button
+                    type="button"
+                    aria-pressed={flipbookVoiceSource === "trial"}
+                    disabled={isBusy}
+                    onClick={() => {
+                      setError(null);
+                      setOfferStandardFallback(false);
+                      if (trial.sample) {
+                        setFlipbookVoiceSource("trial");
+                      } else {
+                        setRecorderDefaultMode(userFamilyVoices.enabled ? "family" : "trial");
+                        setTrialDialogOpen(true);
+                      }
+                    }}
+                  >
+                    <Microphone />
+                    {trial.sample
+                      ? "临时克隆声音"
+                      : userFamilyVoices.enabled
+                        ? "克隆声音"
+                        : "声音克隆（试用）"}
+                  </button>
+                )}
+              </div>
+
+              {flipbookVoiceSource === "family" && availableFamilyVoices.length > 0 && (
+                <div className={studio.familyVoicePicker}>
+                  <div className={studio.familyVoicePickerHead}>
+                    <span>
+                      <Waveform />
+                      选择家人声音（永久保存，所有绘本可用）
+                    </span>
+                    <a href="/me/characters" target="_blank" rel="noopener noreferrer">
+                      管理角色<ArrowRight />
+                    </a>
+                  </div>
+                  <div className={studio.familyChipRow} role="group" aria-label="选择家庭角色声音">
+                    {availableFamilyVoices.map((item) => (
+                      <button
+                        key={item.characterId}
+                        type="button"
+                        disabled={isBusy}
+                        aria-pressed={selectedFamilyVoice?.characterId === item.characterId}
+                        onClick={() => setSelectedFamilyVoiceId(item.characterId)}
+                      >
+                        {item.displayName}
+                        {item.relationship && item.relationship !== item.displayName ? (
+                          <small>{item.relationship}</small>
+                        ) : null}
+                      </button>
+                    ))}
+                    {userFamilyVoices.enabled && (
+                      <button
+                        type="button"
+                        disabled={isBusy}
+                        onClick={() => {
+                          setRecorderDefaultMode("family");
+                          setTrialDialogOpen(true);
+                        }}
+                      >
+                        <Plus />
+                        录新家庭声音
+                      </button>
+                    )}
+                  </div>
+                </div>
+              )}
+
+              {flipbookVoiceSource === "trial" && trial.sample && (
+                <div className={studio.voiceSampleBar}>
+                  <span>
+                    <Waveform />
+                    临时克隆声音已就绪 · 约剩 {trial.remainingMinutes} 分钟
+                  </span>
+                  <button
+                    type="button"
+                    disabled={isBusy}
+                    onClick={() => {
+                      setRecorderDefaultMode(userFamilyVoices.enabled ? "family" : "trial");
+                      setTrialDialogOpen(true);
+                    }}
+                  >
+                    {userFamilyVoices.enabled ? "重录 / 存为家庭声音" : "重录 / 更换"}
+                  </button>
+                  <button
+                    type="button"
+                    disabled={isBusy}
+                    aria-label="删除临时声音"
+                    onClick={async () => {
+                      try {
+                        await trial.clear();
+                        setFlipbookVoiceSource("narrator");
+                        setError(null);
+                      } catch {
+                        setError("临时录音未删除，请重试。");
+                      }
+                    }}
+                  >
+                    <Trash />
+                  </button>
+                </div>
+              )}
+            </>
+          )}
+
+          {readinessError ? (
+            <p className={studio.hint}>插图完成后即可生成视频。</p>
+          ) : null}
+
+          {userFamilyVoices.error ? (
+            <div className={studio.fallbackRow}>
+              <p className={studio.warning} role="alert">
+                {userFamilyVoices.error}
+              </p>
+              <button
+                type="button"
+                className={studio.textButton}
+                onClick={() => void userFamilyVoices.refresh()}
+              >
+                重试
+              </button>
+            </div>
+          ) : null}
+
+          {familyVoiceState === "error" ? (
+            <div className="tool-error" role="alert">
+              <span>{familyVoiceError || "家庭声音状态读取失败，请重试。"}</span>{" "}
+              <button
+                type="button"
+                onClick={() => setFamilyVoiceRetryKey((value) => value + 1)}
+              >
+                重试
+              </button>
+            </div>
+          ) : null}
+
+          {status === "preparing" || status === "rendering" ? (
+            <div className="story-video-progress" role="status" aria-live="polite">
+              <div className="story-video-progress-copy">
+                <strong>{progressMessage}</strong>
+                <span>{Math.round(progress * 100)}%</span>
+              </div>
+              <progress max={100} value={Math.round(progress * 100)} />
+            </div>
+          ) : null}
+
+          {error ? (
+            <div className={studio.fallbackRow}>
+              <p className={studio.warning} role="alert">
+                {error}
+              </p>
+              {offerStandardFallback ? (
+                <button
+                  type="button"
+                  className={studio.textButton}
+                  onClick={() => {
+                    setFlipbookVoiceSource("narrator");
+                    void handleGenerateVideo(true);
+                  }}
+                >
+                  切回标准旁白重试
+                </button>
+              ) : null}
+            </div>
+          ) : null}
+
+          {status === "complete" && videoUrl ? (
+            <div className="share-ready-row story-video-ready-row">
+              <div className="story-video-ready-copy" role="status" aria-live="polite">
+                <strong>视频已准备好</strong>
+                <span>可在预览窗播放或直接下载 MP4。</span>
+              </div>
+              <button
+                type="button"
+                onClick={() => setVideoDialogOpen(true)}
+              >
+                预览视频
+              </button>
+              <button
+                type="button"
+                className={studio.primary}
+                onClick={handleDownload}
+              >
+                下载{videoExtension.toUpperCase()}
+              </button>
+            </div>
+          ) : null}
+        </div>
+        <footer className={studio.dialogActions}>
+          {isBusy ? (
+            <button type="button" onClick={handleCancel}>
+              取消生成
+            </button>
+          ) : null}
+          <button
+            type="button"
+            className={studio.primary}
+            disabled={
+              disabled ||
+              Boolean(readinessError) ||
+              isBusy ||
+              familyVoiceState === "checking" ||
+              familyVoiceState === "error"
+            }
+            onClick={() => void handleGenerateVideo()}
+          >
+            {isBusy ? (
+              <SpinnerGap aria-hidden="true" className={studio.spin} />
+            ) : (
+              <FilmSlate aria-hidden="true" weight="duotone" />
+            )}
+            <span>{generateLabel}</span>
+          </button>
+        </footer>
+        {videoDialog}
+        {trialDialogOpen ? (
+          <TrialVoiceDialog
+            en={en}
+            defaultSaveMode={recorderDefaultMode}
+            onClose={() => setTrialDialogOpen(false)}
+            onReady={() => {
+              setTrialDialogOpen(false);
+              setFlipbookVoiceSource("trial");
+              setError(null);
+              setOfferStandardFallback(false);
+            }}
+            onFamilyVoiceReady={(saved) => {
+              setTrialDialogOpen(false);
+              setJustSavedFamilyVoice(saved);
+              setSelectedFamilyVoiceId(saved.characterId);
+              setFlipbookVoiceSource("family");
+              setError(null);
+              setOfferStandardFallback(false);
+              void userFamilyVoices.refresh();
+            }}
+          />
+        ) : null}
+      </>
+    );
+  }
 
   return (
     <>

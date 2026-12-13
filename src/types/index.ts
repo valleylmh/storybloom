@@ -28,14 +28,13 @@ export type StoryStatus =
 export type ImageStatus = "pending" | "complete" | "demo" | "failed";
 export type ImageProvider =
   | "dashscope"
-  // Retained for stored stories and static sample provenance; generation skips these providers.
-  | "cloudflare"
+  // Retained for stored stories and static sample provenance; generation skips pollinations.
   | "pollinations"
-  | "huggingface"
   | "agnes"
   | "cpa"
   | "openai"
-  | "orbitix";
+  | "orbitix"
+  | "magpie";
 export type ImageAttemptStatus = "success" | "failed";
 export type SampleImageModel = "gpt-image-2" | "nano-banana";
 
@@ -193,6 +192,7 @@ export interface StoryInput {
   storyTreatment?: GrowthStoryTreatment;
   style: IllustrationStyle;
   language: Language;
+  pageCount?: number;
   characterReferenceId?: string;
   characterReferenceLabel?: string;
   characterReferencePrompt?: string;
@@ -207,6 +207,12 @@ export interface StoryInput {
 }
 
 export interface StoryPage {
+  editRevision?: number;
+  illustrationOutdated?: boolean;
+  referencePendingUntil?: number;
+  /** Device-only history. Never included in cloud or shared snapshots. */
+  previousText?: Pick<StoryPage, "zhText" | "enText" | "illustrationOutdated">;
+  previousImage?: Pick<StoryPage, "imageUrl" | "imageProvider" | "imageQuality" | "illustrationOutdated">;
   page: number;
   zhText: string;
   enText: string;
@@ -238,6 +244,11 @@ export interface StoryPage {
 }
 
 export interface GeneratedStory {
+  /** Server-only parent identity for temporary edit sessions and candidate images. */
+  workbenchSourceId?: string;
+  previousArtwork?: Record<number, NonNullable<StoryPage["previousImage"]>>;
+  appliedPageChanges?: Record<number, string>;
+  candidateFor?: { sessionId: string; revision: number; page: number };
   id: string;
   /** Opaque HMAC-derived principal ids allowed to access this cached story. */
   generationPrincipalIds?: string[];
@@ -264,6 +275,7 @@ export interface NarrationAudioAsset {
 }
 
 export interface GenerateResponse {
+  edition?: import("@/lib/story-edition").Edition;
   storyId: string;
   input: StoryInput;
   coverTitle: string;
