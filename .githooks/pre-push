@@ -1,0 +1,18 @@
+#!/usr/bin/env sh
+set -eu
+
+if [ "${SKIP_LIBRARY_SYNC_CHECK:-0}" = "1" ]; then
+  exit 0
+fi
+
+# Only check when local public/library exists in this checkout.
+if [ ! -d "public/library" ]; then
+  exit 0
+fi
+
+if [ ! -x "./node_modules/.bin/tsx" ]; then
+  echo "[pre-push] tsx not installed; skipping R2 library sync check."
+  exit 0
+fi
+
+./node_modules/.bin/tsx scripts/sync-library-to-r2.ts --check

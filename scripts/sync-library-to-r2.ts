@@ -12,12 +12,13 @@
  *   pnpm library:sync -- --apply --delete     # also delete remote-only files
  */
 import { createHash } from "node:crypto";
-import { readdir, readFile, stat } from "node:fs/promises";
+import { readdir, readFile, stat, writeFile } from "node:fs/promises";
 import { createRequire } from "node:module";
 import path from "node:path";
 import process from "node:process";
 import {
   DeleteObjectsCommand,
+  HeadObjectCommand,
   ListObjectsV2Command,
   PutObjectCommand,
   S3Client,
@@ -43,13 +44,24 @@ const CACHE_CONTROL = "public, max-age=86400";
 const PURGE_BATCH_SIZE = 30;
 const DELETE_BATCH_SIZE = 1000;
 const MAX_RETRIES = 3;
+const HEAD_CHECK_LIMIT = 50;
 
-interface LocalFile {
+interface LocalFileMeta {
   key: string;
   filePath: string;
   size: number;
-  md5: string;
+  mtimeMs: number;
   contentType: string;
+}
+
+interface LocalFile extends LocalFileMeta {
+  md5: string;
+}
+
+interface SyncStamp {
+  version: 1;
+  bucket: string;
+  files: Record<string, { size: number; mtimeMs: number }>;
 }
 
 interface RemoteObject {
@@ -77,6 +89,7 @@ function parseArgs(argv: string[]) {
 
   return {
     apply: args.has("--apply"),
+    check: args.has("--check"),
     deleteExtra: args.has("--delete"),
     noPurge: args.has("--no-purge"),
     help: args.has("--help") || args.has("-h"),
@@ -97,19 +110,26 @@ function formatBytes(bytes: number): string {
   return `${value.toFixed(2)} ${units[idx]}`;
 }
 
-async function walkLocalFiles(
+async function walkLocalMeta(
   rootPublicDir: string,
   currentDir: string,
   prefix: string,
-  files: LocalFile[],
+  files: LocalFileMeta[],
   skipped: string[],
 ) {
-  const entries = await readdir(currentDir, { withFileTypes: true });
+  let entries;
+  try {
+    entries = await readdir(currentDir, { withFileTypes: true });
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === "ENOENT") return;
+    throw error;
+  }
+
   for (const entry of entries) {
     if (entry.name.startsWith(".")) continue;
     const fullPath = path.join(currentDir, entry.name);
     if (entry.isDirectory()) {
-      await walkLocalFiles(rootPublicDir, fullPath, prefix, files, skipped);
+      await walkLocalMeta(rootPublicDir, fullPath, prefix, files, skipped);
       continue;
     }
     if (!entry.isFile()) continue;
@@ -124,15 +144,89 @@ async function walkLocalFiles(
       continue;
     }
 
-    const [info, content] = await Promise.all([stat(fullPath), readFile(fullPath)]);
-    const md5 = createHash("md5").update(content).digest("hex");
+    const info = await stat(fullPath);
     files.push({
       key,
       filePath: fullPath,
       size: info.size,
-      md5,
+      mtimeMs: Math.trunc(info.mtimeMs),
       contentType,
     });
+  }
+}
+
+async function computeMd5(filePath: string): Promise<string> {
+  const content = await readFile(filePath);
+  return createHash("md5").update(content).digest("hex");
+}
+
+async function attachMd5(metas: LocalFileMeta[]): Promise<LocalFile[]> {
+  const result: LocalFile[] = [];
+  for (const meta of metas) {
+    result.push({ ...meta, md5: await computeMd5(meta.filePath) });
+  }
+  return result;
+}
+
+function getStampPath() {
+  return path.resolve(process.cwd(), ".git", ".library-sync-stamp");
+}
+
+async function readStamp(bucket: string): Promise<SyncStamp | null> {
+  try {
+    const parsed = JSON.parse(await readFile(getStampPath(), "utf8")) as SyncStamp;
+    if (parsed?.version === 1 && parsed.bucket === bucket && parsed.files && typeof parsed.files === "object") {
+      return parsed;
+    }
+  } catch {
+    // Missing or unreadable stamp simply triggers a full check.
+  }
+  return null;
+}
+
+async function writeStamp(
+  bucket: string,
+  metas: LocalFileMeta[],
+  prefix: string,
+  existing: SyncStamp | null,
+) {
+  try {
+    const files: SyncStamp["files"] =
+      prefix === "library/" || !existing ? {} : { ...existing.files };
+    if (prefix !== "library/" && existing) {
+      for (const key of Object.keys(files)) {
+        if (key.startsWith(prefix)) delete files[key];
+      }
+    }
+    for (const meta of metas) {
+      files[meta.key] = { size: meta.size, mtimeMs: meta.mtimeMs };
+    }
+    await writeFile(
+      getStampPath(),
+      JSON.stringify({ version: 1, bucket, files } satisfies SyncStamp),
+    );
+  } catch {
+    // Stamp is a local speed optimization only (e.g. non-git dir); never fail sync on it.
+  }
+}
+
+async function headRemoteObject(
+  client: S3Client,
+  bucket: string,
+  key: string,
+): Promise<RemoteObject | null> {
+  try {
+    const res = await client.send(new HeadObjectCommand({ Bucket: bucket, Key: key }));
+    return {
+      key,
+      size: res.ContentLength ?? -1,
+      etag: (res.ETag || "").replace(/^"+|"+$/g, "").toLowerCase(),
+    };
+  } catch (error) {
+    const status = (error as { $metadata?: { httpStatusCode?: number } })?.$metadata?.httpStatusCode;
+    const name = (error as { name?: string })?.name;
+    if (status === 404 || name === "NotFound") return null;
+    throw error;
   }
 }
 
@@ -242,6 +336,7 @@ async function main() {
         "",
         "Flags:",
         "  --apply            Actually upload (default is dry-run)",
+        "  --check            Verify all local library files are synced to R2 (exit 1 if not; fast stamp cache)",
         "  --delete           Delete remote-only files under prefix (requires --apply)",
         "  --prefix=PATH      Restrict to a sub-prefix under library/ (default: library/)",
         "  --concurrency=N    Parallel uploads, 1-32 (default: 12)",
@@ -266,21 +361,120 @@ async function main() {
     !bucket && "R2_BUCKET",
   ].filter(Boolean);
 
+  const rootPublicDir = path.resolve(process.cwd(), "public");
+  const libraryDir = path.join(rootPublicDir, "library");
+
+  // Fast pre-push check mode: uses local .git/.library-sync-stamp when unchanged.
+  if (options.check && !options.apply) {
+    const localMetas: LocalFileMeta[] = [];
+    const skippedFiles: string[] = [];
+    await walkLocalMeta(rootPublicDir, libraryDir, options.prefix, localMetas, skippedFiles);
+    if (localMetas.length === 0) {
+      return;
+    }
+
+    const stamp = await readStamp(bucket);
+    if (stamp && options.prefix === "library/") {
+      const dirtyMetas = localMetas.filter((meta) => {
+        const prev = stamp.files[meta.key];
+        return !prev || prev.size !== meta.size || prev.mtimeMs !== meta.mtimeMs;
+      });
+      if (dirtyMetas.length === 0) {
+        console.log(
+          `[library:sync] check ok (${localMetas.length} local files match last R2 sync).`,
+        );
+        return;
+      }
+
+      if (missing.length > 0) {
+        console.warn(
+          `[library:sync] ${dirtyMetas.length} local file(s) changed under public/library/, but R2 credentials are not set; skipping remote check.`,
+        );
+        return;
+      }
+
+      const client = new S3Client({
+        region: "auto",
+        endpoint: `https://${accountId}.r2.cloudflarestorage.com`,
+        credentials: { accessKeyId, secretAccessKey },
+      });
+
+      const unsynced: Array<{ key: string; reason: "new" | "changed" }> = [];
+      if (dirtyMetas.length <= HEAD_CHECK_LIMIT) {
+        await Promise.all(
+          dirtyMetas.map(async (meta) => {
+            const [remote, md5] = await Promise.all([
+              headRemoteObject(client, bucket, meta.key),
+              computeMd5(meta.filePath),
+            ]);
+            if (!remote) {
+              unsynced.push({ key: meta.key, reason: "new" });
+            } else if (remote.etag !== md5 || remote.size !== meta.size) {
+              unsynced.push({ key: meta.key, reason: "changed" });
+            }
+          }),
+        );
+      } else {
+        const [dirtyFiles, remoteObjects] = await Promise.all([
+          attachMd5(dirtyMetas),
+          listRemoteObjects(client, bucket, options.prefix),
+        ]);
+        for (const file of dirtyFiles) {
+          const remote = remoteObjects.get(file.key);
+          if (!remote) unsynced.push({ key: file.key, reason: "new" });
+          else if (remote.etag !== file.md5 || remote.size !== file.size) {
+            unsynced.push({ key: file.key, reason: "changed" });
+          }
+        }
+      }
+
+      if (unsynced.length === 0) {
+        await writeStamp(bucket, localMetas, options.prefix, stamp);
+        console.log(
+          `[library:sync] check ok (verified ${dirtyMetas.length} modified file(s) against R2).`,
+        );
+        return;
+      }
+
+      unsynced.sort((a, b) => a.key.localeCompare(b.key));
+      console.error(
+        `[library:sync] Found ${unsynced.length} unsynced file(s) in public/library/ not yet uploaded to R2:`,
+      );
+      for (const item of unsynced.slice(0, 15)) {
+        console.error(`  ${item.reason === "new" ? "+" : "~"} ${item.key}`);
+      }
+      if (unsynced.length > 15) {
+        console.error(`  ... and ${unsynced.length - 15} more`);
+      }
+      console.error(
+        "\nRun `pnpm library:sync -- --apply` first, or bypass with `SKIP_LIBRARY_SYNC_CHECK=1 git push`.",
+      );
+      process.exitCode = 1;
+      return;
+    }
+
+    // No stamp yet (or custom prefix): if no credentials, warn and don't block.
+    if (missing.length > 0) {
+      console.warn(
+        `[library:sync] R2 credentials not set (${missing.join(", ")}); skipping pre-push check.`,
+      );
+      return;
+    }
+  }
+
   if (missing.length > 0) {
     throw new Error(`Missing required environment variables: ${missing.join(", ")}`);
   }
 
-  const rootPublicDir = path.resolve(process.cwd(), "public");
-  const libraryDir = path.join(rootPublicDir, "library");
-
   console.log(
-    `[library:sync] mode=${options.apply ? "APPLY" : "DRY-RUN"} bucket=${bucket} prefix=${options.prefix} concurrency=${options.concurrency}`,
+    `[library:sync] mode=${options.apply ? "APPLY" : options.check ? "CHECK" : "DRY-RUN"} bucket=${bucket} prefix=${options.prefix} concurrency=${options.concurrency}`,
   );
 
-  const localFiles: LocalFile[] = [];
+  const localMetas: LocalFileMeta[] = [];
   const skippedFiles: string[] = [];
-  await walkLocalFiles(rootPublicDir, libraryDir, options.prefix, localFiles, skippedFiles);
-  localFiles.sort((a, b) => a.key.localeCompare(b.key));
+  await walkLocalMeta(rootPublicDir, libraryDir, options.prefix, localMetas, skippedFiles);
+  localMetas.sort((a, b) => a.key.localeCompare(b.key));
+  const localFiles = await attachMd5(localMetas);
 
   const client = new S3Client({
     region: "auto",
@@ -315,6 +509,28 @@ async function main() {
 
   const uploadQueue = [...toCreate, ...toOverwrite];
   const uploadBytes = uploadQueue.reduce((sum, file) => sum + file.size, 0);
+
+  if (options.check && !options.apply) {
+    if (uploadQueue.length === 0) {
+      await writeStamp(bucket, localMetas, options.prefix, await readStamp(bucket));
+      console.log(`[library:sync] check ok (${localFiles.length} files synced with R2).`);
+      return;
+    }
+    console.error(
+      `[library:sync] Found ${uploadQueue.length} unsynced file(s) in public/library/ (${formatBytes(uploadBytes)}):`,
+    );
+    for (const file of uploadQueue.slice(0, 15)) {
+      console.error(`  + ${file.key}`);
+    }
+    if (uploadQueue.length > 15) {
+      console.error(`  ... and ${uploadQueue.length - 15} more`);
+    }
+    console.error(
+      "\nRun `pnpm library:sync -- --apply` first, or bypass with `SKIP_LIBRARY_SYNC_CHECK=1 git push`.",
+    );
+    process.exitCode = 1;
+    return;
+  }
 
   console.log(
     [
@@ -442,6 +658,7 @@ async function main() {
     return;
   }
 
+  await writeStamp(bucket, localMetas, options.prefix, await readStamp(bucket));
   console.log("[library:sync] Done.");
 }
 
