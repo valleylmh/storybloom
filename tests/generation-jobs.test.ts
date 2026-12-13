@@ -565,6 +565,16 @@ describe("durable generation jobs", () => {
     expect(claimed.lease.token).toMatch(/^[A-Za-z0-9_-]{8,120}$/);
   });
 
+  it("queues late illustration pages up through the story limit", async () => {
+    const {enqueueGenerationJob} = await import("@/lib/generation-jobs");
+    const submit = (page:number) => enqueueGenerationJob({
+      kind:"illustration",storyId:"long-book",page,generationAttemptId:"attempt_long",
+      idempotencyKey:"long-book:"+page,
+    });
+    for (const page of [9, 16, 17, 20]) expect((await submit(page)).job.page).toBe(page);
+    await expect(submit(21)).rejects.toThrow(/page/);
+  });
+
   it("leaves another job kind queued for its own worker", async () => {
     const { claimGenerationJobs, enqueueGenerationJob, getGenerationJob } = await import(
       "@/lib/generation-jobs"

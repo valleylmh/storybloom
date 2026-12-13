@@ -571,6 +571,7 @@ function parseStoryInput(value: unknown): StoryInput {
       "storyTreatment",
       "style",
       "language",
+      "pageCount",
       "characterReferenceId",
       "characterReferenceLabel",
       "characterReferencePrompt",
@@ -649,6 +650,21 @@ function parseStoryInput(value: unknown): StoryInput {
     "personalizationDraftId",
     { min: 36, max: 36, pattern: UUID_PATTERN },
   );
+  const rawPageCount = record.pageCount;
+  let pageCount: number | undefined;
+  if (rawPageCount !== undefined) {
+    if (
+      typeof rawPageCount !== "number" ||
+      !Number.isInteger(rawPageCount) ||
+      rawPageCount < 4 ||
+      rawPageCount > 20
+    ) {
+      invalidPayload("storyInput pageCount");
+    }
+    pageCount = rawPageCount;
+  }
+
+  if (pageCount !== undefined) input.pageCount = pageCount;
 
   if (narrativePerspective !== undefined) input.narrativePerspective = narrativePerspective;
   if (protagonistFamilyCharacterId !== undefined) {

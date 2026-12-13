@@ -1,4 +1,5 @@
 import "server-only";
+import { MAX_STORY_PAGE_COUNT } from "@/lib/story-page-count";
 
 import crypto from "node:crypto";
 import { Redis } from "@upstash/redis";
@@ -702,7 +703,7 @@ function createJob(input: EnqueueGenerationJobInput): GenerationJob {
   }
   if (
     input.kind === "illustration" &&
-    (!Number.isInteger(page) || page! < 1 || page! > 8 || !generationAttemptId)
+    (!Number.isInteger(page) || page! < 1 || page! > MAX_STORY_PAGE_COUNT || !generationAttemptId)
   ) {
     throw new Error("Illustration generation jobs require a page and attempt id.");
   }

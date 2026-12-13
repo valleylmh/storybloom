@@ -50,9 +50,13 @@ import type {
   PersonalizationDraft,
 } from "@/types";
 import type { GrowthVersionCreationPreset } from "@/lib/growth-version-creation";
+import { openLoginModalFromLink } from "@/components/auth/AuthProvider";
 import { useAuth } from "@/hooks/useAuth";
 import { isFamilyVoiceCloningEnabled } from "@/lib/family-voice";
 import HomeStoryStarters from "@/components/home/HomeStoryStarters";
+import StoryCastDialog, {
+  type StoryCastConfirmResult,
+} from "@/components/book/StoryCastDialog";
 import { HOME_STORY_STARTER_GROUPS } from "@/lib/home-story-starters";
 import { recordGuardianConsent } from "@/lib/auth/guardian-consent";
 import {
@@ -489,7 +493,7 @@ export default function MinimalStoryEntry({
   const text = COPY[locale];
   const initialGrowthDraft = initialGrowthVersion?.draft;
   const creatingGrowthVersion = Boolean(initialGrowthVersion);
-  const { supabase, session } = useAuth();
+  const { supabase, session, openLoginModal } = useAuth();
   const familyAccessToken = session?.access_token || "";
   const familyUserId = session?.user.id || "";
   const [promptIndex, setPromptIndex] = useState(0);
@@ -1175,8 +1179,14 @@ export default function MinimalStoryEntry({
     storyIdea: string,
     childName: string,
     protagonist?: FamilyChoice,
+    overrides?: {
+      growthEnabled?: boolean;
+      growthFactsConfirmed?: boolean;
+      readingStage?: AgeGroup;
+    },
   ): Promise<GrowthRecordDraft | undefined> {
-    if (!growthEnabled) return undefined;
+    const effectiveGrowthEnabled = overrides?.growthEnabled ?? growthEnabled;
+    if (!effectiveGrowthEnabled) return undefined;
 
     const normalizedName = normalizeCharacterName(childName);
     if (!normalizedName || normalizedName === "我" || normalizedName === "i") {
@@ -1188,10 +1198,11 @@ export default function MinimalStoryEntry({
     if (!isValidGrowthDate(growthOccurredOn)) {
       throw new Error(text.growthDateRequired);
     }
-    if (!growthFactsConfirmed) {
+    if (!(overrides?.growthFactsConfirmed ?? growthFactsConfirmed)) {
       throw new Error(text.growthConfirmRequired);
     }
 
+    const effectiveReadingStage = overrides?.readingStage ?? growthReadingStage;
     if (initialGrowthVersion) {
       return {
         ...initialGrowthVersion.draft,
@@ -1199,7 +1210,7 @@ export default function MinimalStoryEntry({
           ? { childCharacterId: protagonist.id }
           : { childCharacterId: undefined }),
         photos: initialGrowthVersion.draft.photos.map((photo) => ({ ...photo })),
-        readingStage: growthReadingStage,
+        readingStage: effectiveReadingStage,
         storyTreatment: growthStoryTreatment,
       };
     }
@@ -1237,9 +1248,9 @@ export default function MinimalStoryEntry({
       note: growthNote.trim(),
       idea: storyIdea,
       photos: normalizedPhotos.assets,
-      readingStage: growthReadingStage,
+      readingStage: effectiveReadingStage,
       storyTreatment: growthStoryTreatment,
-      parentFacts: growthParentFacts.trim() || undefined,
+      parentFacts: growthParentFacts.trim() || storyIdea.trim() || undefined,
       allowedImaginations: growthAllowedImaginations.trim() || undefined,
     };
   }
@@ -1357,6 +1368,164 @@ export default function MinimalStoryEntry({
       setIdentityOpen(false);
       setIdentityPhase("confirm");
       window.localStorage.removeItem(PENDING_IDENTITY_KEY);
+    } finally {
+      setSubmitting(false);
+      if (widgetIdRef.current && window.turnstile) {
+        window.turnstile.reset(widgetIdRef.current);
+        setTurnstileToken("");
+      }
+    }
+  }
+
+  async function handleCastConfirm(result: StoryCastConfirmResult) {
+    if (turnstileEnabled && !turnstileToken) {
+      setIdentityError(
+        locale === "zh"
+          ? "登录后请先关闭弹窗完成安全验证，再重新点击生成。人物信息已经保留。"
+          : "Close this dialog, complete the security check, then create again. Your character details are saved.",
+      );
+      return;
+    }
+
+    setIdentityError("");
+    setSubmitting(true);
+    setMessage(null);
+
+    try {
+      const nextFamilyIds = [...result.selectedFamilyCharacterIds];
+      let nextProtagonistId = result.protagonistFamilyCharacterId;
+      let nextStoryReferences = [...result.storyReferences];
+      let latestChoices = familyChoices;
+
+      if (result.newFamilySaves.length > 0 && familyUserId && supabase) {
+        const profileId = await ensureFamilyProfile(supabase, familyUserId);
+        let recordedConsent = false;
+        for (const item of result.newFamilySaves) {
+          const cleanBlob = await preparePrivateImage(item.file, {
+            maxDimension: 1600,
+            quality: 0.88,
+          });
+          if (item.kind === "person" && !recordedConsent) {
+            await recordGuardianConsent(supabase, familyUserId);
+            recordedConsent = true;
+          }
+          const reusable = findReusableFamilyCharacter(
+            latestChoices,
+            item.name,
+            item.relation,
+          );
+          const id = reusable?.id || crypto.randomUUID();
+          const sourcePath = `${familyUserId}/${id}/source.webp`;
+          await uploadFamilyPhoto(supabase, sourcePath, cleanBlob);
+          await upsertFamilyCharacter(supabase, {
+            id,
+            profile_id: profileId,
+            user_id: familyUserId,
+            display_name: item.name,
+            relationship: item.relation,
+            kind: item.kind,
+            description: reusable?.description || "",
+            source_photo_path: sourcePath,
+            canonical_photo_path: null,
+            cartoonize: false,
+            status: "ready",
+            sort_order: latestChoices.length,
+          });
+          if (!nextFamilyIds.includes(id)) nextFamilyIds.push(id);
+          if (item.isProtagonist) nextProtagonistId = id;
+          nextStoryReferences = nextStoryReferences.filter(
+            (ref) => ref.id !== item.slotId,
+          );
+        }
+        try {
+          const reloaded = await listFamilyCharacters<FamilyChoice>(supabase, {
+            userId: familyUserId,
+          });
+          latestChoices = dedupeFamilyCharacters(reloaded);
+          setFamilyChoices(latestChoices);
+        } catch {
+          // Keep proceeding with the created character ids.
+        }
+      }
+
+      const orderedFamilyIds = nextProtagonistId
+        ? [
+            nextProtagonistId,
+            ...nextFamilyIds.filter((id) => id !== nextProtagonistId),
+          ].slice(0, 8)
+        : nextFamilyIds.slice(0, 8);
+
+      const protagonistChoice = nextProtagonistId
+        ? latestChoices.find((choice) => choice.id === nextProtagonistId)
+        : undefined;
+
+      setGrowthEnabled(result.growthEnabled);
+      setGrowthIllustrationStyle(result.style);
+      setGrowthReadingStage(result.ageGroup);
+
+      let growthRecordDraft: GrowthRecordDraft | undefined;
+      if (result.growthEnabled) {
+        growthRecordDraft = await buildGrowthRecordDraft(
+          pendingIdea,
+          result.protagonistName,
+          protagonistChoice,
+          {
+            growthEnabled: true,
+            growthFactsConfirmed: true,
+            readingStage: result.ageGroup,
+          },
+        );
+      }
+
+      const preset = result.presetReference;
+      await onSubmit({
+        childName: result.protagonistName,
+        narrativePerspective: result.growthEnabled ? "third-person" : "first-person",
+        protagonistFamilyCharacterId: nextProtagonistId || undefined,
+        ageGroup: result.ageGroup,
+        favoriteToy: result.favoriteToy || undefined,
+        theme: "custom",
+        customTheme: pendingIdea,
+        style: result.style,
+        language: result.language,
+        pageCount: result.pageCount,
+        ...(preset
+          ? {
+              characterReferenceId: preset.id,
+              characterReferenceLabel: preset.label,
+              characterReferencePrompt: preset.prompt,
+            }
+          : {}),
+        parentFacts: result.growthEnabled
+          ? (growthParentFacts.trim() || pendingIdea.trim())
+          : undefined,
+        allowedImaginations: result.growthEnabled
+          ? growthAllowedImaginations.trim() || undefined
+          : undefined,
+        storyTreatment: result.growthEnabled ? growthStoryTreatment : undefined,
+        familyCharacterIds:
+          orderedFamilyIds.length > 0 ? orderedFamilyIds : undefined,
+        storyReferences:
+          nextStoryReferences.length > 0 ? nextStoryReferences : undefined,
+        supabaseAccessToken: familyAccessToken || undefined,
+        turnstileToken: turnstileEnabled ? turnstileToken : undefined,
+        growthRecordDraft,
+        ...(result.growthEnabled && initialGrowthVersion
+          ? { targetMomentId: initialGrowthVersion.targetMomentId }
+          : {}),
+      });
+      if (growthRecordDraft) resetGrowthDraft();
+      setIdentityOpen(false);
+      setIdentityPhase("confirm");
+      window.localStorage.removeItem(PENDING_IDENTITY_KEY);
+    } catch (error) {
+      setIdentityError(
+        error instanceof Error
+          ? error.message
+          : locale === "zh"
+            ? "角色保存或提交失败，请稍后重试。"
+            : "Failed to start generation. Please try again.",
+      );
     } finally {
       setSubmitting(false);
       if (widgetIdRef.current && window.turnstile) {
@@ -2320,7 +2489,57 @@ export default function MinimalStoryEntry({
         </div>
       ) : null}
 
-      {identityOpen ? (
+      {identityOpen && !personalizationContext ? (
+        <StoryCastDialog
+          idea={pendingIdea}
+          locale={locale}
+          isLoggedIn={Boolean(familyUserId)}
+          familyChoices={familyChoices}
+          familyUrls={familyUrls}
+          showGrowthOption={Boolean(homeHero)}
+          initialGrowthEnabled={growthEnabled}
+          initialStyle={growthEnabled ? growthIllustrationStyle : continuationStyle || "watercolor"}
+          initialAgeGroup={growthEnabled ? growthReadingStage : "4-5"}
+          initialLanguage={locale === "zh" ? "zh-en" : "en-zh"}
+          submitting={submitting}
+          externalError={identityError}
+          onClose={() => setIdentityOpen(false)}
+          onLoginClick={(event) =>
+            openLoginModalFromLink(event, openLoginModal, {
+              locale,
+              variant: "family",
+            })
+          }
+          onUseFirstPerson={() => {
+            setGrowthEnabled(false);
+            setGrowthFactsConfirmed(false);
+            setGrowthError("");
+            setIdentityError("");
+            void (async () => {
+              setSubmitting(true);
+              try {
+                await onSubmit({
+                  childName: locale === "zh" ? "我" : "I",
+                  narrativePerspective: "first-person",
+                  ageGroup: "4-5",
+                  theme: "custom",
+                  customTheme: pendingIdea,
+                  style: continuationStyle || "watercolor",
+                  language: locale === "zh" ? "zh-en" : "en-zh",
+                  supabaseAccessToken: familyAccessToken || undefined,
+                  turnstileToken: turnstileEnabled ? turnstileToken : undefined,
+                });
+                setIdentityOpen(false);
+                setIdentityPhase("confirm");
+                window.localStorage.removeItem(PENDING_IDENTITY_KEY);
+              } finally {
+                setSubmitting(false);
+              }
+            })();
+          }}
+          onConfirm={handleCastConfirm}
+        />
+      ) : identityOpen ? (
         <div
           className="minimal-identity-modal"
           role="dialog"
@@ -2699,7 +2918,17 @@ export default function MinimalStoryEntry({
                 ) : (
                   <div className="minimal-identity-login">
                     <p>{text.loginHint}</p>
-                    <Link href="/login">{text.loginAction} →</Link>
+                    <Link
+                      href="/login"
+                      onClick={(event) =>
+                        openLoginModalFromLink(event, openLoginModal, {
+                          locale,
+                          variant: "family",
+                        })
+                      }
+                    >
+                      {text.loginAction} →
+                    </Link>
                   </div>
                 )}
 

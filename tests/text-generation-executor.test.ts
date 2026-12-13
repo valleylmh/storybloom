@@ -6,6 +6,8 @@ const mocks = vi.hoisted(() => ({
   cacheTask: vi.fn(),
   getStory: vi.fn(),
   mutateTask: vi.fn(),
+  mutateStory: vi.fn(),
+  preload: vi.fn(async () => undefined),
   publishStory: vi.fn(),
   generateStoryText: vi.fn(),
   createAnchor: vi.fn(),
@@ -18,6 +20,7 @@ vi.mock("@/lib/storage", () => ({
   cacheTextGenerationTask: mocks.cacheTask,
   getCachedStory: mocks.getStory,
   mutateCachedTextGenerationTask: mocks.mutateTask,
+  mutateCachedStory: mocks.mutateStory,
   publishTextGenerationStory: mocks.publishStory,
 }));
 vi.mock("@/lib/story-generator", async (importOriginal) => ({
@@ -35,6 +38,7 @@ vi.mock("@/lib/image-generator", () => ({
       imageUrl: `demo:${page.illustrationPrompt}`,
     })),
   getImageToImageProviderForPage: mocks.getReferenceProvider,
+  preloadStoryReferences: mocks.preload,
 }));
 vi.mock("@/lib/generation-observability", async (importOriginal) => {
   const original = await importOriginal<
@@ -135,6 +139,41 @@ describe("durable text publication fencing", () => {
       "openai", "openai", "openai", "openai", "orbitix", "orbitix", "orbitix", "orbitix",
     ]);
     expect(mocks.generateStoryText).toHaveBeenCalledOnce();
+  });
+
+  it("lets the manuscript open before a reference, then merges the anchor without touching concurrent edits", async () => {
+    const child = { id: "child", name: "童童", relation: "孩子", appearance: "短发", isProtagonist: true,
+      sourceReferenceAssetPath: "private/child.webp" };
+    mocks.generateStoryText.mockResolvedValueOnce({
+      coverTitle: "春天", pages: [
+        { page: 1, zhText: "第一", enText: "One", illustrationPrompt: "child", castIds: ["child"] },
+        { page: 2, zhText: "第二", enText: "Two", illustrationPrompt: "sky", castIds: [] },
+      ],
+    });
+    const generated = await computeTextGeneration({
+      taskId: "task_123456789012", storyId: "book-a", protagonistCharacter: child,
+      familyCharacters: [child], dailyLimit: 3, reviewBeforeIllustrations: false,
+      storyInput: {
+        childName: "童童", style: "watercolor", language: "zh-en", theme: "custom", ageGroup: "4-5",
+        familyCharacters: [child], visualBible: { version: 1, seriesStyleLock: "style",
+          paletteLock: "warm", continuityPolicy: "same", characters: [] },
+      },
+    });
+    expect(mocks.preload).toHaveBeenCalledWith("book-a", [child]);
+    expect(mocks.createAnchor).not.toHaveBeenCalled();
+    expect(generated.response.pages[0].referencePendingUntil).toBeGreaterThan(Date.now());
+    expect(generated.response.pages[1].referencePendingUntil).toBeUndefined();
+    const latest = { ...generated.story, pages: generated.story.pages.map(p => ({ ...p, zhText: "新稿" })) };
+    mocks.createAnchor.mockResolvedValueOnce("anchor");
+    mocks.mutateStory.mockImplementationOnce((_id, update) => {
+      const { nextStory } = update(latest);
+      expect(nextStory.input.familyCharacters[0].storyReferenceToken).toBe("anchor");
+      expect(nextStory.pages[0].referencePendingUntil).toBeUndefined();
+      expect(nextStory.pages[0].zhText).toBe("新稿");
+      return { story: nextStory };
+    });
+    await generated.finishReference?.();
+    expect(mocks.mutateStory).toHaveBeenCalledOnce();
   });
 
   it("returns the remaining free-generation count captured at reservation time", async () => {

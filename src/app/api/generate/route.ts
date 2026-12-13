@@ -1,3 +1,4 @@
+import { generateSchema } from "@/lib/story-generation-schema";
 import { after, NextRequest, NextResponse } from "next/server";
 import crypto from "node:crypto";
 import { nanoid } from "nanoid";
@@ -5,7 +6,6 @@ import { z } from "zod";
 import { createDemoPages } from "@/lib/image-generator";
 import { getClientIp } from "@/lib/request-rate-limit";
 import {
-  cacheStory,
   cacheTextGenerationTask,
   createTextGenerationTaskIfAbsent,
   getCachedCharacterReference,
@@ -17,7 +17,7 @@ import {
 } from "@/lib/storage";
 import { normalizeCharacterName } from "@/lib/story-input";
 import { normalizeFamilyCharacterAppearance } from "@/lib/family-character-identity";
-import { dedupeFamilyCharacters, getFamilyCharacterIdentityKey } from "@/lib/family-character-dedupe";
+import { getSelectedFamilyCharacters } from "@/lib/story-family-loader";
 import {
   getStoryTextModelLabel,
   getStoryTextProvider,
@@ -26,13 +26,11 @@ import { buildStoryVisualBible } from "@/lib/story-visual-bible";
 import {
   createPublicStoryInput,
 } from "@/lib/family-story-characters";
-import { getSupabaseAdmin } from "@/lib/email/supabase-admin";
-import { AuthenticationError, requireAuthenticatedUser } from "@/lib/supabase/server-auth";
+import { AuthenticationError } from "@/lib/supabase/server-auth";
 import {
   classifyGenerationError,
   logGenerationEvent,
 } from "@/lib/generation-observability";
-import { GenerationProviderError } from "@/lib/generation-error";
 import { areProductionGenerationJobsEnabled } from "@/lib/generation-job-config";
 import {
   deleteGenerationJobPayload,
@@ -77,7 +75,6 @@ import type {
   GenerateResponse,
   GeneratedStory,
   StoryInput,
-  StoryPage,
 } from "@/types";
 
 function matchesTextGenerationJob(input: {
@@ -100,58 +97,6 @@ function matchesTextGenerationJob(input: {
 export const runtime = "nodejs";
 export const maxDuration = 300;
 
-const personalizationAnchorSchema = z.object({
-  version: z.literal(1),
-  displayName: z.string().trim().min(1).max(80),
-  relationship: z.string().trim().min(1).max(80),
-  appearance: z.string().trim().min(1).max(1200),
-  referenceType: z.enum(["canonical", "source", "text"]),
-  characterId: z.string().uuid().optional(),
-  storyReferenceToken: z
-    .string()
-    .regex(/^[A-Za-z0-9_-]{32,96}$/)
-    .optional(),
-  confirmedAt: z.string().datetime({ offset: true }),
-});
-
-const generateSchema = z.object({
-  generationRequestMode: z.enum(["async"]).optional(),
-  generationTaskId: z.string().regex(/^[A-Za-z0-9_-]{12,80}$/).optional(),
-  reviewBeforeIllustrations: z.boolean().optional(),
-  childName: z.string().min(1).max(20),
-  narrativePerspective: z.enum(["third-person", "first-person"]).optional(),
-  protagonistFamilyCharacterId: z.string().uuid().optional(),
-  ageGroup: z.enum(["2-3", "4-5", "6-8"]),
-  favoriteToy: z.string().trim().max(80).optional(),
-  favoriteFood: z.string().trim().max(80).optional(),
-  bestFriend: z.string().trim().max(80).optional(),
-  otherDetails: z.string().trim().max(200).optional(),
-  theme: z.enum(["courage", "friendship", "nature", "family", "fear", "creativity", "custom"]),
-  customTheme: z.string().max(100).optional(),
-  parentFacts: z.string().trim().max(300).optional(),
-  allowedImaginations: z.string().trim().max(300).optional(),
-  storyTreatment: z
-    .enum(["documentary", "warm-imagination", "fairytale"])
-    .optional(),
-  style: z.enum(["watercolor", "cartoon", "fairytale"]),
-  language: z.enum(["zh-en", "en-zh", "zh", "en"]),
-  characterReferenceId: z.string().max(80).optional(),
-  characterReferenceLabel: z.string().max(80).optional(),
-  characterReferencePrompt: z.string().max(800).optional(),
-  customCharacterReferenceToken: z.string().regex(/^[A-Za-z0-9_-]{32,96}$/).optional(),
-  characterDescription: z.string().max(1200).optional(),
-  dedication: z.string().max(100).optional(),
-  sourceLibraryBookId: z
-    .string()
-    .regex(/^[a-z0-9-]+\/[a-z0-9-]+$/)
-    .optional(),
-  personalizationDraftId: z.string().uuid().optional(),
-  personalizationAnchor: personalizationAnchorSchema.optional(),
-  familyCharacterIds: z.array(z.string().uuid()).max(8).optional(),
-  browserFingerprint: z.string().min(8).max(256).optional(),
-  turnstileToken: z.string().max(2048).optional(),
-});
-
 const generationTaskQuerySchema = z.object({
   taskId: z.string().regex(/^[A-Za-z0-9_-]{12,80}$/),
 });
@@ -162,91 +107,14 @@ const outlinePatchSchema = z.object({
   pages: z
     .array(
       z.object({
-        page: z.number().int().min(1).max(8),
+        page: z.number().int().min(1).max(20),
         zhText: z.string().max(2000),
         enText: z.string().max(2000),
       }),
     )
-    .length(8),
+    .min(4)
+    .max(20),
 });
-
-type FamilyCharacterRow = {
-  id: string;
-  display_name: string;
-  relationship: string;
-  description: string | null;
-  canonical_photo_path: string | null;
-  source_photo_path: string | null;
-  cartoonize: boolean;
-};
-
-async function getSelectedFamilyCharacters(
-  req: NextRequest,
-  familyCharacterIds: string[] | undefined,
-  protagonistFamilyCharacterId?: string,
-): Promise<FamilyCharacterInput[]> {
-  const uniqueIds = [...new Set(familyCharacterIds ?? [])];
-  if (uniqueIds.length === 0) {
-    return [];
-  }
-
-  const user = await requireAuthenticatedUser(req);
-  let query = getSupabaseAdmin()
-    .from("family_characters")
-    .select(
-      "id, display_name, relationship, description, canonical_photo_path, source_photo_path, cartoonize"
-    )
-    .eq("user_id", user.id);
-  // With a confirmed family protagonist, other saved relatives are available when the story needs them.
-  if (!protagonistFamilyCharacterId) query = query.in("id", uniqueIds);
-  const { data, error } = await query.order("sort_order");
-
-  if (error) {
-    throw new GenerationProviderError(
-      "storage_unavailable",
-      "Unable to load family characters.",
-    );
-  }
-
-  const rows = (data ?? []) as FamilyCharacterRow[];
-  const rowsById = new Map(rows.map((row) => [row.id, row]));
-  if (uniqueIds.some((id) => !rowsById.has(id))) {
-    throw new Error("部分家庭角色不可用，请刷新页面后重新选择。");
-  }
-
-  const orderedIds = protagonistFamilyCharacterId
-    ? [protagonistFamilyCharacterId, ...uniqueIds.filter((id) => id !== protagonistFamilyCharacterId)]
-    : uniqueIds;
-
-  const selectedRows = orderedIds.map((id) => rowsById.get(id)!);
-  const selectedIdentities = new Set(selectedRows.map(getFamilyCharacterIdentityKey));
-  const availableRelatives = protagonistFamilyCharacterId
-    ? dedupeFamilyCharacters(rows.filter((row) => !selectedIdentities.has(getFamilyCharacterIdentityKey(row))))
-    : [];
-
-  return [...selectedRows, ...availableRelatives].map((row) => {
-    const referenceAssetPath = row.cartoonize
-      ? row.canonical_photo_path || row.source_photo_path
-      : row.source_photo_path || row.canonical_photo_path;
-    return {
-      id: row.id,
-      name: row.display_name,
-      relation: row.relationship,
-      appearance: normalizeFamilyCharacterAppearance({
-        name: row.display_name,
-        relation: row.relationship,
-        appearance: row.description?.trim() || `${row.relationship} ${row.display_name}`,
-      }),
-      referenceAssetPath: referenceAssetPath || undefined,
-      sourceReferenceAssetPath: row.source_photo_path || undefined,
-      canonicalReferenceAssetPath:
-        row.cartoonize && row.canonical_photo_path
-          ? row.canonical_photo_path
-          : undefined,
-      isProtagonist: row.id === protagonistFamilyCharacterId,
-    };
-  });
-}
 
 function createRateLimitIdentifier(ip: string, browserFingerprint?: string) {
   const identifierSource = `ip:${ip}|browser:${browserFingerprint?.trim() || "none"}`;
@@ -299,35 +167,6 @@ async function verifyTurnstile(
 
   const result = (await response.json()) as { success?: boolean };
   return { ok: result.success === true };
-}
-
-function createGenerateResponse(input: {
-  storyId: string;
-  storyInput: StoryInput;
-  coverTitle: string;
-  pages: StoryPage[];
-  dailyLimit: number;
-  freeGenerationsRemaining?: number;
-}): GenerateResponse {
-  const hasRemaining = input.freeGenerationsRemaining !== undefined;
-  return {
-    storyId: input.storyId,
-    input: createPublicStoryInput(input.storyInput),
-    coverTitle: input.coverTitle,
-    pages: input.pages,
-    totalPages: input.pages.length,
-    generationMode: "live",
-    freeChanceLabel: hasRemaining
-      ? `今日剩余 ${input.freeGenerationsRemaining} / ${input.dailyLimit} 次`
-      : `今日免费生成 ${input.dailyLimit} 次`,
-    ...(hasRemaining
-      ? {
-          freeGenerationsRemaining: input.freeGenerationsRemaining,
-          freeGenerationsLimit: input.dailyLimit,
-        }
-      : {}),
-    imagesPending: true,
-  };
 }
 
 function createGenerateResponseFromStory(
@@ -457,6 +296,46 @@ async function runAsyncTextGeneration(input: {
   });
 }
 
+// A short-lived subscriber reads the same durable snapshots as JSON polling.
+// Disconnecting never cancels the writer or claims another generation.
+function subscribeToTask(req: NextRequest, initial: TextGenerationTask) {
+  const encoder = new TextEncoder();
+  let cancelled = false;
+  const stream = new ReadableStream<Uint8Array>({
+    async start(controller) {
+      const started = Date.now();
+      let task: TextGenerationTask | null = initial;
+      let previous = "";
+      let sentAt = 0;
+      try {
+        while (!cancelled && !req.signal.aborted && task && Date.now() - started < 55_000) {
+          if (task.storyId !== initial.storyId || isStaleTextGenerationTask(task)) break;
+          const terminal = task.status !== "generating_text";
+          const key = JSON.stringify([task.revision, task.status, task.updatedAt]);
+          if (terminal || key !== previous || Date.now() - sentAt > 8000) {
+            const data = terminal ? await createLatestTextGenerationTaskResponse(task)
+              : createTextGenerationTaskResponse(task);
+            if (cancelled || req.signal.aborted) break;
+            controller.enqueue(encoder.encode("data: " + JSON.stringify(data) + "\n\n"));
+            if (terminal) break;
+            previous = key;
+            sentAt = Date.now();
+          }
+          await new Promise(resolve => setTimeout(resolve, 500));
+          if (!cancelled && !req.signal.aborted) task = await getCachedTextGenerationTask(initial.taskId);
+        }
+      } catch { /* The client will use the original authenticated JSON GET. */ }
+      finally { if (!cancelled) controller.close(); }
+    },
+    cancel() { cancelled = true; },
+  });
+  return new Response(stream, { headers: {
+    "Content-Type": "text/event-stream; charset=utf-8",
+    "Cache-Control": "private, no-store, no-transform",
+    "X-Accel-Buffering": "no",
+  } });
+}
+
 export async function GET(req: NextRequest) {
   const parsed = generationTaskQuerySchema.safeParse({
     taskId: req.nextUrl.searchParams.get("taskId"),
@@ -483,6 +362,9 @@ export async function GET(req: NextRequest) {
         { status: 404 },
       );
     }
+  }
+  if (req.nextUrl.searchParams.get("stream") === "1" && task.status === "generating_text") {
+    return subscribeToTask(req, task);
   }
   const payload = await createLatestTextGenerationTaskResponse(task);
   if (isStaleTextGenerationTask(task) && payload.status === "generating_text") {
@@ -512,7 +394,7 @@ export async function PATCH(req: NextRequest) {
   );
   if (!parsed.success) {
     return NextResponse.json(
-      { error: "大纲必须包含连续的 8 页文字。", details: parsed.error.flatten() },
+      { error: "大纲必须包含连续的 4–20 页文字。", details: parsed.error.flatten() },
       { status: 400 },
     );
   }
@@ -521,7 +403,7 @@ export async function PATCH(req: NextRequest) {
     .map((page) => page.page)
     .sort((left, right) => left - right);
   if (!pageNumbers.every((page, index) => page === index + 1)) {
-    return NextResponse.json({ error: "大纲页码必须为连续的 1 到 8 页。" }, { status: 400 });
+    return NextResponse.json({ error: `大纲页码必须为连续的 1 到 ${pageNumbers.length} 页。` }, { status: 400 });
   }
 
   const [task, story] = await Promise.all([
@@ -666,6 +548,7 @@ export async function POST(req: NextRequest) {
     turnstileToken,
     familyCharacterIds,
     protagonistFamilyCharacterId,
+    storyReferences,
     ...baseInput
   } = parsed.data;
   const wantsAsyncResponse =
@@ -785,6 +668,45 @@ export async function POST(req: NextRequest) {
         : character,
     );
   }
+  if (storyReferences && storyReferences.length > 0) {
+    const existingIds = new Set(familyCharacters.map((character) => character.id));
+    const existingKeys = new Set(
+      familyCharacters.map(
+        (character) =>
+          `${normalizeCharacterName(character.name)}:${normalizeCharacterName(character.relation)}`,
+      ),
+    );
+    for (const ref of storyReferences) {
+      if (ref.storyReferenceToken) {
+        const cached = await getCachedCharacterReference(ref.storyReferenceToken);
+        if (!cached) {
+          return NextResponse.json(
+            { error: `「${ref.name}」的参考图已过期，请重新上传。` },
+            { status: 410 },
+          );
+        }
+      }
+      const identityKey = `${normalizeCharacterName(ref.name)}:${normalizeCharacterName(ref.relation)}`;
+      if (existingIds.has(ref.id) || existingKeys.has(identityKey)) continue;
+      if (familyCharacters.length >= 8) break;
+      existingIds.add(ref.id);
+      existingKeys.add(identityKey);
+      familyCharacters.push({
+        id: ref.id,
+        name: ref.name,
+        relation: ref.relation,
+        appearance: normalizeFamilyCharacterAppearance({
+          name: ref.name,
+          relation: ref.relation,
+          appearance: ref.appearance?.trim() || `${ref.relation} ${ref.name}`,
+        }),
+        ...(ref.storyReferenceToken
+          ? { storyReferenceToken: ref.storyReferenceToken }
+          : {}),
+        isProtagonist: Boolean(ref.isProtagonist && !protagonistFamilyCharacterId),
+      });
+    }
+  }
   const storyInput: StoryInput = {
     ...baseInput,
     personalizationAnchor: baseInput.personalizationAnchor ? {
@@ -863,10 +785,12 @@ export async function POST(req: NextRequest) {
   const dailyLimit = getDailyFreeGenerationLimit();
   const rateLimitIdentifier = createRateLimitIdentifier(ip, browserFingerprint);
   const useDurableJobs = wantsAsyncResponse && areProductionGenerationJobsEnabled();
-  const generationOwner = useDurableJobs
+  const bindSession = useDurableJobs || (wantsAsyncResponse &&
+    (process.env.NODE_ENV === "development" || Boolean(process.env.STORYBLOOM_ASSET_PRINCIPAL_SECRET)));
+  const generationOwner = bindSession
     ? await resolveStoryAssetRequestPrincipal(req).catch(() => null)
     : null;
-  if (useDurableJobs && !generationOwner) {
+  if (bindSession && !generationOwner) {
     return NextResponse.json(
       {
         error: "暂时无法创建可恢复的生成任务，请稍后再试。",

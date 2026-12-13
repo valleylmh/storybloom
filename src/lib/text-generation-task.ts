@@ -1,3 +1,4 @@
+import type { StoryDraft } from "@/lib/story-stream";
 import type { GenerateResponse } from "@/types";
 
 export const TEXT_GENERATION_TASK_TTL_SECONDS = 24 * 60 * 60;
@@ -22,6 +23,7 @@ export interface TextGenerationTask {
   freeGenerationsRemaining?: number;
   createdAt: string;
   updatedAt: string;
+  draft?: StoryDraft;
   result?: GenerateResponse;
   error?: string;
   retryable?: boolean;
@@ -42,6 +44,7 @@ export type TextGenerationTaskResponse = {
   storyId: string;
   status: TextGenerationTaskStatus | "unrecoverable";
   pollAfterMs?: number;
+  draft?: StoryDraft;
   result?: GenerateResponse;
   error?: string;
   retryable?: boolean;
@@ -100,7 +103,7 @@ export function createTextGenerationTaskResponse(
     taskId: task.taskId,
     storyId: task.storyId,
     status: task.status,
-    ...(task.status === "generating_text" ? { pollAfterMs: 1200 } : {}),
+    ...(task.status === "generating_text" ? { pollAfterMs: 1200, ...(task.draft ? { draft: task.draft } : {}) } : {}),
     ...(task.result ? { result: task.result } : {}),
     ...(task.error ? { error: task.error } : {}),
     ...(task.retryable !== undefined ? { retryable: task.retryable } : {}),

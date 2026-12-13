@@ -1,3 +1,4 @@
+import { readDataEvents } from "./story-stream";
 import type { StoryPage } from "@/types";
 
 type StoryGenerationRequestInput = {
@@ -128,4 +129,44 @@ export function confirmStoryOutline({
       })),
     }),
   });
+}
+
+/** Observe one existing task. A silent proxy, broken stream or old server
+ * hands off to the caller's JSON polling loop, never another POST. */
+export async function subscribeStoryTask(
+  taskId: string,
+  signal: AbortSignal,
+  apply: (task: import("./text-generation-task").ClientTextGenerationTaskResponse) => Promise<void>,
+) {
+  const controller = new AbortController();
+  const abort = () => controller.abort();
+  if (signal.aborted) return false;
+  signal.addEventListener("abort", abort, { once: true });
+  let timer = setTimeout(abort, STORY_GENERATION_TASK_HTTP_TIMEOUT_MS);
+  try {
+    const response = await fetch(`/api/generate?taskId=${encodeURIComponent(taskId)}&stream=1`, {
+      cache: "no-store", signal: controller.signal, headers: { Accept: "text/event-stream" },
+    });
+    if (!response.ok || !response.body) return false;
+    if (!response.headers.get("content-type")?.includes("text/event-stream")) {
+      const task = await response.json();
+      if (task.taskId !== taskId || signal.aborted) return false;
+      await apply(task);
+      return task.status !== "generating_text";
+    }
+    for await (const event of readDataEvents(response.body)) {
+      clearTimeout(timer);
+      timer = setTimeout(abort, STORY_GENERATION_TASK_HTTP_TIMEOUT_MS);
+      const task = JSON.parse(event);
+      if (task.taskId !== taskId || signal.aborted) return false;
+      await apply(task);
+      if (task.status !== "generating_text") return true;
+    }
+  } catch { /* Poll the existing task. */ }
+  finally {
+    clearTimeout(timer);
+    signal.removeEventListener("abort", abort);
+    controller.abort();
+  }
+  return false;
 }

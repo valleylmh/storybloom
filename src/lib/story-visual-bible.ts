@@ -58,10 +58,58 @@ function getReferenceGuidance(character: FamilyCharacterInput) {
   return "Use the written appearance as the fixed identity description. Keep age, face, hairstyle, and body proportions consistent. Clothing follows the written page outfit.";
 }
 
+function isSceneRelation(relation: string) {
+  const rel = relation.trim().toLowerCase();
+  return rel === "场景" || rel === "scene" || rel === "setting" || rel === "background";
+}
+
+function isObjectRelation(relation: string) {
+  const rel = relation.trim().toLowerCase();
+  return rel === "玩具" || rel === "物件" || rel === "道具" || rel === "toy" || rel === "object" || rel === "prop";
+}
+
+function isPetRelation(relation: string) {
+  const rel = relation.trim().toLowerCase();
+  return rel === "宠物" || rel === "pet";
+}
+
 function createCharacterLock(
   input: Pick<StoryInput, "customTheme" | "parentFacts" | "familyCharacters">,
   character: FamilyCharacterInput,
 ): StoryCharacterVisualLock {
+  if (isSceneRelation(character.relation)) {
+    return {
+      id: character.id,
+      name: character.name,
+      identityLock: `BACKGROUND SETTING (${character.name}): ${character.appearance}. Keep this room/environment layout, furniture, floor/ground, colors, and lighting consistent across scenes set here. Ignore any people appearing in the scene reference photo.`,
+      outfitLock: "not applicable (background environment, no clothing)",
+      referenceGuidance: character.storyReferenceToken
+        ? "Use the labeled scene reference photo purely for background environment, furniture, floor, colors, and lighting. Never copy people from the scene photo."
+        : "Use the written environment description for consistent setting layout and lighting.",
+    };
+  }
+  if (isObjectRelation(character.relation)) {
+    return {
+      id: character.id,
+      name: character.name,
+      identityLock: `KEY PROP / TOY (${character.name}): ${character.appearance}. Preserve the exact object type, colors, shape, materials, and distinctive details whenever it appears.`,
+      outfitLock: "not applicable (toy/object prop, no clothing)",
+      referenceGuidance: character.storyReferenceToken
+        ? "Use the labeled object reference photo to match exact shape, colors, texture, and markings of this toy or prop."
+        : "Use the written object description to keep the toy or prop visually consistent.",
+    };
+  }
+  if (isPetRelation(character.relation)) {
+    return {
+      id: character.id,
+      name: character.name,
+      identityLock: `Always depict the same pet named ${character.name}: ${character.appearance}. Preserve the same species, fur/feather color markings, ear shape, tail, size, and collar.`,
+      outfitLock: "natural coat and existing collar only (no human clothing unless narrated)",
+      referenceGuidance: character.storyReferenceToken || hasSourceReference(character) || hasCanonicalReference(character)
+        ? "Use the labeled pet reference photo to preserve species, markings, ears, tail, and proportions."
+        : "Use the written pet description consistently on every page where it appears.",
+    };
+  }
   return {
     id: character.id,
     name: character.name,
@@ -91,7 +139,7 @@ function getRecurringPropPolicy(
   const parentFacts = compactContinuityFact(input.parentFacts);
 
   return [
-    "Track recurring props across all eight pages. Once a key toy, bag, book, food container, blanket, tool, or other carried object appears, preserve its object type, color, pattern, size, material, and visible wear until the story clearly sets it down, consumes it, or leaves it behind.",
+    "Track recurring props across all story pages. Once a key toy, bag, book, food container, blanket, tool, or other carried object appears, preserve its object type, color, pattern, size, material, and visible wear until the story clearly sets it down, consumes it, or leaves it behind.",
     favoriteToy
       ? `RECURRING TOY LOCK: the confirmed favorite toy ${favoriteToy} must keep exactly the same color, shape, material, markings, and scale whenever visible. If the story establishes that the child is carrying or sleeping with it, do not let it disappear on later pages without a visible or textual handoff.`
       : null,

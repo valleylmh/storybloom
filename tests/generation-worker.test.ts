@@ -621,6 +621,19 @@ describe("generation worker", () => {
     );
   });
 
+  it("does not resubmit an accepted illustration when polling runs out of time", async () => {
+    mockSingleClaim("illustration", illustrationJob);
+    mocks.getPayload.mockResolvedValue(illustrationPayload);
+    mocks.executeIllustration.mockResolvedValue({
+      outcome: "failed", error: { errorClass: "pending_result" },
+    });
+    mocks.fail.mockResolvedValue("dead");
+    await runGenerationWorker();
+    expect(mocks.fail).toHaveBeenCalledWith(expect.objectContaining({
+      retryable:false, errorClass:"pending_result",
+    }));
+  });
+
   it("requeues illustration failure and leaves terminal page state to cleanup", async () => {
     mockSingleClaim("illustration", illustrationJob);
     mocks.getPayload.mockResolvedValue(illustrationPayload);

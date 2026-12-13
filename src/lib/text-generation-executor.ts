@@ -1,6 +1,6 @@
 import "server-only";
 
-import { createDemoPages, getImageToImageProviderForPage } from "@/lib/image-generator";
+import { createDemoPages, getImageToImageProviderForPage, preloadStoryReferences } from "@/lib/image-generator";
 import {
   attachStoryReferenceToken,
   createPublicStoryInput,
@@ -17,6 +17,7 @@ import {
   cacheStory,
   cacheTextGenerationTask,
   getCachedStory,
+  mutateCachedStory,
   mutateCachedTextGenerationTask,
   publishTextGenerationStory,
 } from "@/lib/storage";
@@ -117,9 +118,23 @@ export async function computeTextGeneration(input: {
   freeGenerationsRemaining?: number;
   reviewBeforeIllustrations: boolean;
   generationPrincipalIds?: string[];
+  taskId?: string;
+  publishIdentity?: TextGenerationPublishIdentity;
 }) {
   let storyInput = input.storyInput;
-  const { pages, coverTitle } = await generateStoryText(storyInput);
+  const taskId = input.taskId;
+  if (taskId && !input.reviewBeforeIllustrations && input.protagonistCharacter &&
+      hasFamilyCharacterReference(input.protagonistCharacter)) {
+    void preloadStoryReferences(input.storyId, [input.protagonistCharacter]).catch(() => undefined);
+  }
+  const { pages, coverTitle } = taskId && !input.reviewBeforeIllustrations ? await generateStoryText(storyInput, async draft => {
+    await mutateCachedTextGenerationTask(taskId, current => {
+      if (current.storyId !== input.storyId || current.status !== "generating_text" ||
+          current.durableJobId !== input.publishIdentity?.durableJobId ||
+          current.durableJobAttempt !== input.publishIdentity?.durableJobAttempt) return null;
+      return { nextTask: { ...current, draft, updatedAt: new Date().toISOString() }, value: true };
+    }).catch(() => undefined);
+  }) : await generateStoryText(storyInput);
   if (storyInput.visualBible) {
     // The anchor and the page artists must see the same opening costume.
     const firstLooks = new Map<string, string>();
@@ -148,8 +163,7 @@ export async function computeTextGeneration(input: {
         input.protagonistCharacter.canonicalReferenceAssetPath ||
         input.protagonistCharacter.referenceAssetPath),
   );
-  const storyReferenceToken = shouldCreateStoryAnchor
-    ? await createStoryCharacterAnchorToken({
+  const prepareAnchor = () => createStoryCharacterAnchorToken({
         character: input.protagonistCharacter!,
         visualBible: storyInput.visualBible!,
         referenceCacheKey: input.storyId,
@@ -164,8 +178,12 @@ export async function computeTextGeneration(input: {
           "warn",
         );
         return null;
-      })
-    : null;
+      });
+  // Publish the validated manuscript first. Only pages actually depicting
+  // this character need to wait for the shared reference.
+  const deferred = shouldCreateStoryAnchor && taskId && !input.reviewBeforeIllustrations;
+  const until = deferred ? Date.now() + 300_000 : undefined;
+  const storyReferenceToken = shouldCreateStoryAnchor && !deferred ? await prepareAnchor() : null;
   if (storyReferenceToken && input.protagonistCharacter) {
     storyInput = attachStoryReferenceToken(
       storyInput,
@@ -177,6 +195,8 @@ export async function computeTextGeneration(input: {
     pageUsesFamilyPhoto(page, input.familyCharacters) || storyInput.customCharacterReferenceToken
       ? {
           ...page,
+          ...(until && page.castIds?.includes(input.protagonistCharacter!.id)
+            ? { referencePendingUntil: until } : {}),
           imagePlannedProvider: getImageToImageProviderForPage(
             page.page,
             pages.length,
@@ -207,7 +227,26 @@ export async function computeTextGeneration(input: {
     dailyLimit: input.dailyLimit,
     freeGenerationsRemaining: input.freeGenerationsRemaining,
   });
-  return { story, response, status };
+  const finishReference = deferred ? async () => {
+    const started = Date.now();
+    const token = await prepareAnchor();
+    const updated = await mutateCachedStory(input.storyId, current => {
+      if (!current.pages.some(p => p.referencePendingUntil === until) ||
+          current.textGenerationJobAttempt !== input.publishIdentity?.durableJobAttempt ||
+          current.textGenerationJobId !== input.publishIdentity?.durableJobId) return null;
+      return {
+        nextStory: {
+          ...current,
+          input: token ? attachStoryReferenceToken(current.input, input.protagonistCharacter!.id, token) : current.input,
+          pages: current.pages.map(p => p.referencePendingUntil === until ? { ...p, referencePendingUntil: undefined } : p),
+        },
+        value: true,
+      };
+    });
+    logGenerationEvent({ operation: "illustration.story_anchor", story: input.storyId,
+      status: !updated ? "stale" : token ? "ready" : "fallback", duration: Date.now() - started });
+  } : undefined;
+  return { story, response, status, finishReference };
 }
 
 export async function generateAndPersistStory(input: {
@@ -266,6 +305,7 @@ export async function executeTextGeneration(input: ExecuteTextGenerationInput) {
     const completedTask: TextGenerationTask = {
       ...input.task,
       status: generated.status,
+      draft: undefined,
       result: generated.response,
       error: undefined,
       retryable: undefined,
@@ -317,6 +357,12 @@ export async function executeTextGeneration(input: ExecuteTextGenerationInput) {
       status: generated.status,
       duration: Date.now() - startedAt,
     });
+    // The published text and its quota remain final even if this best-effort
+    // ancillary asset cannot be stored. The deadline releases the queue.
+    await generated.finishReference?.().catch(error => logGenerationEvent({
+      operation: "illustration.story_anchor", story: input.task.storyId,
+      status: "unavailable", errorClass: classifyGenerationError(error),
+    }, "warn"));
     return { outcome: "succeeded" as const, generated };
   } catch (error) {
     logGenerationEvent(

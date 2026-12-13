@@ -225,6 +225,7 @@ async function cleanupTerminalJob(job: GenerationJob) {
       storyId: job.storyId,
       pageNumber: job.page,
       attemptId: job.generationAttemptId,
+      ...(job.lastError?.errorClass === "pending_result" ? { error: job.lastError } : {}),
     });
   }
   // Deletion is idempotent: a false result means the opaque payload was already
@@ -360,6 +361,7 @@ async function executeClaimedTextJob(
           ...latestTask,
           durableJob: true,
           durableJobId: job.jobId,
+          draft: undefined,
           durableJobAttempt: job.attempt,
           updatedAt: new Date().toISOString(),
         },

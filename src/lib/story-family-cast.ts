@@ -68,6 +68,13 @@ export function resolveStoryFamilyCast(
   );
   const protagonist = getStoryProtagonist(input);
   if (protagonist) cast.add(protagonist.id);
+  // Always keep a user-attached scene reference active as the story's environment anchor.
+  for (const character of characters) {
+    const rel = character.relation.trim().toLowerCase();
+    if ((rel === "场景" || rel === "scene") && character.storyReferenceToken) {
+      cast.add(character.id);
+    }
+  }
   const narration = `${page.zhText || ""}\n${page.enText || ""}`;
   const scene = options.fromNarration ? narration : page.illustrationPrompt || "";
   const aliases = new Map<string, FamilyCharacterInput[]>();

@@ -1,3 +1,5 @@
+import { MIN_STORY_PAGE_COUNT, DEFAULT_STORY_PAGE_COUNT, MAX_STORY_PAGE_COUNT } from "./story-page-count";
+import { createDraftReader, readChatStory, type PublishDraft } from "@/lib/story-stream";
 import type { StoryInput, StoryPage, StoryTheme } from "@/types";
 import { stripChineseTimePrefix } from "@/lib/story-input";
 import {
@@ -423,10 +425,74 @@ function getGrowthStoryRules(input: StoryInput) {
   ].join("\n");
 }
 
+export { MIN_STORY_PAGE_COUNT, DEFAULT_STORY_PAGE_COUNT, MAX_STORY_PAGE_COUNT };
+
+export function getStoryTargetPageCount(input: Pick<StoryInput, "pageCount">) {
+  const n = input.pageCount;
+  if (typeof n === "number" && Number.isInteger(n) && n >= MIN_STORY_PAGE_COUNT && n <= MAX_STORY_PAGE_COUNT) {
+    return n;
+  }
+  return DEFAULT_STORY_PAGE_COUNT;
+}
+
 function getStoryBeatMap(input: StoryInput) {
-  return input.storyTreatment === "documentary"
-    ? DOCUMENTARY_STORY_BEATS
-    : STORY_BEATS;
+  const base =
+    input.storyTreatment === "documentary"
+      ? DOCUMENTARY_STORY_BEATS
+      : STORY_BEATS;
+  const count = getStoryTargetPageCount(input);
+  if (count === base.length) return base;
+  if (count < base.length) {
+    const picked: string[] = [base[0]];
+    const middleNeeded = count - 2;
+    const middlePool = base.slice(1, -1);
+    for (let i = 0; i < middleNeeded; i++) {
+      const idx = Math.floor((i * middlePool.length) / Math.max(1, middleNeeded));
+      picked.push(middlePool[idx]);
+    }
+    picked.push(base[base.length - 1]);
+    return picked.map((beat,i) => beat.replace(/^Page \d+/, `Page ${i+1}`));
+  }
+  const result: string[] = [base[0]];
+  const middlePool = base.slice(1, -2);
+  const middleNeeded = count - 3;
+  for (let i = 0; i < middleNeeded; i++) {
+    const ratio = i / Math.max(1, middleNeeded - 1);
+    const poolIdx = Math.min(middlePool.length - 1, Math.round(ratio * (middlePool.length - 1)));
+    const prevIdx = i > 0
+      ? Math.min(middlePool.length - 1, Math.round(((i - 1) / Math.max(1, middleNeeded - 1)) * (middlePool.length - 1)))
+      : -1;
+    const phaseNote = poolIdx === prevIdx
+      ? " (continue this moment with a fresh angle, interaction, or playful detail)"
+      : "";
+    result.push(`${middlePool[poolIdx]}${phaseNote}`);
+  }
+  result.push(base[base.length - 2], base[base.length - 1]);
+  return result.map((beat,i) => beat.replace(/^Page \d+/, `Page ${i+1}`));
+}
+
+function fitMockPagesToCount(pages: StoryPage[], count: number): StoryPage[] {
+  if (pages.length === count) return pages;
+  if (count < pages.length) {
+    const picked: StoryPage[] = [pages[0]];
+    const middlePool = pages.slice(1, -1);
+    const middleNeeded = count - 2;
+    for (let i = 0; i < middleNeeded; i++) {
+      const idx = Math.floor((i * middlePool.length) / Math.max(1, middleNeeded));
+      picked.push(middlePool[idx]);
+    }
+    picked.push(pages[pages.length - 1]);
+    return picked.map((p, idx) => ({ ...p, page: idx + 1 }));
+  }
+  const expanded: StoryPage[] = [pages[0]];
+  const middlePool = pages.slice(1, -2);
+  const middleNeeded = count - 3;
+  for (let i = 0; i < middleNeeded; i++) {
+    const source = middlePool[i % middlePool.length];
+    expanded.push({ ...source });
+  }
+  expanded.push(pages[pages.length - 2], pages[pages.length - 1]);
+  return expanded.map((p, idx) => ({ ...p, page: idx + 1 }));
 }
 
 function createMockStory(input: StoryInput): {
@@ -1222,8 +1288,9 @@ function createRandomizedMockStory(input: StoryInput): {
 }
 
 function normalizeStoryPages(input: StoryInput, pages: StoryPage[]) {
-  if (!Array.isArray(pages) || pages.length !== 8) {
-    throw new Error("Story generator must return exactly 8 pages");
+  const expectedPages = getStoryTargetPageCount(input);
+  if (!Array.isArray(pages) || pages.length !== expectedPages) {
+    throw new Error(`Story generator must return exactly ${expectedPages} pages`);
   }
 
   const styleSpine = STYLE_SPINES[input.style];
@@ -1231,10 +1298,14 @@ function normalizeStoryPages(input: StoryInput, pages: StoryPage[]) {
   const familyCharacterIds = new Set(familyCharacters.map((character) => character.id));
   const protagonistCharacterId = getStoryProtagonist(input)?.id;
   const characterDescription = input.characterDescription?.trim()
-    ? `Character identity lock: ${input.characterDescription.trim()}. Keep the same gender presentation, haircut, hair color, face shape, eye style, body proportions, and rendering style across all 8 illustrations. Use the written page outfit for clothing.`
+    ? `Character identity lock: ${input.characterDescription.trim()}. Keep the same gender presentation, haircut, hair color, face shape, eye style, body proportions, and rendering style across all ${expectedPages} illustrations. Use the written page outfit for clothing.`
     : getMainCharacterDescription(input);
 
   const scenes = pages.map((page, index) => {
+    if ((input.language !== "en" && (typeof page.zhText !== "string" || !page.zhText.trim())) ||
+        (input.language !== "zh" && (typeof page.enText !== "string" || !page.enText.trim()))) {
+      throw new Error("Story page is missing required narration.");
+    }
     const castIds = familyCharacters.length > 0 && Array.isArray(page.castIds)
       ? page.castIds
       : [];
@@ -1250,11 +1321,13 @@ function normalizeStoryPages(input: StoryInput, pages: StoryPage[]) {
     return { ...page, ...applyLanguageMode(input, page.zhText ?? "", page.enText ?? ""), page: index + 1, castIds: uniqueCastIds };
   });
   const outfits = resolveStoryWardrobe(input, scenes);
+  const beats = getStoryBeatMap(input);
   return scenes.map((page, index) => {
+    const shotIndex = Math.round(index * (SHOT_PLAN.length - 1) / (expectedPages - 1));
     const promptParts = [
       page.illustrationPrompt,
       styleSpine,
-      `Storyboard beat: ${getStoryBeatMap(input)[index]}.`,
+      `Storyboard beat: ${beats[index]}.`,
       `Camera and layout: ${
         input.storyTreatment === "documentary"
           ? [
@@ -1266,8 +1339,8 @@ function normalizeStoryPages(input: StoryInput, pages: StoryPage[]) {
               "warm highlight of the confirmed memorable detail",
               "quiet winding-down wide shot in the same location",
               "calm family-memory closing image",
-            ][index]
-          : SHOT_PLAN[index]
+            ][shotIndex]
+          : SHOT_PLAN[shotIndex]
       }.`,
       STORYBOOK_COMPOSITION_RULES,
       characterDescription,
@@ -1370,11 +1443,12 @@ function getStoryTextRepairInstruction(
           ? `The previous narration broke the required first-person perspective. Every Chinese page must narrate with “我/我的” and every English page with “I/me/my”. Do not call the protagonist ${JSON.stringify(input.childName)}, “孩子”, “故事里的孩子”, or “the child” in page narration.`
           : "The previous narration did not follow the required perspective.";
 
+  const expectedPages = getStoryTargetPageCount(input);
   return [
     "Correction attempt: the previous response was rejected by StoryBloom.",
     reason,
     "Generate the complete story again from scratch.",
-    "Return exactly one valid JSON object with coverTitle and exactly 8 pages.",
+    `Return exactly one valid JSON object with coverTitle and exactly ${expectedPages} pages.`,
     "Every page must include page, zhText, enText, illustrationPrompt, castIds, and wardrobe.",
     "Return JSON only, with no markdown fences or commentary.",
   ].join(" ");
@@ -1392,6 +1466,8 @@ function extractJson(text: string) {
   return JSON.parse(cleaned.slice(firstBrace, lastBrace + 1));
 }
 
+type StoryStream = { language: StoryInput["language"]; publish: PublishDraft };
+
 async function requestChatCompletionStory({
   provider,
   endpoint,
@@ -1407,6 +1483,7 @@ async function requestChatCompletionStory({
   extraBody,
   extraHeaders,
   repair,
+  stream,
 }: {
   provider: string;
   endpoint: string;
@@ -1422,10 +1499,13 @@ async function requestChatCompletionStory({
   extraBody?: Record<string, unknown>;
   extraHeaders?: Record<string, string>;
   repair?: StoryTextRepairContext;
+  stream?: StoryStream;
 }) {
   let lastErrorClass: GenerationErrorClass = "unknown";
 
+  let streaming = Boolean(stream && process.env.STORY_TEXT_STREAM !== "0");
   for (let attempt = 1; attempt <= maxAttempts; attempt += 1) {
+    if (stream && (repair || attempt > 1)) await stream.publish({ pages: [], revising: true });
     const controller = new AbortController();
     const timeout = setTimeout(() => controller.abort(), timeoutMs);
     const startedMs = Date.now();
@@ -1447,6 +1527,7 @@ async function requestChatCompletionStory({
           temperature,
           top_p: topP,
           max_tokens: maxTokens,
+          ...(streaming ? { stream: true } : {}),
           messages: [
             { role: "system", content: system },
             { role: "user", content: user },
@@ -1462,25 +1543,44 @@ async function requestChatCompletionStory({
       });
 
       httpStatus = response.status;
-      const text = await response.text();
+      // Only retry without streaming if the server explicitly rejected the
+      // request before generation. A dropped client subscription is independent.
+      if (streaming && [400, 406, 415, 422].includes(response.status)) {
+        const unsupported = response.status === 406 || response.status === 415 ||
+          /stream(?:ing)?|流式/i.test(await response.text());
+        if (unsupported) {
+          streaming = false;
+          clearTimeout(timeout);
+          attempt--;
+          continue;
+        }
+      }
+      if (!response.ok) throw new GenerationProviderError(classifyHttpStatus(response.status));
       const contentType = response.headers.get("content-type") || "";
-      if (!/json/i.test(contentType)) {
-        throw new GenerationProviderError(
-          response.ok ? "invalid_response" : classifyHttpStatus(response.status),
-        );
+      let content: string | undefined;
+      if (stream && response.body && /text\/event-stream/i.test(contentType)) {
+        const read = createDraftReader(stream.language);
+        let writes = Promise.resolve();
+        let first = true;
+        try {
+          content = await readChatStory(response.body, chunk => {
+            const draft = read(chunk);
+            if (!draft) return;
+            if (first && draft.pages.length) {
+              first = false;
+              logGenerationEvent({ operation: "text.first_page", provider, model,
+                status: "ready", attempt, duration: Date.now() - startedMs });
+            }
+            writes = writes.then(() => stream.publish(draft)).catch(() => undefined);
+          });
+        } finally {
+          await writes;
+        }
+      } else {
+        if (!/json/i.test(contentType)) throw new GenerationProviderError("invalid_response");
+        const data = await response.json().catch(() => null) as ChatCompletionResponse | null;
+        content = data?.choices?.[0]?.message?.content;
       }
-      let data: ChatCompletionResponse;
-      try {
-        data = text ? (JSON.parse(text) as ChatCompletionResponse) : {};
-      } catch {
-        throw new GenerationProviderError("invalid_response");
-      }
-
-      if (!response.ok) {
-        throw new GenerationProviderError(classifyHttpStatus(response.status));
-      }
-
-      const content = data.choices?.[0]?.message?.content;
       if (!content) {
         throw new GenerationProviderError("invalid_response");
       }
@@ -1524,11 +1624,22 @@ async function requestChatCompletionStory({
   throw new GenerationProviderError(lastErrorClass);
 }
 
+function getStoryTextMaxTokensForPageCount(pageCount: number) {
+  const base = getPositiveIntegerEnv(
+    "STORY_TEXT_MAX_TOKENS",
+    DEFAULT_STORY_TEXT_MAX_TOKENS,
+  );
+  if (pageCount <= 8) return base;
+  return Math.min(16_384, Math.ceil((base * pageCount) / 8));
+}
+
 export async function requestCpaStory(
   system: string,
   user: string,
   sampling: { temperature: number; topP: number },
   repair?: StoryTextRepairContext,
+  stream?: StoryStream,
+  pageCount = DEFAULT_STORY_PAGE_COUNT,
 ) {
   const apiKey = getCpaKey();
   const configuredBaseUrl = process.env.CPA_BASE_URL?.trim();
@@ -1547,10 +1658,7 @@ export async function requestCpaStory(
     system,
     user,
     timeoutMs: getStoryTextTimeoutMs("cpa"),
-    maxTokens: getPositiveIntegerEnv(
-      "STORY_TEXT_MAX_TOKENS",
-      DEFAULT_STORY_TEXT_MAX_TOKENS,
-    ),
+    maxTokens: getStoryTextMaxTokensForPageCount(pageCount),
     maxAttempts: getPositiveIntegerEnv(
       "STORY_TEXT_MAX_ATTEMPTS",
       DEFAULT_STORY_TEXT_MAX_ATTEMPTS,
@@ -1558,6 +1666,7 @@ export async function requestCpaStory(
     temperature: sampling.temperature,
     topP: sampling.topP,
     repair,
+    stream,
   });
 }
 
@@ -1566,6 +1675,8 @@ async function requestAgnesStory(
   user: string,
   sampling: { temperature: number; topP: number },
   repair?: StoryTextRepairContext,
+  stream?: StoryStream,
+  pageCount = DEFAULT_STORY_PAGE_COUNT,
 ) {
   const apiKey = getAgnesTextApiKey();
   if (!apiKey) {
@@ -1581,10 +1692,7 @@ async function requestAgnesStory(
     system,
     user,
     timeoutMs: getStoryTextTimeoutMs("agnes"),
-    maxTokens: getPositiveIntegerEnv(
-      "STORY_TEXT_MAX_TOKENS",
-      DEFAULT_STORY_TEXT_MAX_TOKENS,
-    ),
+    maxTokens: getStoryTextMaxTokensForPageCount(pageCount),
     maxAttempts: getPositiveIntegerEnv(
       "STORY_TEXT_MAX_ATTEMPTS",
       DEFAULT_STORY_TEXT_MAX_ATTEMPTS,
@@ -1592,6 +1700,7 @@ async function requestAgnesStory(
     temperature: sampling.temperature,
     topP: sampling.topP,
     repair,
+    stream,
   });
 }
 
@@ -1600,6 +1709,8 @@ async function requestBailianStory(
   user: string,
   sampling: { temperature: number; topP: number },
   repair?: StoryTextRepairContext,
+  stream?: StoryStream,
+  pageCount = DEFAULT_STORY_PAGE_COUNT,
 ) {
   const apiKey = getBailianTextApiKey();
   if (!apiKey) {
@@ -1617,10 +1728,7 @@ async function requestBailianStory(
     system,
     user,
     timeoutMs: getStoryTextTimeoutMs("bailian"),
-    maxTokens: getPositiveIntegerEnv(
-      "STORY_TEXT_MAX_TOKENS",
-      DEFAULT_STORY_TEXT_MAX_TOKENS,
-    ),
+    maxTokens: getStoryTextMaxTokensForPageCount(pageCount),
     maxAttempts: getPositiveIntegerEnv(
       "STORY_TEXT_MAX_ATTEMPTS",
       DEFAULT_STORY_TEXT_MAX_ATTEMPTS,
@@ -1636,6 +1744,7 @@ async function requestBailianStory(
         }
       : {}),
     repair,
+    stream,
   });
 }
 
@@ -1661,7 +1770,8 @@ function isCustomStoryAligned(input: StoryInput, pages: StoryPage[]) {
 }
 
 export async function generateStoryText(
-  input: StoryInput
+  input: StoryInput,
+  publish?: PublishDraft,
 ): Promise<{ pages: StoryPage[]; coverTitle: string }> {
   const textProvider = getStoryTextProvider();
 
@@ -1699,6 +1809,9 @@ export async function generateStoryText(
     const personalizationDetails = getPersonalizationDetails(input);
     const personalizationRules = getPersonalizationRules(input);
     const growthStoryRules = getGrowthStoryRules(input);
+    const targetPageCount = sourceStorySpec
+      ? sourceStorySpec.storyBeats.length
+      : getStoryTargetPageCount(input);
     const storyBeatMap = sourceStorySpec
       ? sourceStorySpec.storyBeats.map(
           (beat) =>
@@ -1718,7 +1831,7 @@ export async function generateStoryText(
 - Keep a recognizable connection to the source so the family can return to and compare with the original book.`
       : isCustomTheme
       ? `- The user's exact story premise is binding: "${themeDescription}".
-- Keep all 8 pages centered on this same event, setting, goal, and emotional arc. Every page must visibly advance the user's premise.
+- Keep all ${targetPageCount} pages centered on this same event, setting, goal, and emotional arc. Every page must visibly advance the user's premise.
 - Do not replace the premise with an unrelated quest, magical object, animal helper, secret garden, bridge, forest, or other random adventure.
 - When the premise is an everyday childhood milestone, keep the plot grounded in that real situation. Gentle imagination may support the child's feelings, but it must not change the event or location.
 - The cover title, Chinese text, English text, and every illustrationPrompt must remain clearly recognizable as the user's requested story.`
@@ -1726,7 +1839,7 @@ export async function generateStoryText(
 - You must create a substantially different plot, setting, magical object, helper, obstacle, and ending from previous generations with the same theme. Do not reuse the glowing seed, secret garden, or any repeated template unless the user explicitly requested it.`;
 
     const system = `You are an expert children's picture-book author.
-Create a vivid, emotionally warm, commercial-quality 8-page children's picture book.
+Create a vivid, emotionally warm, commercial-quality ${targetPageCount}-page children's picture book.
 
 Rules:
 - Reading audience age group: ${input.ageGroup}. This controls vocabulary and sentence length only; it never sets the protagonist’s age.
@@ -1748,6 +1861,7 @@ ${storyDirectionRules}
 - For later appearances use just that characterId to carry the clothes forward, even after an absence. A camera cut, entering another room, carrying sports gear, or another person's activity does not change the outfit. Only update the affected fields when that wearer's narrated action or a new day calls for it. Include changeCue copied verbatim from this page's narration in the requested language, identifying the wearer and action (for example putting on shoes, or taking off a warm-up layer to practise yoga). Describe the action in illustrationPrompt and keep costume design in wardrobe.
 - Keep one coherent illustration style across the full book: same brush texture, palette, lighting softness, line quality, and level of detail.
 - Respect language mode: ${input.language}
+${input.language === "zh-en" || input.language === "en-zh" ? "- Bilingual line-by-line alignment: each page is displayed alternating one Chinese line and its matching English line. In BOTH zhText and enText, separate lines with explicit newline characters (\\n) using the exact same number of lines (typically 2 lines per page, 1 complete sentence per line). Line N of enText MUST translate ONLY line N of zhText — keep the exact same meaning and boundary on each line. Never merge part of Chinese line 2 into English line 1, or split one Chinese line across two English lines." : ""}
 - Narrative perspective: ${usesFirstPerson(input) ? "FIRST PERSON" : "third person"}.
 ${usesFirstPerson(input) ? `- Write every story sentence from the selected protagonist's own point of view. In Chinese narration use “我/我的”; in English narration use “I/me/my”. Do not call the protagonist by name, “孩子”, “故事里的孩子”, or “the child” in page text. The separate coverTitle should ${input.childName === "我" || input.childName === "I" ? "use 我的/My" : `include the confirmed name ${input.childName}`} and must still name a concrete action, place, or key prop. Illustration prompts must identify the selected protagonist by name, family role, and actual age stage.` : "- Keep the existing third-person narration style."}
 ${usesFirstPerson(input) ? '- Keep the first-person pronouns even when the selected protagonist has a Chinese name.' : '- If the protagonist\'s name is not English, do not force it into English grammar. Use a natural transliteration or the confirmed family role in English text; keep the selected person’s actual age.'}
@@ -1756,18 +1870,18 @@ ${usesFirstPerson(input) ? '- Keep the first-person pronouns even when the selec
 - Chinese text should be rhythmic and easy for parents to read aloud.
 - English text should be simple, natural, and age-appropriate; avoid mixed Chinese-English sentences.
 - Each page must advance the story. Avoid generic moralizing.
-- Follow this exact 8-page story beat map:
+- Follow this exact ${targetPageCount}-page story beat map:
 ${storyBeatMap.map((beat, index) => `  ${index + 1}. ${beat}`).join("\n")}
 - Every illustrationPrompt must describe a concrete storybook scene, not a character portrait.
 ${familyCharacters.length > 0
   ? "- Every page must include a castIds array. The family character bible is an available roster, not a requirement for everyone to appear. Whenever a saved person appears by name or family role (including 爸爸/Dad/Father, 妈妈/Mom/Mother, and grandparents), reuse that exact saved person's id, appearance, and reference; never substitute a generic invented version of the same relative. castIds must contain at least one id and list only saved people actually visible on that page, including people shown in photos or video calls. A relative only mentioned as absent or missed is not visible. Do not add unused relatives to the plot merely because they are available. Do not invent ids for unsaved people."
   : "- No saved family characters are selected. Every page must return castIds: []. You may depict people required by the story premise, but do not invent saved-family character ids for them."}
 ${protagonistCharacterId ? `- The confirmed protagonist id=${protagonistCharacterId} must appear in castIds on every page.` : ""}
-- Every illustrationPrompt must include: setting, props, visible action, emotion, camera distance, composition, style, and "no text in image".
+- Keep illustrationPrompt compact (one sentence, about 35 words): setting, relevant props, visible action and emotion. The server adds the style, shot, composition and no-text constraints.
 - Character consistency is important, but the main character must change pose, gesture, facial expression, and placement to match the story moment. Do not repeat a front-facing bust portrait. The main character should usually take only 25-45% of the image so the scene can tell the story.
-- Before returning JSON, audit all 8 pages together: track each wearer's outfit independently and keep recurring props consistent until a narrated action changes them.
+- Before returning JSON, audit all ${targetPageCount} pages together: track each wearer's outfit independently and keep recurring props consistent until a narrated action changes them.
 
-Return only valid JSON:
+Write coverTitle first, then the pages in order. Return only valid JSON:
 {
   "coverTitle": "string",
   "pages": [
@@ -1805,6 +1919,10 @@ Return only valid JSON:
       .filter(Boolean)
       .join(" ");
 
+    const stream = publish ? {
+      language: input.language,
+      publish: (draft: Parameters<PublishDraft>[0]) => publish({ ...draft, totalPages: targetPageCount }),
+    } : undefined;
     const sampling = {
       temperature: isCustomTheme ? 0.68 : 0.95,
       topP: isCustomTheme ? 0.86 : 0.92,
@@ -1831,11 +1949,11 @@ Return only valid JSON:
         : sampling;
       const raw: string | null =
         textProvider === "agnes"
-          ? await requestAgnesStory(system, user, requestSampling, repair)
+          ? await requestAgnesStory(system, user, requestSampling, repair, stream, targetPageCount)
           : textProvider === "bailian"
-            ? await requestBailianStory(system, user, requestSampling, repair)
+            ? await requestBailianStory(system, user, requestSampling, repair, stream, targetPageCount)
           : textProvider === "cpa"
-            ? await requestCpaStory(system, user, requestSampling, repair)
+            ? await requestCpaStory(system, user, requestSampling, repair, stream, targetPageCount)
             : null;
 
       if (!raw) {
@@ -1849,8 +1967,9 @@ Return only valid JSON:
           const story = isCustomTheme
             ? createGroundedCustomFallbackStory(input)
             : createRandomizedMockStory(input);
-          const outfits = resolveStoryWardrobe(input, story.pages);
-          return { ...story, pages: story.pages.map((page, i) => ({ ...page, wardrobe: outfits[i] })) };
+          const fittedPages = fitMockPagesToCount(story.pages, targetPageCount);
+          const outfits = resolveStoryWardrobe(input, fittedPages);
+          return { ...story, pages: fittedPages.map((page, i) => ({ ...page, wardrobe: outfits[i] })) };
         }
         throw new GenerationProviderError(
           "configuration",
@@ -1937,4 +2056,40 @@ Return only valid JSON:
           : "故事文本模型暂时不可用，请稍后重试。",
     );
   }
+}
+
+/** Keep the full manuscript as context, but generate and validate a single replacement. */
+export async function rewriteStoryPage(input: StoryInput, pages: StoryPage[], page: number, direction: string) {
+  const provider = getStoryTextProvider();
+  const original = pages.find(item => item.page === page)!;
+  if (provider === "mock") {
+    return applyLanguageMode(input, original.zhText + " 真有趣！", original.enText + " What fun!");
+  }
+  const system = [
+    "You edit children's picture books. Return only JSON { \"zhText\": \"...\", \"enText\": \"...\" } for the requested page.",
+    "Preserve the premise, identities, tense, story arc, page transitions and established facts. Use the author's direction only to revise this page.",
+    "Write a fresh short passage, natural in each requested language. Match both meanings. Leave unused languages blank. Keep the story child-safe.",
+    input.language === "zh-en" || input.language === "en-zh"
+      ? "Bilingual pages are displayed alternating one Chinese line and one English line. Use \\n to separate lines in BOTH zhText and enText with the exact same number of lines, so line N of enText translates ONLY line N of zhText without shifting clauses across lines."
+      : "",
+    AGE_GUIDELINES[input.ageGroup], getGrowthStoryRules(input), getAdultNarratorGuidance(input),
+    usesFirstPerson(input) ? "The confirmed protagonist narrates as 我 / I." : "Keep third person.",
+  ].filter(Boolean).join("\n");
+  const user = JSON.stringify({
+    page, direction, language: input.language, premise: input.customTheme || input.theme,
+    protagonist: input.childName,
+    cast: input.familyCharacters?.map(({ name, relation, isProtagonist }) => ({ name, relation, isProtagonist })),
+    manuscript: pages.map(({ page, zhText, enText }) => ({ page, zhText, enText })),
+  });
+  const request = provider === "bailian" ? requestBailianStory : provider === "agnes" ? requestAgnesStory : requestCpaStory;
+  const raw = await request(system, user, { temperature: 0.72, topP: 0.9 });
+  if (!raw) throw new GenerationProviderError("configuration");
+  const result = extractJson(raw);
+  const text = applyLanguageMode(input, result.zhText?.trim() ?? "", result.enText?.trim() ?? "");
+  if ((input.language !== "en" && !text.zhText) || (input.language !== "zh" && !text.enText) ||
+      text.zhText.length > 2000 || text.enText.length > 2000 ||
+      !isProtagonistIdentityAligned(input, [{ ...original, ...text }])) {
+    throw new GenerationProviderError("invalid_response");
+  }
+  return text;
 }

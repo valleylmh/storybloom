@@ -74,10 +74,10 @@ export function rebuildStoryPagesFromOutline(
       castIds,
       wardrobe: outfits[index],
       illustrationPrompt: [
-        `Create a ${input.style} children's picture-book illustration for page ${page.page} of 8.`,
+        `Create a ${input.style} children's picture-book illustration for page ${page.page} of ${scenes.length}.`,
         `Parent-confirmed page text: ${textPrompt}.`,
         "Depict this exact story moment; the confirmed text overrides any earlier scene direction.",
-        `Camera and layout: ${CAMERA_PLAN[index] ?? CAMERA_PLAN.at(-1)}.`,
+        `Camera and layout: ${CAMERA_PLAN[Math.round(index * (CAMERA_PLAN.length - 1) / Math.max(1, scenes.length - 1))]}.`,
         "Show a concrete setting, relevant props, visible action, and an age-appropriate emotion. Keep the main character at roughly 25-45% of the image so the environment also tells the story.",
         input.characterDescription?.trim()
           ? `Main character identity lock: ${input.characterDescription.trim()}.`
