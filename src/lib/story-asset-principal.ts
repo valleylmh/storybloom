@@ -1,6 +1,8 @@
 import "server-only";
 
 import crypto from "node:crypto";
+import fs from "node:fs";
+import path from "node:path";
 import type { NextRequest, NextResponse } from "next/server";
 import type { TemporaryStoryAssetPrincipal } from "@/lib/temporary-story-asset-store";
 import { getAuthenticatedUser } from "@/lib/supabase/server-auth";
@@ -30,9 +32,51 @@ export class StoryAssetPrincipalConfigurationError extends Error {
   }
 }
 
+function readOrCreatePersistedDevSecret(): string {
+  const cacheDir =
+    process.env.STORYBLOOM_CACHE_DIR?.trim() ||
+    path.join(process.cwd(), ".storybloom-cache");
+  const secretPath = path.join(cacheDir, ".dev-principal-secret");
+
+  try {
+    const existing = fs.readFileSync(secretPath, "utf8").trim();
+    if (existing.length >= MINIMUM_SECRET_LENGTH) {
+      return existing;
+    }
+  } catch {
+    // Secret file does not exist yet.
+  }
+
+  const generated = crypto.randomBytes(32).toString("hex");
+  try {
+    fs.mkdirSync(cacheDir, { recursive: true, mode: 0o700 });
+    fs.writeFileSync(secretPath, `${generated}\n`, { mode: 0o600, flag: "wx" });
+    return generated;
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException)?.code === "EEXIST") {
+      try {
+        const existing = fs.readFileSync(secretPath, "utf8").trim();
+        if (existing.length >= MINIMUM_SECRET_LENGTH) {
+          return existing;
+        }
+      } catch {
+        // Fall through to in-memory secret.
+      }
+    }
+    return generated;
+  }
+}
+
 function configuredPrincipalSecret() {
   const secret = process.env.STORYBLOOM_ASSET_PRINCIPAL_SECRET?.trim();
-  return secret && secret.length >= MINIMUM_SECRET_LENGTH ? secret : null;
+  if (secret && secret.length >= MINIMUM_SECRET_LENGTH) return secret;
+  if (process.env.NODE_ENV === "development" && !secret) {
+    // Development servers without a production signing key persist one secret
+    // in the local cache directory so dev restarts do not invalidate 24h stories.
+    const dev = globalThis as typeof globalThis & { storybloomDevSecret?: string };
+    return dev.storybloomDevSecret ??= readOrCreatePersistedDevSecret();
+  }
+  return null;
 }
 
 export function isStoryAssetPrincipalConfigured() {

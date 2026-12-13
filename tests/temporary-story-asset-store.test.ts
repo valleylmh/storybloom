@@ -309,6 +309,19 @@ afterEach(async () => {
 });
 
 describe("temporary story asset store", () => {
+  it("commits and reopens the last illustration of a 20-page book", async () => {
+    const store = await import("@/lib/temporary-story-asset-store");
+    const input = {source:dataUri("image/png",makePngBytes()),storyId:"long-book",page:20,principal};
+    const result = await store.putTemporaryStoryAsset(input);
+    if (result.kind !== "stored") throw new Error("expected private image");
+    const {assetId,lease} = result;
+    expect(await store.commitTemporaryStoryAsset({assetId,lease,principal})).toBe(true);
+    vi.resetModules();
+    const restarted = await import("@/lib/temporary-story-asset-store");
+    expect((await restarted.readTemporaryStoryAsset({assetId,principal}))?.page).toBe(20);
+    await expect(restarted.putTemporaryStoryAsset({...input,page:21})).rejects.toThrow(/page/);
+  });
+
   it("stores valid image bytes privately, keeps pending bytes unreadable, and commits by lease", async () => {
     const store = await import("@/lib/temporary-story-asset-store");
     const png = dataUri("image/png", makePngBytes());

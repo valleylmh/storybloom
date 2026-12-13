@@ -6,6 +6,16 @@ import {
 } from "@/lib/illustration-request-policy";
 import type { StoryPage } from "@/types";
 
+export class IllustrationRequestError extends Error {
+  constructor(
+    message: string,
+    readonly status: number,
+  ) {
+    super(message);
+    this.name = "IllustrationRequestError";
+  }
+}
+
 export const ILLUSTRATION_HTTP_TIMEOUT_MS = 20_000;
 const ILLUSTRATION_POLL_INTERVAL_MS = 2_500;
 const MAX_ILLUSTRATION_POLL_INTERVAL_MS = 15_000;
@@ -87,7 +97,10 @@ export async function pollIllustrationPage(
       !isTemporaryHttpError(response.status) &&
       response.status !== 429
     ) {
-      throw new Error(response.data?.error || "插图状态查询失败。");
+      throw new IllustrationRequestError(
+        response.data?.error || "插图状态查询失败。",
+        response.status,
+      );
     }
 
     const page = response?.ok ? response.data?.page : undefined;
@@ -149,7 +162,10 @@ export async function requestIllustrationPage(
 
   if (response && !isTemporaryHttpError(response.status)) {
     if (!response.ok) {
-      throw new Error(response.data?.error || SAFE_ILLUSTRATION_ERROR);
+      throw new IllustrationRequestError(
+        response.data?.error || SAFE_ILLUSTRATION_ERROR,
+        response.status,
+      );
     }
     const page = response.data?.page;
     if (page?.page === input.page.page && page.imageStatus === "pending") {

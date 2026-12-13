@@ -73,8 +73,18 @@ const envKeys = [
   "ORBITIX_IMAGE_MAX_ATTEMPTS",
   "ORBITIX_IMAGE_TIMEOUT_MS",
   "DASHSCOPE_API_KEY",
-  "HUGGINGFACE_API_TOKEN",
-  "HUGGINGFACE_TOKEN",
+  "MAGPIE_IMAGE_MCP_URL",
+  "MAGPIE_IMAGE_GATEWAY_KEY",
+  "MAGPIE_MCP_URL",
+  "MAGPIE_MCP_TOKEN",
+  "MAGPIE_MCP_COMMAND",
+  "MAGPIE_MCP_ARGS",
+  "MAGPIE_IMAGE_MODELS",
+  "MAGPIE_IMAGE_MODEL",
+  "MAGPIE_IMAGE_SIZE",
+  "MAGPIE_IMAGE_RESOLUTION",
+  "MAGPIE_IMAGE_QUALITY",
+  "MAGPIE_IMAGE_TIMEOUT_MS",
   "HF_TOKEN",
   "CLOUDFLARE_ACCOUNT_ID",
   "CLOUDFLARE_API_TOKEN",
@@ -287,19 +297,83 @@ describe("image-to-image provider routing", () => {
     ]);
   });
 
-  it("includes both new providers in the default order", () => {
+  it("locks all book pages to the primary available provider in default failover order", () => {
     delete process.env.IMAGE_PROVIDER_ORDER;
     delete process.env.IMAGE_PROVIDER;
+    delete process.env.IMAGE_TO_IMAGE_PROVIDER_ORDER;
     delete process.env.AGNES_API_KEY;
     delete process.env.DASHSCOPE_API_KEY;
-    delete process.env.HUGGINGFACE_API_TOKEN;
-    delete process.env.HUGGINGFACE_TOKEN;
-    delete process.env.HF_TOKEN;
+    delete process.env.MAGPIE_IMAGE_MCP_URL;
+    delete process.env.MAGPIE_MCP_URL;
+    delete process.env.MAGPIE_MCP_COMMAND;
     process.env.OPENAI_API_KEY = "openai-test";
     process.env.ORBITIX_API_KEY = "orbitix-test";
-    expect(Array.from({ length: 4 }, (_, index) => getProviderForPage(index + 1))).toEqual([
-      "openai", "openai", "orbitix", "orbitix",
-    ]);
+    expect(Array.from({ length: 8 }, (_, index) => getProviderForPage(index + 1))).toEqual(
+      Array(8).fill("openai"),
+    );
+    expect(Array.from({ length: 8 }, (_, index) => getImageToImageProviderForPage(index + 1))).toEqual(
+      Array(8).fill("openai"),
+    );
+    delete process.env.OPENAI_API_KEY;
+    expect(Array.from({ length: 4 }, (_, index) => getProviderForPage(index + 1))).toEqual(
+      Array(4).fill("orbitix"),
+    );
+  });
+
+  it("uses unweighted comma-separated provider order as single-provider lock with automatic failover", async () => {
+    process.env.MAGPIE_IMAGE_MCP_URL = "https://magpie-failover.example/mcp/magpie/image";
+    process.env.OPENAI_API_KEY = "openai-test";
+    process.env.ORBITIX_API_KEY = "orbitix-test";
+    process.env.IMAGE_PROVIDER_ORDER = "magpie,openai,orbitix";
+    process.env.IMAGE_TO_IMAGE_PROVIDER_ORDER = "magpie,openai,orbitix";
+
+    expect(Array.from({ length: 8 }, (_, index) => getProviderForPage(index + 1))).toEqual(
+      Array(8).fill("magpie"),
+    );
+    expect(Array.from({ length: 8 }, (_, index) => getImageToImageProviderForPage(index + 1))).toEqual(
+      Array(8).fill("magpie"),
+    );
+
+    const fetchMock = vi.fn()
+      .mockResolvedValueOnce(new Response("bad gateway", { status: 502 }))
+      .mockResolvedValueOnce(
+        new Response(JSON.stringify({ data: [{ b64_json: "ZmFsbGJhY2s=" }] }), {
+          status: 200,
+          headers: { "Content-Type": "application/json" },
+        }),
+      );
+    vi.stubGlobal("fetch", fetchMock);
+
+    const result = await generateIllustration("Tongtong plays in the living room", 1, {
+      pageNumber: 5,
+      visualBible: {
+        version: 1,
+        seriesStyleLock: "Warm gouache picture-book style",
+        paletteLock: "Cream, soft amber, sage green",
+        continuityPolicy: "Keep protagonist face and proportions identical across pages.",
+        characters: [
+          {
+            id: "protagonist",
+            name: "Tongtong",
+            relation: "child",
+            isProtagonist: true,
+            identityLock: "4-year-old boy with short dark hair",
+            outfitLock: "mint t-shirt and navy shorts",
+            referenceGuidance: "Match protagonist face and hairstyle.",
+          },
+        ],
+      },
+      castIds: ["protagonist"],
+      wardrobe: [{ characterId: "protagonist", outfit: "yellow raincoat" }],
+    });
+
+    expect(result.provider).toBe("openai");
+    const magpieRpcBody = JSON.parse(String(fetchMock.mock.calls[0][1]?.body)) as {
+      params?: { arguments?: { prompt?: string } };
+    };
+    const magpiePrompt = magpieRpcBody.params?.arguments?.prompt || "";
+    expect(magpiePrompt).toContain("Warm gouache picture-book style");
+    expect(magpiePrompt).toContain("yellow raincoat");
   });
 
   it("does not borrow credentials from CPA or the other new provider", () => {
@@ -319,7 +393,7 @@ describe("image-to-image provider routing", () => {
     expect(getImageToImageProviderForPage(1)).toBeUndefined();
   });
 
-  it.each(["pollinations", "cloudflare"] as const)(
+  it.each(["pollinations", "cloudflare", "huggingface"] as const)(
     "skips removed provider %s in weights, preferred providers, and explicit fallbacks",
     async (retired) => {
       process.env.OPENAI_API_KEY = "openai-test";
@@ -335,14 +409,98 @@ describe("image-to-image provider routing", () => {
       expect(getProviderForPage(1)).toBe("openai");
       expect(getProviderForPage(8)).toBe("openai");
       const result = await generateIllustration("A child reads", 1, {
-        preferredProvider: retired,
-        fallbackProviders: [retired, "openai"],
+        preferredProvider: retired as ImageProvider,
+        fallbackProviders: [retired as ImageProvider, "openai"],
       });
       expect(result.provider).toBe("openai");
       expect(fetchMock).toHaveBeenCalledOnce();
       expect(fetchMock.mock.calls[0][0]).toBe("https://api.openai.com/v1/images/generations");
     },
   );
+
+  it.each([true,false])("never duplicates a pending Magpie generation (finishes=%s)", async finishes => {
+    vi.useFakeTimers();
+    process.env.MAGPIE_IMAGE_MCP_URL = "https://fixture.invalid/mcp";
+    process.env.MAGPIE_IMAGE_MODELS = "first,second";
+    process.env.MAGPIE_IMAGE_TIMEOUT_MS = "45000";
+    process.env.OPENAI_API_KEY = "fixture";
+    process.env.IMAGE_PROVIDER_ORDER = "magpie:1,openai:1";
+    const started = Date.now();
+    const calls: string[] = [];
+    vi.stubGlobal("fetch", vi.fn(async (_url:string, init: RequestInit) => {
+      const {params} = JSON.parse(String(init.body));
+      calls.push(params?.name ?? "fallback");
+      if (calls.length === 3) throw new TypeError("fetch failed");
+      return Response.json({result: finishes && Date.now() - started >= 40000
+        ? {content:[{type:"image",data:"YWJj"}]}
+        : {_meta:{"usemagpie.ai/pending":"pending-id-001"},content:[]}});
+    }));
+    const run = generateIllustration("Book", 1, {preferredProvider:"magpie"});
+    const checked = finishes ? expect(run).resolves.toMatchObject({provider:"magpie"})
+      : expect(run).rejects.toMatchObject({errorClass:"pending_result"});
+    await vi.advanceTimersByTimeAsync(46000);
+    await checked;
+    expect(calls.length).toBeGreaterThan(25);
+    expect(calls.filter(name=>name!=="generation_result")).toEqual(["generate_image"]);
+  });
+
+  it("supports magpie provider via HTTP MCP (inline + pending polling + file download) in text-to-image and image-to-image orders", async () => {
+    process.env.MAGPIE_IMAGE_MCP_URL = "https://magpie-tunnel.example/mcp/magpie/image";
+    process.env.MAGPIE_IMAGE_GATEWAY_KEY = "magpie-secret";
+    process.env.MAGPIE_IMAGE_MODELS = "codex/gpt-image-2,orbitix/gpt-image-2.5-flare";
+    process.env.IMAGE_PROVIDER_ORDER = "magpie:1";
+    process.env.IMAGE_TO_IMAGE_PROVIDER_ORDER = "magpie:1";
+    expect(getProviderForPage(1)).toBe("magpie");
+    expect(getImageToImageProviderForPage(1)).toBe("magpie");
+
+    const fetchMock = vi.fn()
+      .mockResolvedValueOnce(
+        new Response(
+          JSON.stringify({
+            jsonrpc: "2.0",
+            id: "sb-1",
+            result: { _meta: { "usemagpie.ai/pending": "job-abc-123" }, content: [] },
+          }),
+          { status: 200, headers: { "Content-Type": "application/json" } },
+        ),
+      )
+      .mockResolvedValueOnce(
+        new Response(
+          JSON.stringify({
+            jsonrpc: "2.0",
+            id: "sb-2",
+            result: {
+              _meta: { "usemagpie.ai/files": [{ url: "http://127.0.0.1:3425/files/out.png" }] },
+              content: [],
+            },
+          }),
+          { status: 200, headers: { "Content-Type": "application/json" } },
+        ),
+      )
+      .mockResolvedValueOnce(
+        new Response(Buffer.from("magpie-png-bytes"), {
+          status: 200,
+          headers: { "Content-Type": "image/png" },
+        }),
+      );
+    vi.stubGlobal("fetch", fetchMock);
+
+    const result = await generateIllustration("A child plays with dad on the floor", 1);
+    expect(result.provider).toBe("magpie");
+    expect(result.imageUrl).toBe(
+      `data:image/png;base64,${Buffer.from("magpie-png-bytes").toString("base64")}`,
+    );
+    expect(fetchMock).toHaveBeenCalledTimes(3);
+    expect(fetchMock.mock.calls[0][0]).toBe("https://magpie-tunnel.example/mcp/magpie/image");
+    const firstBody = JSON.parse(String((fetchMock.mock.calls[0][1] as RequestInit).body));
+    expect(firstBody.params.name).toBe("generate_image");
+    expect(firstBody.params.arguments.model).toBe("codex/gpt-image-2");
+    const pollBody = JSON.parse(String((fetchMock.mock.calls[1][1] as RequestInit).body));
+    expect(pollBody.params.name).toBe("generation_result");
+    expect(pollBody.params.arguments.id).toBe("job-abc-123");
+    // Ensures 127.0.0.1 file URL is rewritten to the configured tunnel origin.
+    expect(fetchMock.mock.calls[2][0]).toBe("https://magpie-tunnel.example/files/out.png");
+  });
 
   it.each([
     ["openai", "https://api.openai.com/v1"],

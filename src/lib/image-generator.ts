@@ -9,6 +9,7 @@ import type {
   IllustrationQualityReport,
 } from "@/types";
 import fs from "node:fs/promises";
+import { MAX_STORY_PAGE_COUNT } from "@/lib/story-page-count";
 import path from "node:path";
 import { getSupabaseAdmin } from "@/lib/email/supabase-admin";
 import { getCachedCharacterReferenceDataUri } from "@/lib/storage";
@@ -26,6 +27,11 @@ import {
   createDemoIllustrationQualityReport,
   inspectIllustrationQuality,
 } from "@/lib/illustration-quality";
+import {
+  getMagpieImageModelLabel,
+  hasMagpieImageConfig,
+  requestMagpieMcpImage,
+} from "@/lib/magpie-image-mcp-server";
 
 const MAX_IMAGE_ATTEMPTS = 3;
 const DEMO_IMAGE_MARKER = "StoryBloom%20Demo";
@@ -33,13 +39,6 @@ const DASHSCOPE_ENDPOINT =
   "https://dashscope.aliyuncs.com/api/v1/services/aigc/multimodal-generation/generation";
 const DEFAULT_DASHSCOPE_IMAGE_MODEL = "qwen-image-2.0-pro";
 const DEFAULT_DASHSCOPE_IMAGE_SIZE = "512*512";
-const DEFAULT_HUGGINGFACE_IMAGE_MODEL = "black-forest-labs/FLUX.1-schnell";
-const HUGGINGFACE_IMAGE_ENDPOINT =
-  process.env.HUGGINGFACE_IMAGE_ENDPOINT || "https://router.huggingface.co/hf-inference/models";
-const DEFAULT_HUGGINGFACE_IMAGE_REQUEST_DELAY_MS = 1_500;
-const DEFAULT_HUGGINGFACE_IMAGE_RETRY_DELAY_MS = 8_000;
-const DEFAULT_HUGGINGFACE_IMAGE_MAX_ATTEMPTS = 2;
-const DEFAULT_HUGGINGFACE_IMAGE_SIZE = 512;
 const AGNES_IMAGE_ENDPOINT =
   process.env.AGNES_IMAGE_ENDPOINT || "https://apihub.agnes-ai.com/v1/images/generations";
 const DEFAULT_AGNES_IMAGE_MODEL = "agnes-image-2.1-flash";
@@ -54,7 +53,7 @@ const DEFAULT_CPA_IMAGE_MAX_ATTEMPTS = 2;
 const DEFAULT_CPA_IMAGE_TIMEOUT_MS = 120_000;
 const DEFAULT_GPT_IMAGE_MODEL = "gpt-image-2.5-flare";
 const DEFAULT_IMAGE_PROVIDER_ORDER =
-  "agnes:2,openai:2,orbitix:2,dashscope:2,huggingface:2";
+  "magpie,openai,orbitix,agnes,dashscope";
 const DEFAULT_IMAGE_PROVIDER_TIMEOUT_MS = 120_000;
 const MAX_IMAGE_PROVIDER_TIMEOUT_MS = 5 * 60 * 1000;
 const DEFAULT_IMAGE_DOWNLOAD_TIMEOUT_MS = 30_000;
@@ -85,6 +84,7 @@ const CHARACTER_REFERENCE_FILES: Record<string, string> = {
 type ImageProviderConfigItem = {
   provider: ImageProvider;
   weight: number;
+  explicitWeight: boolean;
 };
 
 type GeneratedIllustrationResult = {
@@ -126,8 +126,6 @@ function getImageProviderModel(provider: ImageProvider) {
   switch (provider) {
     case "dashscope":
       return process.env.DASHSCOPE_IMAGE_MODEL || DEFAULT_DASHSCOPE_IMAGE_MODEL;
-    case "huggingface":
-      return process.env.HUGGINGFACE_IMAGE_MODEL || DEFAULT_HUGGINGFACE_IMAGE_MODEL;
     case "agnes":
       return process.env.AGNES_IMAGE_MODEL || DEFAULT_AGNES_IMAGE_MODEL;
     case "cpa":
@@ -135,6 +133,8 @@ function getImageProviderModel(provider: ImageProvider) {
     case "openai":
     case "orbitix":
       return getGptImageConfig(provider).model;
+    case "magpie":
+      return getMagpieImageModelLabel();
   }
 }
 
@@ -145,8 +145,6 @@ type CpaReferenceImage = {
 
 let dashScopeImageQueue: Promise<unknown> = Promise.resolve();
 let nextDashScopeImageRequestAt = 0;
-let huggingFaceImageQueue: Promise<unknown> = Promise.resolve();
-let nextHuggingFaceImageRequestAt = 0;
 const agnesImageQueues = new Map<number, Promise<unknown>>();
 const nextAgnesImageRequestAt = new Map<number, number>();
 let cpaImageQueue: Promise<unknown> = Promise.resolve();
@@ -197,15 +195,6 @@ interface DashScopeGenerationResponse {
 
 function getDashScopeKey() {
   return process.env.DASHSCOPE_API_KEY || null;
-}
-
-function getHuggingFaceKey() {
-  return (
-    process.env.HUGGINGFACE_API_TOKEN ||
-    process.env.HUGGINGFACE_TOKEN ||
-    process.env.HF_TOKEN ||
-    null
-  );
 }
 
 export function parseAgnesApiKeys(value = process.env.AGNES_API_KEY || "") {
@@ -269,11 +258,11 @@ function getGptImageConfig(provider: "openai" | "orbitix") {
 function isImageProvider(value: string): value is ImageProvider {
   return (
     value === "dashscope" ||
-    value === "huggingface" ||
     value === "agnes" ||
     value === "cpa" ||
     value === "openai" ||
-    value === "orbitix"
+    value === "orbitix" ||
+    value === "magpie"
   );
 }
 
@@ -286,10 +275,6 @@ function hasProviderKey(provider: ImageProvider) {
     return Boolean(getDashScopeKey());
   }
 
-  if (provider === "huggingface") {
-    return Boolean(getHuggingFaceKey());
-  }
-
   if (provider === "agnes") {
     return Boolean(getAgnesKey());
   }
@@ -297,6 +282,10 @@ function hasProviderKey(provider: ImageProvider) {
   if (provider === "cpa") {
     const config = getCpaImageConfig();
     return Boolean(config.apiKey && config.baseUrl);
+  }
+
+  if (provider === "magpie") {
+    return hasMagpieImageConfig();
   }
 
   return false;
@@ -309,16 +298,21 @@ function parseImageProviderConfig(configured: string) {
     .filter(Boolean);
 
   return rawProviders.flatMap((item): ImageProviderConfigItem[] => {
-    const [rawProvider, rawWeight = "1"] = item.split(/[:=]/);
+    const [rawProvider, rawWeight] = item.split(/[:=]/);
     const provider = rawProvider?.trim().toLowerCase();
-    const weight = Number.parseInt(rawWeight.trim(), 10);
+    const explicitWeight = rawWeight !== undefined && rawWeight.trim().length > 0;
+    const weight = explicitWeight ? Number.parseInt(rawWeight.trim(), 10) : 1;
 
     if (!provider || !isImageProvider(provider) || !Number.isFinite(weight) || weight <= 0) {
       return [];
     }
 
-    return [{ provider, weight }];
+    return [{ provider, weight, explicitWeight }];
   });
+}
+
+function hasExplicitProviderWeights(configured: string) {
+  return parseImageProviderConfig(configured).some((item) => item.explicitWeight);
 }
 
 function getImageProviderOrderConfig() {
@@ -330,7 +324,7 @@ function getImageProviderOrderConfig() {
 }
 
 function getImageToImageProviderOrderConfig() {
-  return process.env.IMAGE_TO_IMAGE_PROVIDER_ORDER || "agnes:1,cpa:1";
+  return process.env.IMAGE_TO_IMAGE_PROVIDER_ORDER || "magpie,openai,orbitix,agnes,cpa";
 }
 
 function getImageProviderOrder() {
@@ -362,7 +356,7 @@ function getWeightedImageToImageProviders() {
     getImageToImageProviderOrderConfig()
   )) {
     if (
-      !["agnes", "cpa", "openai", "orbitix"].includes(provider) ||
+      !["agnes", "cpa", "openai", "orbitix", "magpie"].includes(provider) ||
       !hasProviderKey(provider)
     ) {
       continue;
@@ -443,6 +437,12 @@ function getProviderFallbackOrder(
 }
 
 function getProviderPlan(pageCount: number) {
+  const configured = getImageProviderOrderConfig();
+  if (!hasExplicitProviderWeights(configured)) {
+    const primary = getConfiguredImageProviders()[0];
+    return primary ? Array.from({ length: pageCount }, () => primary) : [];
+  }
+
   const weightedProviders = getWeightedImageProviders();
   const providers = weightedProviders.length > 0 ? weightedProviders : getConfiguredImageProviders();
 
@@ -456,7 +456,7 @@ function getProviderPlan(pageCount: number) {
   );
 }
 
-export function getProviderForPage(pageNumber: number, pageCount = 8) {
+export function getProviderForPage(pageNumber: number, pageCount = MAX_STORY_PAGE_COUNT) {
   const plan = getProviderPlan(pageCount);
   if (plan.length === 0) {
     return undefined;
@@ -465,7 +465,12 @@ export function getProviderForPage(pageNumber: number, pageCount = 8) {
   return plan[Math.max(0, pageNumber - 1) % plan.length];
 }
 
-export function getImageToImageProviderForPage(pageNumber: number, pageCount = 8) {
+export function getImageToImageProviderForPage(pageNumber: number, pageCount = MAX_STORY_PAGE_COUNT) {
+  const configured = getImageToImageProviderOrderConfig();
+  if (!hasExplicitProviderWeights(configured)) {
+    return getConfiguredImageToImageProviders()[0];
+  }
+
   const providers = getWeightedImageToImageProviders();
   if (providers.length === 0) {
     return undefined;
@@ -695,9 +700,27 @@ async function getImageToImageReferenceImages(options?: IllustrationOptions) {
                   );
                   return null;
                 }
+                const rel = character.relation.trim().toLowerCase();
+                const isScene =
+                  rel === "场景" || rel === "scene" || rel === "setting" || rel === "background";
+                const isObjectProp =
+                  rel === "玩具" ||
+                  rel === "物件" ||
+                  rel === "道具" ||
+                  rel === "toy" ||
+                  rel === "object" ||
+                  rel === "prop";
+                const isPet = rel === "宠物" || rel === "pet";
+                const label = isScene
+                  ? `SCENE ${character.id} (${character.name}) — BACKGROUND / ENVIRONMENT REFERENCE ONLY. Match the room layout, furniture, floor/ground, colors, and lighting of this setting. Ignore any people appearing in this reference photo.`
+                  : isObjectProp
+                    ? `OBJECT ${character.id} (${character.name}) — KEY STORY PROP REFERENCE. Match its exact shape, colors, materials, and distinctive details.`
+                    : isPet
+                      ? `PET ${character.id} (${character.name}) — PET REFERENCE. Match its species, fur/color markings, ears, tail, and proportions.`
+                      : `CHARACTER ${character.id} (${character.name}) — STORY CHARACTER ANCHOR. Match this illustrated likeness and proportions. The written page outfit takes priority over clothes in this image.`;
                 return {
                   dataUri,
-                  label: `CHARACTER ${character.id} (${character.name}) — STORY CHARACTER ANCHOR. Match this illustrated likeness and proportions. The written page outfit takes priority over clothes in this image.`,
+                  label,
                 };
               },
             ),
@@ -844,29 +867,6 @@ async function withDashScopeImageThrottle<T>(task: () => Promise<T>): Promise<T>
   });
 
   dashScopeImageQueue = run.catch(() => undefined);
-  return run;
-}
-
-async function withHuggingFaceImageThrottle<T>(task: () => Promise<T>): Promise<T> {
-  const requestDelay = getPositiveIntegerEnv(
-    "HUGGINGFACE_IMAGE_REQUEST_DELAY_MS",
-    DEFAULT_HUGGINGFACE_IMAGE_REQUEST_DELAY_MS
-  );
-
-  const run = huggingFaceImageQueue.then(async () => {
-    const waitMs = Math.max(0, nextHuggingFaceImageRequestAt - Date.now());
-    if (waitMs > 0) {
-      await sleep(waitMs);
-    }
-
-    try {
-      return await task();
-    } finally {
-      nextHuggingFaceImageRequestAt = Date.now() + requestDelay;
-    }
-  });
-
-  huggingFaceImageQueue = run.catch(() => undefined);
   return run;
 }
 
@@ -1189,91 +1189,67 @@ async function generateDashScopeIllustration(
   return downloadImageAsDataUrl(imageUrl);
 }
 
-async function generateHuggingFaceIllustration(
+function buildStorybookVisualBiblePrompt(
   prompt: string,
-  _seed?: number,
-  options?: {
-    pageNumber?: number;
-    style?: IllustrationStyle;
-    characterReferenceId?: string;
-  }
-): Promise<string> {
-  const huggingFaceKey = getHuggingFaceKey();
-  if (!huggingFaceKey) {
-    throw new GenerationProviderError("configuration");
-  }
-
-  const promptText = truncateForImagePrompt(
+  options?: IllustrationOptions,
+) {
+  const visualBible = formatStoryVisualBible(
+    options?.visualBible,
+    options?.castIds,
+    options?.wardrobe,
+  );
+  // Normalized pages also carry the bible for offline use. Send it once, with
+  // this page's resolved outfits replacing any older reference-clothing rules.
+  const embeddedBible = visualBible ? prompt.indexOf("SERIES STYLE LOCK:") : -1;
+  const scene = embeddedBible > 0 ? prompt.slice(0, embeddedBible) : prompt;
+  return truncateForCpaPrompt(
     [
-      "Create one square children's storybook illustration, polished anime-inspired storybook art.",
-      prompt,
-      "Highest priority: show a complete story scene, not a character portrait. Include environment, props, action, and emotion. Keep the main character around 25-45% of the frame, usually full body or three-quarter body. Vary pose, expression, camera angle, and crop.",
-      options?.characterReferenceId
-        ? "Keep the character's hairstyle, age, proportions and premium 3D cartoon style. Follow the page wardrobe."
-        : null,
-      "No text, captions, letters, logos, watermark, scary imagery, violence, distorted hands, extra limbs, or photorealistic rendering.",
+      "Create one polished children's storybook illustration from the fixed character references and visual bible below.",
+      "Match each labeled reference to its own wearer. Preserve face, age, hair and body proportions; follow the written outfit for this scene.",
+      scene,
+      visualBible,
+      "Show the page action, props and setting in a full story scene.",
+      "Render as a premium children's storybook character with soft rounded materials and polished animation quality. No text, captions, logos, watermark, duplicate people, distorted hands, or extra limbs.",
     ]
       .filter(Boolean)
       .join(" ")
   );
-  const model = process.env.HUGGINGFACE_IMAGE_MODEL || DEFAULT_HUGGINGFACE_IMAGE_MODEL;
-  const endpoint = `${HUGGINGFACE_IMAGE_ENDPOINT.replace(/\/$/, "")}/${model}`;
-  const imageSize =
-    getOptionalPositiveIntegerEnv("HUGGINGFACE_IMAGE_SIZE") ||
-    DEFAULT_HUGGINGFACE_IMAGE_SIZE;
-  const width = getOptionalPositiveIntegerEnv("HUGGINGFACE_IMAGE_WIDTH") || imageSize;
-  const height = getOptionalPositiveIntegerEnv("HUGGINGFACE_IMAGE_HEIGHT") || imageSize;
-  const maxAttempts = Math.max(
-    1,
-    getPositiveIntegerEnv("HUGGINGFACE_IMAGE_MAX_ATTEMPTS", DEFAULT_HUGGINGFACE_IMAGE_MAX_ATTEMPTS)
-  );
-  const retryDelay = getPositiveIntegerEnv(
-    "HUGGINGFACE_IMAGE_RETRY_DELAY_MS",
-    DEFAULT_HUGGINGFACE_IMAGE_RETRY_DELAY_MS
-  );
-  let lastErrorClass: GenerationErrorClass = "unknown";
+}
 
-  for (let attempt = 1; attempt <= maxAttempts; attempt += 1) {
-    const response = await withHuggingFaceImageThrottle(() =>
-      fetch(endpoint, {
-        method: "POST",
-        headers: {
-          Authorization: `Bearer ${huggingFaceKey}`,
-          "Content-Type": "application/json",
-          Accept: "image/jpeg,image/png,image/webp,image/*",
-        },
-        body: JSON.stringify({
-          inputs: promptText,
-          parameters: {
-            width,
-            height,
-            num_inference_steps: 4,
+async function generateMagpieIllustration(
+  prompt: string,
+  options?: IllustrationOptions,
+): Promise<string> {
+  const referenceImages = await getImageToImageReferenceImages(options);
+  const presetReference =
+    referenceImages.length === 0 &&
+    options?.characterReferenceId &&
+    options.characterReferenceId !== "custom-upload"
+      ? await getCharacterReferenceImage(options.characterReferenceId)
+      : null;
+  const allReferences: CpaReferenceImage[] = [
+    ...referenceImages,
+    ...(presetReference
+      ? [
+          {
+            dataUri: presetReference,
+            label:
+              "MAIN CHARACTER — PRESET STYLE REFERENCE. Match face, hair, age proportions, and storybook rendering style. Use the written page outfit.",
           },
-        }),
-        signal: AbortSignal.timeout(
-          getBoundedImageTimeoutMs("HUGGINGFACE_IMAGE_TIMEOUT_MS"),
-        ),
-      })
-    );
+        ]
+      : []),
+  ].slice(0, MAX_CPA_REFERENCE_IMAGES);
 
-    const contentType = response.headers.get("content-type") || "";
-    if (response.ok && contentType.startsWith("image/")) {
-      const bytes = Buffer.from(await response.arrayBuffer());
-      return `data:${contentType};base64,${bytes.toString("base64")}`;
-    }
+  const promptText = withOrderedReferences(
+    buildStorybookVisualBiblePrompt(prompt, options),
+    allReferences,
+  );
 
-    await response.body?.cancel().catch(() => undefined);
-    lastErrorClass = classifyHttpStatus(response.status);
-
-    if (attempt < maxAttempts && (response.status === 429 || response.status >= 500)) {
-      await sleep(getRetryAfterMs(response) ?? retryDelay);
-      continue;
-    }
-
-    break;
-  }
-
-  throw new GenerationProviderError(lastErrorClass);
+  return requestMagpieMcpImage({
+    prompt: promptText,
+    references: allReferences,
+    timeoutMs: getBoundedImageTimeoutMs("MAGPIE_IMAGE_TIMEOUT_MS", 180_000),
+  });
 }
 
 function extractCpaImage(data: CpaImageGenerationResponse) {
@@ -1463,27 +1439,7 @@ async function generateCompatibleIllustration(
     throw new GenerationProviderError("configuration");
   }
 
-  const visualBible = formatStoryVisualBible(
-    options?.visualBible,
-    options?.castIds,
-    options?.wardrobe,
-  );
-  // Normalized pages also carry the bible for offline use. Send it once, with
-  // this page's resolved outfits replacing any older reference-clothing rules.
-  const embeddedBible = visualBible ? prompt.indexOf("SERIES STYLE LOCK:") : -1;
-  const scene = embeddedBible > 0 ? prompt.slice(0, embeddedBible) : prompt;
-  const promptText = truncateForCpaPrompt(
-    [
-      "Create one polished children's storybook illustration from the fixed character references and visual bible below.",
-      "Match each labeled reference to its own wearer. Preserve face, age, hair and body proportions; follow the written outfit for this scene.",
-      scene,
-      visualBible,
-      "Show the page action, props and setting in a full story scene.",
-      "Render as a premium children's storybook character with soft rounded materials and polished animation quality. No text, captions, logos, watermark, duplicate people, distorted hands, or extra limbs.",
-    ]
-      .filter(Boolean)
-      .join(" ")
-  );
+  const promptText = buildStorybookVisualBiblePrompt(prompt, options);
   if (provider === "cpa") return requestCpaImage(promptText, referenceImages);
   return requestConfiguredGptImage(provider, promptText, referenceImages);
 }
@@ -1655,6 +1611,12 @@ async function requestConfiguredReferenceImage(
         image = await requestAgnesImage(prompt, references);
       } else if (provider === "openai" || provider === "orbitix") {
         image = await requestConfiguredGptImage(provider, prompt, references);
+      } else if (provider === "magpie") {
+        image = await requestMagpieMcpImage({
+          prompt: withOrderedReferences(prompt, references),
+          references,
+          timeoutMs: getBoundedImageTimeoutMs("MAGPIE_IMAGE_TIMEOUT_MS", 180_000),
+        });
       } else continue;
       logGenerationEvent({
         operation: "illustration.reference_attempt",
@@ -1666,6 +1628,7 @@ async function requestConfiguredReferenceImage(
       return image;
     } catch (error) {
       lastErrorClass = classifyGenerationError(error);
+      if (lastErrorClass === "pending_result") throw error;
       logGenerationEvent(
         {
           operation: "illustration.reference_attempt",
@@ -1700,6 +1663,16 @@ type StoryCharacterAnchorInput = {
   visualBible: StoryVisualBible;
   referenceCacheKey?: string;
 };
+
+// Begin loading owned photos while the writer is working. The anchor and
+// the page renderer share this story-scoped cache and its in-flight requests.
+export async function preloadStoryReferences(storyId: string, characters: FamilyCharacterInput[]) {
+  await getPrivateFamilyReferenceImages({
+    referenceCacheKey: storyId,
+    familyCharacters: characters,
+    castIds: characters.map(character => character.id),
+  });
+}
 
 async function createStoryCharacterAnchorRequest(input: StoryCharacterAnchorInput) {
   const references = await getPrivateFamilyReferenceImages({
@@ -1838,20 +1811,23 @@ async function generateWithProvider(
   seed?: number,
   options?: IllustrationOptions
 ) {
-  const budget = provider === "cpa" || provider === "openai" || provider === "orbitix" ? 1_800 : 800;
+  const budget =
+    provider === "cpa" || provider === "openai" || provider === "orbitix" || provider === "magpie"
+      ? 1_800
+      : 800;
   const wardrobe = formatPageWardrobe(options?.wardrobe, options?.familyCharacters, budget);
   const pagePrompt = wardrobe ? `${wardrobe}\nCURRENT PAGE SCENE: ${prompt}` : prompt;
   switch (provider) {
     case "dashscope":
       return generateDashScopeIllustration(pagePrompt, seed, options);
-    case "huggingface":
-      return generateHuggingFaceIllustration(pagePrompt, seed, options);
     case "agnes":
       return generateAgnesIllustration(pagePrompt, seed, options);
     case "cpa":
     case "openai":
     case "orbitix":
       return generateCompatibleIllustration(provider, pagePrompt, options);
+    case "magpie":
+      return generateMagpieIllustration(pagePrompt, options);
     default:
       throw new GenerationProviderError("configuration");
   }
@@ -1991,6 +1967,7 @@ export async function generateIllustration(
           },
           "warn",
         );
+        if (lastErrorClass === "pending_result") throw error;
       }
     }
 

@@ -15,9 +15,28 @@ type CachedStoryEntry = {
   expiresAt: number;
 };
 
-const storyCache = new Map<string, CachedStoryEntry>();
-const textGenerationTaskCache = new Map<string, TextGenerationTask>();
-const characterReferenceCache = new Map<string, CachedCharacterReference>();
+// Next can load different copies of this module for each API route during
+// local development. Keep both the entries and their mutation queues together
+// so that an illustration commit cannot be lost to a concurrent text edit.
+function createGenerationCache() {
+  return {
+    storyCache: new Map<string, CachedStoryEntry>(),
+    textGenerationTaskCache: new Map<string, TextGenerationTask>(),
+    characterReferenceCache: new Map<string, CachedCharacterReference>(),
+    localStoryMutationQueues: new Map<string, Promise<unknown>>(),
+    localTextGenerationTaskMutationQueues: new Map<string, Promise<unknown>>(),
+  };
+}
+const runtime = globalThis as typeof globalThis & {
+  storybloomDevCaches?: Map<string, ReturnType<typeof createGenerationCache>>;
+};
+function localGenerationCache(dir: string): ReturnType<typeof createGenerationCache> {
+  if (process.env.NODE_ENV !== "development") return createGenerationCache();
+  const stores = runtime.storybloomDevCaches ??= new Map<string, ReturnType<typeof createGenerationCache>>();
+  const cache = stores.get(dir) ?? createGenerationCache();
+  stores.set(dir, cache);
+  return cache;
+}
 const localRateWindow = new Map<string, { count: number; resetAt: number }>();
 const CHINA_TIME_OFFSET_MS = 8 * 60 * 60 * 1000;
 const CHARACTER_REFERENCE_TTL_SECONDS = 24 * 60 * 60;
@@ -36,11 +55,10 @@ const localCacheDir =
   path.join(process.env.VERCEL ? os.tmpdir() : process.cwd(), ".storybloom-cache");
 
 let redisClient: Redis | null | undefined;
-const localStoryMutationQueues = new Map<string, Promise<unknown>>();
-const localTextGenerationTaskMutationQueues = new Map<
-  string,
-  Promise<unknown>
->();
+const {
+  storyCache, textGenerationTaskCache, characterReferenceCache,
+  localStoryMutationQueues, localTextGenerationTaskMutationQueues,
+} = localGenerationCache(localCacheDir);
 
 type RateLimitReservation = {
   success: boolean;

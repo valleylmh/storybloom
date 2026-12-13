@@ -81,13 +81,13 @@ function getIllustrationRateLimitPerStory() {
 
 const illustrationSchema = z.object({
   storyId: z.string().regex(/^[A-Za-z0-9_-]{1,80}$/),
-  page: z.number().int().min(1).max(8),
+  page: z.number().int().min(1).max(20),
   regenerationMode: z.enum(["free-fallback"]).optional(),
 });
 
 const illustrationQuerySchema = z.object({
   storyId: z.string().regex(/^[A-Za-z0-9_-]{1,80}$/),
-  page: z.coerce.number().int().min(1).max(8),
+  page: z.coerce.number().int().min(1).max(20),
 });
 
 function getPagePayload(story: GeneratedStory, pageNumber: number) {
@@ -166,10 +166,11 @@ async function markPagePending(
       }
 
       const startedAt = new Date().toISOString();
+      const pageCount = latestStory.candidateFor ? latestStory.input.pageCount : latestStory.pages.length;
       const plannedProvider = pageUsesFamilyPhoto(latestStory, targetPage) ||
         latestStory.input.customCharacterReferenceToken
-        ? getImageToImageProviderForPage(pageNumber, latestStory.pages.length)
-        : getProviderForPage(pageNumber, latestStory.pages.length);
+        ? getImageToImageProviderForPage(pageNumber, pageCount)
+        : getProviderForPage(pageNumber, pageCount);
       const requestAttempt = (targetPage.imageRequestCount || 0) + 1;
       const retry =
         regenerate ||
@@ -642,6 +643,9 @@ export async function POST(req: NextRequest) {
     );
   }
 
+  if (story.workbenchSourceId && !story.candidateFor) {
+    return NextResponse.json({ error: "请从工作台为此页创建候选插图。" }, { status: 409 });
+  }
   if (["generating_text", "reviewing_outline"].includes(story.status)) {
     return responseWithAssetSession(
       NextResponse.json(
@@ -662,6 +666,9 @@ export async function POST(req: NextRequest) {
     );
   }
 
+  if ((initialTargetPage.referencePendingUntil ?? 0) > Date.now()) {
+    return responseWithAssetSession(NextResponse.json({ error: "正在准备本页角色参考图。" }, { status: 409 }), authorizationPrincipal);
+  }
   const durableState = await reconcileDurablePageJob(story, parsed.data.page);
   const currentStory = durableState?.story || story;
   const targetPage = currentStory.pages.find(
@@ -734,7 +741,7 @@ export async function POST(req: NextRequest) {
       window: "1 h",
       windowMs: 60 * 60 * 1000,
       prefix: "illustration",
-      identifier: parsed.data.storyId,
+      identifier: story.workbenchSourceId ?? parsed.data.storyId,
     }))
   ) {
     return responseWithAssetSession(
@@ -909,7 +916,7 @@ export async function POST(req: NextRequest) {
           parsed.data.regenerationMode === "free-fallback"
             ? getFreeRegenerationFallbackProviders()
             : undefined,
-        ...(authorizationPrincipal
+        ...(assetMode.enabled && authorizationPrincipal
           ? { assetPrincipals: illustrationAssetPrincipals(authorizationPrincipal) }
           : {}),
       });

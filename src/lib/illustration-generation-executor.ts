@@ -3,7 +3,7 @@ import "server-only";
 import { regeneratePage } from "@/lib/image-generator";
 import { resolveStoryWardrobe } from "@/lib/story-wardrobe";
 import { areProductionGenerationJobsEnabled } from "@/lib/generation-job-config";
-import { SAFE_ILLUSTRATION_ERROR } from "@/lib/illustration-request-policy";
+import { INTERRUPTED_ILLUSTRATION_ERROR, SAFE_ILLUSTRATION_ERROR } from "@/lib/illustration-request-policy";
 import { getStorageCapabilities, mutateCachedStory } from "@/lib/storage";
 import {
   commitTemporaryStoryAsset,
@@ -255,6 +255,17 @@ function logIllustrationSuccess(input: {
   }
 }
 
+// A parent can edit the manuscript while the initial art is in flight.
+// Publish pixels only. Preserve the latest text and scene for the next redraw.
+export function mergeIllustrationCopy(rendered: StoryPage, latest: StoryPage): StoryPage {
+  if ((rendered.editRevision ?? 0) >= (latest.editRevision ?? 0)) return rendered;
+  return {
+    ...rendered, editRevision: latest.editRevision, zhText: latest.zhText, enText: latest.enText,
+    illustrationPrompt: latest.illustrationPrompt, castIds: latest.castIds, wardrobe: latest.wardrobe,
+    illustrationOutdated: true,
+  };
+}
+
 function completedPageWithImage(
   updatedPage: StoryPage,
   imageUrl: string,
@@ -301,7 +312,8 @@ async function persistIllustrationFailure(input: {
       ...latestPage,
       ...(input.expectedImageUrl !== undefined ? { imageUrl: undefined } : {}),
       imageStatus: "failed" as const,
-      imageError: SAFE_ILLUSTRATION_ERROR,
+      imageError: classifyGenerationError(input.error) === "pending_result"
+        ? INTERRUPTED_ILLUSTRATION_ERROR : SAFE_ILLUSTRATION_ERROR,
       imageAttemptId: undefined,
       imageDurableJob: undefined,
       imageJobId: undefined,
@@ -515,7 +527,7 @@ export async function executeIllustrationGeneration(
       const pages = latestStory.pages.map((page) =>
         page.page === updatedPage.page
           ? completedPageWithImage(
-              updatedPage,
+              mergeIllustrationCopy(updatedPage, latestPage),
               persistedImageUrl || "",
               durationMs(),
             )
@@ -580,7 +592,7 @@ export async function executeIllustrationGeneration(
       return null;
     }
     const stagedPage = {
-      ...updatedPage,
+      ...mergeIllustrationCopy(updatedPage, latestPage),
       imageUrl: pendingAsset.imageUrl,
       imageStatus: "pending" as const,
       imageAttemptId: input.attemptId,
@@ -673,7 +685,7 @@ export async function executeIllustrationGeneration(
       const pages = latestStory.pages.map((page) =>
         page.page === input.pageNumber
           ? completedPageWithImage(
-              updatedPage,
+              mergeIllustrationCopy(updatedPage, latestPage),
               pendingAsset.imageUrl,
               durationMs(),
             )

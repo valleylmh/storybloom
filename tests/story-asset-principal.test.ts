@@ -1,3 +1,6 @@
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { NextRequest, NextResponse } from "next/server";
 
@@ -92,5 +95,29 @@ describe("story asset request principals", () => {
     expect(resolved.userPrincipal).toEqual(resolved.principal);
     expect(resolved.anonymousPrincipal.type).toBe("anonymous");
     expect(resolved.createdAnonymousSession).toBe(false);
+  });
+
+  it("persists the development fallback secret across in-memory restarts", () => {
+    const tempDir = fs.mkdtempSync(path.join(os.tmpdir(), "storybloom-dev-secret-"));
+    const devGlobal = globalThis as typeof globalThis & {
+      storybloomDevSecret?: string;
+    };
+    const previousDevSecret = devGlobal.storybloomDevSecret;
+    try {
+      delete devGlobal.storybloomDevSecret;
+      vi.stubEnv("NODE_ENV", "development");
+      vi.stubEnv("STORYBLOOM_ASSET_PRINCIPAL_SECRET", "");
+      vi.stubEnv("STORYBLOOM_CACHE_DIR", tempDir);
+
+      const beforeRestart = createAnonymousStoryAssetPrincipal(SESSION);
+      delete devGlobal.storybloomDevSecret;
+      const afterRestart = createAnonymousStoryAssetPrincipal(SESSION);
+
+      expect(afterRestart).toEqual(beforeRestart);
+      expect(fs.existsSync(path.join(tempDir, ".dev-principal-secret"))).toBe(true);
+    } finally {
+      devGlobal.storybloomDevSecret = previousDevSecret;
+      fs.rmSync(tempDir, { recursive: true, force: true });
+    }
   });
 });

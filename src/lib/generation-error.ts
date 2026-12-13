@@ -8,6 +8,7 @@ export const GENERATION_ERROR_CLASSES = [
   "upstream_5xx",
   "invalid_response",
   "storage_unavailable",
+  "pending_result",
   "stale_result",
   "not_found",
   "conflict",

@@ -45,7 +45,9 @@ describe("production readiness profile", () => {
         "ORBITIX_API_KEY",
         "ORBITIX_BASE_URL",
         "DASHSCOPE_IMAGE_TIMEOUT_MS",
-        "HUGGINGFACE_IMAGE_TIMEOUT_MS",
+        "MAGPIE_MCP_URL",
+        "MAGPIE_MCP_COMMAND",
+        "MAGPIE_IMAGE_TIMEOUT_MS",
         "IMAGE_DOWNLOAD_TIMEOUT_MS",
       ]),
     );

@@ -1,4 +1,5 @@
 import "server-only";
+import { MAX_STORY_PAGE_COUNT } from "@/lib/story-page-count";
 
 import crypto from "node:crypto";
 import { constants as fsConstants, promises as fs } from "node:fs";
@@ -325,7 +326,7 @@ function validateStoryId(storyId: string) {
 }
 
 function validatePage(page: number) {
-  if (!Number.isInteger(page) || page < 1 || page > 16) {
+  if (!Number.isInteger(page) || page < 1 || page > MAX_STORY_PAGE_COUNT) {
     throw new TemporaryStoryAssetError(
       "TEMP_ASSET_INVALID_INPUT",
       "Temporary story asset page is invalid.",
@@ -658,7 +659,7 @@ function isMetadata(value: unknown): value is TemporaryStoryAssetMetadata {
     STORY_ID_PATTERN.test(metadata.storyId) &&
     Number.isInteger(metadata.page) &&
     metadata.page! >= 1 &&
-    metadata.page! <= 16 &&
+    metadata.page! <= MAX_STORY_PAGE_COUNT &&
     (metadata.attemptId === undefined ||
       (typeof metadata.attemptId === "string" &&
         ATTEMPT_ID_PATTERN.test(metadata.attemptId))) &&
