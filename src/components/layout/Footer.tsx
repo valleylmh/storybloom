@@ -1,21 +1,55 @@
 "use client";
 
-import Link from "next/link";
+import Link from "@/components/layout/NavigationLink";
 import { usePathname } from "next/navigation";
 
-const LINKS = [
-  { zh: "绘本馆", en: "Library", href: "/library", enHref: "/en/library" },
-  { zh: "绘本专题", en: "Story topics", href: "/library/topics", enHref: "/en/library/topics" },
-  { zh: "礼物绘本", en: "Gift books", href: "/gifts" },
-  { zh: "创作", en: "Create", href: "/#story-creation", enHref: "/en#story-creation" },
-  { zh: "每日灵感", en: "Daily ideas", href: "/inspiration", enHref: "/en/inspiration" },
-  { zh: "绘本定制工作台", en: "Custom book studio", href: "/custom" },
-  { zh: "添加到主屏幕", en: "Add to Home Screen", href: "/install" },
-  { zh: "关于 StoryBloom", en: "About StoryBloom", href: "/about", enHref: "/en/about" },
-  { zh: "联系我们", en: "Contact us", href: "/about#contact", enHref: "/en/about#contact" },
+type FooterLink = {
+  zh: string;
+  en: string;
+  href: string;
+  enHref?: string;
+};
+
+type FooterGroup = {
+  zh: string;
+  en: string;
+  links: FooterLink[];
+};
+
+const GROUPS: FooterGroup[] = [
+  {
+    zh: "探索与创作",
+    en: "Explore",
+    links: [
+      { zh: "创作绘本", en: "Create a book", href: "/#story-creation", enHref: "/en#story-creation" },
+      { zh: "双语绘本馆", en: "Library", href: "/library", enHref: "/en/library" },
+      { zh: "精选专题", en: "Story topics", href: "/library/topics", enHref: "/en/library/topics" },
+      { zh: "每日灵感", en: "Daily ideas", href: "/inspiration", enHref: "/en/inspiration" },
+    ],
+  },
+  {
+    zh: "更多方式",
+    en: "More",
+    links: [
+      { zh: "绘本定制", en: "Custom studio", href: "/custom" },
+      { zh: "礼物绘本", en: "Gift books", href: "/gifts" },
+      { zh: "添加到主屏幕", en: "Add to Home Screen", href: "/install" },
+    ],
+  },
+  {
+    zh: "关于我们",
+    en: "About",
+    links: [
+      { zh: "关于 StoryBloom", en: "About StoryBloom", href: "/about", enHref: "/en/about" },
+      { zh: "联系我们", en: "Contact us", href: "/about#contact", enHref: "/en/about#contact" },
+      { zh: "儿童与家庭数据", en: "Children & family data", href: "/child-family-data" },
+    ],
+  },
+];
+
+const LEGAL_LINKS: FooterLink[] = [
   { zh: "隐私与数据", en: "Privacy & data", href: "/privacy" },
   { zh: "分析设置", en: "Analytics settings", href: "/privacy#analytics-controls" },
-  { zh: "儿童与家庭数据", en: "Children & family data", href: "/child-family-data" },
 ];
 
 export default function Footer() {
@@ -24,21 +58,64 @@ export default function Footer() {
 
   return (
     <footer className="site-footer" lang={english ? "en" : undefined}>
-      <div className="footer-inner">
-        <span className="footer-text">
-          {new Date().getFullYear()}&copy; StoryBloom
-        </span>
-        {LINKS.map((link) => (
-          <Link
-            key={link.href}
-            href={english ? link.enHref ?? link.href : link.href}
-            // Pages without an English version stay reachable and say so.
-            hrefLang={english && !link.enHref ? "zh-CN" : undefined}
-            className="footer-link"
+      <div className="footer-shell">
+        <div className="footer-main">
+          <div className="footer-brand">
+            <Link href={english ? "/en" : "/"} className="footer-wordmark">
+              StoryBloom
+            </Link>
+            <p className="footer-tagline">
+              {english
+                ? "Bilingual picture books for everyday family reading."
+                : "把身边的小事，写成陪孩子共读的双语绘本。"}
+            </p>
+          </div>
+
+          <nav
+            className="footer-columns"
+            aria-label={english ? "Footer navigation" : "页脚导航"}
           >
-            {english ? link.en : link.zh}
-          </Link>
-        ))}
+            {GROUPS.map((group) => (
+              <div key={group.zh} className="footer-column">
+                <h2 className="footer-heading">
+                  {english ? group.en : group.zh}
+                </h2>
+                <ul>
+                  {group.links.map((link) => (
+                    <li key={link.href}>
+                      <Link
+                        href={english ? link.enHref ?? link.href : link.href}
+                        // Pages without an English version stay reachable and say so.
+                        hrefLang={english && !link.enHref ? "zh-CN" : undefined}
+                        className="footer-link"
+                      >
+                        {english ? link.en : link.zh}
+                      </Link>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            ))}
+          </nav>
+        </div>
+
+        <div className="footer-bottom">
+          <span className="footer-text">
+            &copy; {new Date().getFullYear()} StoryBloom
+          </span>
+          <div className="footer-legal">
+            {LEGAL_LINKS.map((link) => (
+              <Link
+                key={link.href}
+                href={english ? link.enHref ?? link.href : link.href}
+                hrefLang={english && !link.enHref ? "zh-CN" : undefined}
+                className="footer-link"
+              >
+                {english ? link.en : link.zh}
+              </Link>
+            ))}
+          </div>
+        </div>
       </div>
     </footer>
   );

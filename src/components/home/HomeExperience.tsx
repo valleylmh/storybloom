@@ -8,7 +8,7 @@ import {
   STORY_CREATION_FRAGMENT,
   withStoryCreationMode,
 } from "@/lib/story-creation-url";
-import Link from "next/link";
+import Link from "@/components/layout/NavigationLink";
 import Image from "next/image";
 import {
   ArrowRight,
@@ -18,8 +18,11 @@ import {
   Gift,
   Plant,
 } from "@phosphor-icons/react";
-import HomeGiftShowcase from "@/components/gifts/HomeGiftShowcase";
 import BookPreview from "@/components/book/BookPreview";
+import StoryWorkbench, { type WorkspaceControls } from "@/components/book/StoryWorkbench";
+import type { StoryDraft } from "@/lib/story-stream";
+import { createStoryTiming, type StoryTiming } from "@/lib/story-timing";
+import { localSetting } from "@/lib/workbench-client";
 import MinimalStoryEntry from "@/components/book/MinimalStoryEntry";
 import WaitingLibraryShelf from "@/components/library/WaitingLibraryShelf";
 import StoryForm from "@/components/book/StoryForm";
@@ -48,7 +51,6 @@ import {
 import { appendGeneratedStorybookVersion } from "@/lib/growth-version-result";
 import { localStoryRepository } from "@/lib/repositories/local-story-repository";
 import { getGrowthTimelineHref } from "@/lib/growth-timeline-route";
-import { SAMPLE_BOOKS } from "@/lib/sample-books";
 import type { HomeFeaturedCard } from "@/lib/library/home-featured";
 import {
   clearActiveGenerationTask,
@@ -64,6 +66,7 @@ import {
   prepareStoryGenerationRequest,
   requestStoryGeneration,
   requestStoryGenerationTask,
+  subscribeStoryTask,
 } from "@/lib/client-story-generation";
 import { summarizeIllustrationProgress } from "@/lib/illustration-request-policy";
 import { getSupabaseBrowserClient } from "@/lib/supabase/client";
@@ -81,7 +84,6 @@ import type {
 
 type AppLocale = "zh" | "en";
 type AppStep = "form" | ReliableGenerationStage;
-type SampleReturnMode = "generating" | "preview";
 type EntryMode = "capture" | "minimal" | "full";
 
 const BROWSER_ID_STORAGE_KEY = "storybloom.browserId";
@@ -440,6 +442,12 @@ export default function HomeExperience({ initialLocale, featuredBooks, children 
   const [creationEntryKey, setCreationEntryKey] = useState("");
   const [step, setStep] = useState<AppStep>("form");
   const [activeTaskId, setActiveTaskId] = useState<string | null>(null);
+  const [draft, setDraft] = useState<StoryDraft>();
+  const [selected, setSelected] = useState(1);
+  const [paused, setPaused] = useState(false);
+  const [saveState, setSaveState] = useState<WorkspaceControls["saveState"]>("saved");
+  const timing = useRef<StoryTiming>();
+  const writes = useRef(Promise.resolve());
   const [readingIdea, setReadingIdea] = useState("");
   const [readingSeries, setReadingSeries] = useState("");
   const [generationStartedAtMs, setGenerationStartedAtMs] = useState<number | null>(
@@ -457,14 +465,12 @@ export default function HomeExperience({ initialLocale, featuredBooks, children 
   const [growthVersionIntentError, setGrowthVersionIntentError] =
     useState<string | null>(null);
   const [result, setResult] = useState<GenerateResponse | null>(null);
-  const [sampleResult, setSampleResult] = useState<GenerateResponse | null>(null);
-  const [sampleReturnMode, setSampleReturnMode] =
-    useState<SampleReturnMode>("generating");
-  const [ownReadyNotice, setOwnReadyNotice] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [localFreeUsage, setLocalFreeUsage] = useState(0);
   const [historyRecords, setHistoryRecords] = useState<StoryHistoryRecord[]>([]);
   const [growthSavedChild, setGrowthSavedChild] = useState<{
+    storyId: string;
+    restored?: boolean;
     childKey: string;
     childName: string;
     momentId: string;
@@ -472,13 +478,26 @@ export default function HomeExperience({ initialLocale, featuredBooks, children 
     versionCount?: number;
   } | null>(null);
   const [growthSaveError, setGrowthSaveError] = useState<string | null>(null);
-  const sampleModalOpenRef = useRef(false);
   const historyPreviewOpenRef = useRef(false);
   const generationViewActiveRef = useRef(false);
   const latestGeneratedResultRef = useRef<GenerateResponse | null>(null);
   const activeTaskIdRef = useRef<string | null>(null);
 
   const text = COPY[locale];
+  const workspace: WorkspaceControls = {
+    locale, selected, onSelect: setSelected, paused, timing: timing.current, saveState,
+    ...(growthSavedChild && growthSavedChild.storyId === result?.storyId ? { growth: {
+      href: getGrowthTimelineHref({ ...growthSavedChild, momentId: growthSavedChild.momentId || result.storyId }),
+      name: growthSavedChild.childName, version: growthSavedChild.versionCount, restored: growthSavedChild.restored,
+    } } : {}),
+    onPause(value) {
+      if (value) timing.current?.pause();
+      setPaused(value);
+      for (const id of [activeTaskId, result?.storyId]) {
+        if (id) localSetting("pause." + id, value ? "1" : null);
+      }
+    },
+  };
 
   function setCurrentTaskId(taskId: string | null) {
     activeTaskIdRef.current = taskId;
@@ -495,7 +514,6 @@ export default function HomeExperience({ initialLocale, featuredBooks, children 
     }
     generationViewActiveRef.current = false;
     setResult(null);
-    setSampleResult(null);
     setCurrentTaskId(null);
     setActiveGrowthDraft(null);
     setActiveTargetMomentId(null);
@@ -515,7 +533,12 @@ export default function HomeExperience({ initialLocale, featuredBooks, children 
       const existingStory = await localStoryRepository.get(
         generatedResult.storyId,
       );
-      await localStoryRepository.save({ result: generatedResult });
+      const stored = await localStoryRepository.save({ result: generatedResult });
+      if (stored.result.edition && !generatedResult.edition) {
+        setResult(current => current?.storyId === generatedResult.storyId && !current.edition
+          ? { ...current, coverTitle: stored.result.coverTitle, edition: stored.result.edition } : current);
+      }
+      setSaveState("saved");
       if (generatedResult.input.personalizationDraftId) {
         markPersonalizationDraftCompleted(
           generatedResult.input.personalizationDraftId,
@@ -536,6 +559,7 @@ export default function HomeExperience({ initialLocale, featuredBooks, children 
         });
       }
     } catch (historyError) {
+      setSaveState("error");
       console.warn("[story-history] failed to save generated story", historyError);
     }
 
@@ -569,6 +593,7 @@ export default function HomeExperience({ initialLocale, featuredBooks, children 
           }
           clearGrowthVersionCreationIntent();
           setGrowthSavedChild({
+            storyId: generatedResult.storyId,
             childKey: persistedBundle.moment.childKey,
             childName: persistedBundle.moment.childName,
             momentId: persistedBundle.moment.momentId,
@@ -585,6 +610,7 @@ export default function HomeExperience({ initialLocale, featuredBooks, children 
             throw new Error("growth-record-persistence-verification-failed");
           }
           setGrowthSavedChild({
+            storyId: generatedResult.storyId,
             childKey: persistedBundle.moment.childKey,
             childName: persistedBundle.moment.childName,
             momentId: persistedBundle.moment.momentId,
@@ -636,6 +662,7 @@ export default function HomeExperience({ initialLocale, featuredBooks, children 
     setActiveTargetMomentId(recovery.targetMomentId || null);
 
     if (task.status === "generating_text") {
+      setDraft(task.draft);
       setResult(null);
       setStep("generating_text");
       return;
@@ -686,11 +713,12 @@ export default function HomeExperience({ initialLocale, featuredBooks, children 
       return;
     }
 
-    await saveGeneratedResult(
-      task.result,
-      recovery.growthRecordDraft,
-      recovery.targetMomentId,
-    );
+    if (localSetting("pause." + recovery.taskId)) localSetting("pause." + task.result.storyId, "1");
+    setSaveState("saving");
+    // Mount the illustrated editor immediately. Queue writes behind the initial
+    // save so a delayed history read cannot overwrite page updates.
+    writes.current = saveGeneratedResult(task.result, recovery.growthRecordDraft, recovery.targetMomentId)
+      .catch(() => setSaveState("error"));
     generationViewActiveRef.current = false;
     historyPreviewOpenRef.current = true;
     const illustrationSummary = summarizeIllustrationProgress(
@@ -712,7 +740,6 @@ export default function HomeExperience({ initialLocale, featuredBooks, children 
       setActiveGrowthDraft(null);
       setActiveTargetMomentId(null);
     }
-    if (sampleModalOpenRef.current && nextStage === "ready") setOwnReadyNotice(true);
     setGenerationStartedAtMs(null);
     setStep(nextStage);
   }
@@ -720,6 +747,10 @@ export default function HomeExperience({ initialLocale, featuredBooks, children 
   function recoverGenerationTask(
     recovery: GenerationTaskRecoveryCandidate,
   ) {
+    setDraft(undefined);
+    setSelected(1);
+    setPaused(!!localSetting("pause." + recovery.taskId));
+    timing.current = undefined;
     setReadingIdea(recovery.readingIdea || recovery.growthRecordDraft?.idea || "");
     setReadingSeries("");
     setCurrentTaskId(recovery.taskId);
@@ -727,7 +758,6 @@ export default function HomeExperience({ initialLocale, featuredBooks, children 
     setActiveTargetMomentId(recovery.targetMomentId || null);
     generationViewActiveRef.current = true;
     historyPreviewOpenRef.current = false;
-    setSampleResult(null);
     setError(null);
     setGenerationStartedAtMs(Date.now());
     setStep("generating_text");
@@ -860,7 +890,6 @@ export default function HomeExperience({ initialLocale, featuredBooks, children 
           setCurrentTaskId(readTaskIdFromUrl());
           historyPreviewOpenRef.current = true;
           setResult(generatedResult);
-          setSampleResult(null);
           setError(null);
           const illustrationStatus = summarizeIllustrationProgress(
             generatedResult.pages,
@@ -887,7 +916,6 @@ export default function HomeExperience({ initialLocale, featuredBooks, children 
       if (readViewFromUrl() === GENERATING_VIEW) {
         historyPreviewOpenRef.current = false;
         generationViewActiveRef.current = true;
-        setSampleResult(null);
         setError(null);
 
         const taskId = readTaskIdFromUrl();
@@ -911,7 +939,6 @@ export default function HomeExperience({ initialLocale, featuredBooks, children 
       generationViewActiveRef.current = false;
       historyPreviewOpenRef.current = false;
       setResult(null);
-      setSampleResult(null);
       setError(null);
       setStep("form");
     };
@@ -986,9 +1013,18 @@ export default function HomeExperience({ initialLocale, featuredBooks, children 
       }
     }
 
-    timeoutId = window.setTimeout(poll, 100);
+    const subscription = new AbortController();
+    timeoutId = window.setTimeout(() => {
+      void subscribeStoryTask(recovery.taskId, subscription.signal, async task => {
+        if (cancelled) return;
+        setError(null);
+        if (task.status === "generating_text") setDraft(task.draft);
+        else await applyTaskResponse(task, recovery);
+      }).then(done => { if (!done && !cancelled) void poll(); });
+    }, 100);
     return () => {
       cancelled = true;
+      subscription.abort();
       if (timeoutId !== undefined) window.clearTimeout(timeoutId);
     };
   }, [
@@ -997,22 +1033,6 @@ export default function HomeExperience({ initialLocale, featuredBooks, children 
     activeTaskId,
     step,
   ]);
-
-  useEffect(() => {
-    sampleModalOpenRef.current = Boolean(sampleResult);
-  }, [sampleResult]);
-
-  useEffect(() => {
-    if (!sampleResult) {
-      return;
-    }
-
-    const previousOverflow = document.body.style.overflow;
-    document.body.style.overflow = "hidden";
-    return () => {
-      document.body.style.overflow = previousOverflow;
-    };
-  }, [sampleResult]);
 
   useLayoutEffect(() => {
     if (step === "submitting" || step === "generating_text") {
@@ -1047,12 +1067,15 @@ export default function HomeExperience({ initialLocale, featuredBooks, children 
     }
 
     const taskId = createClientGenerationTaskId();
+    timing.current = createStoryTiming(Boolean(formData.familyCharacterIds || formData.customCharacterReferenceToken),
+      typeof formData.pageCount === "number" ? formData.pageCount : undefined);
+    setDraft(undefined);
+    setSelected(1);
+    setPaused(false);
     setGenerationStartedAtMs(Date.now());
     generationViewActiveRef.current = true;
     latestGeneratedResultRef.current = null;
     historyPreviewOpenRef.current = false;
-    setSampleResult(null);
-    setOwnReadyNotice(false);
     setResult(null);
     setError(null);
     setGrowthSavedChild(null);
@@ -1170,47 +1193,31 @@ export default function HomeExperience({ initialLocale, featuredBooks, children 
     generationViewActiveRef.current = false;
     historyPreviewOpenRef.current = false;
     setResult(null);
-    setSampleResult(null);
     setError(null);
     setGenerationStartedAtMs(null);
     replaceFormUrl();
     setStep("form");
   }
 
-  function openSampleBook(
-    sample: GenerateResponse,
-    returnMode: SampleReturnMode = shouldMountBookPreview(step, Boolean(result))
-      ? "preview"
-      : "generating"
-  ) {
-    setOwnReadyNotice(false);
-    setSampleResult(sample);
-    setSampleReturnMode(returnMode);
-  }
-
-  function showOwnResult() {
-    if (!result) {
-      return;
-    }
-
-    setOwnReadyNotice(false);
-    setSampleResult(null);
-    const illustrationStatus = summarizeIllustrationProgress(result.pages).status;
-    setStep(illustrationStatus);
-  }
-
-  function handleSampleBack() {
-    setSampleResult(null);
-  }
-
   function showHistoryRecord(record: StoryHistoryRecord) {
+    timing.current = undefined;
+    setGrowthSavedChild(null);
+    setGrowthSaveError(null);
+    void localGrowthRepository.list().then(rows => {
+      const linked = rows.find(row => row.storyId === record.storyId);
+      if (linked && readStoryIdFromUrl() === record.storyId) setGrowthSavedChild({
+        storyId: record.storyId, restored: true, childKey: linked.childKey, childName: linked.childName,
+        momentId: linked.momentId || linked.id, versionCount: linked.storybookVersionCount,
+      });
+    }).catch(() => undefined);
+    setSelected(1);
+    setPaused(!!localSetting("pause." + record.storyId));
+    setSaveState("saved");
     setCurrentTaskId(null);
     setReadingIdea(record.result.input.customTheme || "");
     setReadingSeries("");
     historyPreviewOpenRef.current = true;
     setResult(record.result);
-    setSampleResult(null);
-    setOwnReadyNotice(false);
     setError(null);
     setGenerationStartedAtMs(null);
     setStep(summarizeIllustrationProgress(record.result.pages).status);
@@ -1248,7 +1255,6 @@ export default function HomeExperience({ initialLocale, featuredBooks, children 
     const illustrationStatus = summarizeIllustrationProgress(
       nextResult.pages,
     ).status;
-    if (sampleModalOpenRef.current && illustrationStatus === "ready") setOwnReadyNotice(true);
     setStep(illustrationStatus);
     setGenerationStartedAtMs(null);
     document.title = getStoryDocumentTitle(nextResult.pages);
@@ -1262,21 +1268,21 @@ export default function HomeExperience({ initialLocale, featuredBooks, children 
       setActiveTargetMomentId(null);
       replaceStoryUrl(nextResult.storyId);
     }
-    void localStoryRepository
-      .save({ result: nextResult })
-      .then(() => localStoryRepository.list())
-      .then(setHistoryRecords);
-    void localGrowthRepository
-      .list()
-      .then((records) => {
-        if (!records.some((record) => record.storyId === nextResult.storyId)) {
-          return undefined;
-        }
-        return localGrowthRepository.update(nextResult.storyId, {
-          story: nextResult,
-        });
-      })
-      .catch(() => undefined);
+    setSaveState("saving");
+    const save = writes.current.then(async () => {
+      const saved = await localStoryRepository.save({ result: nextResult });
+      const records = await localGrowthRepository.list();
+      if (records.some(record => record.storyId === nextResult.storyId)) {
+        await localGrowthRepository.update(nextResult.storyId, { story: saved.result });
+      }
+      if (writes.current === save) {
+        setSaveState("saved");
+        setHistoryRecords(await localStoryRepository.list());
+      }
+    }).catch(() => {
+      if (writes.current === save) setSaveState("error");
+    });
+    writes.current = save;
   }
 
   const remainingFreeGenerations = Math.max(
@@ -1287,7 +1293,6 @@ export default function HomeExperience({ initialLocale, featuredBooks, children 
     <WaitingLibraryShelf
       locale={locale} idea={result?.input.customTheme || readingIdea}
       featuredBooks={featuredBooks} selectedSeries={readingSeries} onSelectSeries={setReadingSeries}
-      onOpenSample={openSampleBook}
     />
   );
   const historyPanel = (
@@ -1385,7 +1390,7 @@ export default function HomeExperience({ initialLocale, featuredBooks, children 
         </header>
       ) : null}
 
-      {entryMode === "full" ? (
+      {step === "form" && entryMode === "full" ? (
         <section className="hero-shell">
           <div className="hero-grid">
             <div className="hero-copy">
@@ -1530,7 +1535,6 @@ export default function HomeExperience({ initialLocale, featuredBooks, children 
                   {growthVersionIntentError} <Link href="/me">返回成长书架</Link>
                 </div>
               ) : null}
-              {!personalizationEntry && !growthVersionPreset && !growthVersionIntentLoading ? <HomeGiftShowcase locale={locale} /> : null}
               {historyPanel}
               {!personalizationEntry && !growthVersionPreset && !growthVersionIntentLoading ? children : null}
             </>
@@ -1548,26 +1552,9 @@ export default function HomeExperience({ initialLocale, featuredBooks, children 
         ) : null}
 
         {step === "submitting" || step === "generating_text" ? (
-          <div className="generating-card">
-            <div className="generation-visual" aria-hidden="true">
-              <div className="spinner-orb" />
-              <div className="mini-book">
-                {Array.from({ length: 8 }).map((_, index) => (
-                  <span key={index} style={{ animationDelay: `${index * 0.12}s` }} />
-                ))}
-              </div>
-            </div>
-            <h2>
-              {step === "submitting"
-                ? text.submittingTitle
-                : text.textGeneratingTitle}
-            </h2>
-            <p>
-              {step === "submitting"
-                ? text.taskSubmittingDetail
-                : text.taskGeneratingDetail}
-            </p>
-            <p className="generation-save-note">{text.taskRecoveryHint}</p>
+          <div className="studio-shell">
+            <StoryWorkbench {...workspace} draft={draft} title={readingIdea} />
+            <div className="studio-meta"><span>{text.taskRecoveryHint}</span>
             {generationStartedAtMs !== null ? (
               <p className="generation-elapsed" role="status">
                 {locale === "zh"
@@ -1579,26 +1566,7 @@ export default function HomeExperience({ initialLocale, featuredBooks, children 
                     )}`}
               </p>
             ) : null}
-            <dl className="generation-facts" aria-live="polite">
-              <div>
-                <dt>{text.taskStatusLabel}</dt>
-                <dd>
-                  {step === "submitting"
-                    ? text.taskStatusSubmitting
-                    : text.taskStatusWriting}
-                </dd>
-              </div>
-              <div>
-                <dt>{text.taskNextLabel}</dt>
-                <dd>{text.taskNextImages}</dd>
-              </div>
-              {activeTaskId ? (
-                <div>
-                  <dt>{text.taskIdLabel}</dt>
-                  <dd className="generation-task-id">{activeTaskId}</dd>
-                </div>
-              ) : null}
-            </dl>
+            </div>
             {error ? (
               <div className="generation-retry-note" role="status">
                 {error}
@@ -1626,54 +1594,18 @@ export default function HomeExperience({ initialLocale, featuredBooks, children 
 
         {shouldMountBookPreview(step, Boolean(result)) && result ? (
           <>
-            {growthSavedChild ? (
-              <div className="growth-save-banner" role="status">
-                <div>
-                  <strong>
-                    {growthSavedChild.versionAdded
-                      ? locale === "zh"
-                        ? `已加入${growthSavedChild.childName}的同一成长时刻`
-                        : `Added to ${growthSavedChild.childName}'s existing Moment`
-                      : locale === "zh"
-                        ? `已加入${growthSavedChild.childName}的成长记录`
-                        : `Saved to ${growthSavedChild.childName}'s growth record`}
-                  </strong>
-                  <span>
-                    {growthSavedChild.versionAdded
-                      ? locale === "zh"
-                        ? `这是第 ${growthSavedChild.versionCount || 1} 个绘本版本；真实事实、备注和现场照片没有被覆盖。`
-                        : `This is storybook version ${growthSavedChild.versionCount || 1}; the real facts, note, and photos were not overwritten.`
-                      : locale === "zh"
-                        ? "插图完成后会继续自动更新这条记录。"
-                        : "This record will keep updating as the illustrations finish."}
-                  </span>
-                </div>
-                <Link
-                  href={getGrowthTimelineHref({
-                    ...growthSavedChild,
-                    // Existing in-memory result screens from before this
-                    // change do not yet carry a Moment id. For a newly
-                    // created Moment its id is the story id, so retain a
-                    // useful direct path through a hot reload as well.
-                    momentId: growthSavedChild.momentId || result.storyId,
-                  })}
-                >
-                  {locale === "zh" ? "查看时间轴" : "Open timeline"}
-                </Link>
-              </div>
-            ) : null}
             {growthSaveError ? (
               <div className="growth-save-banner growth-save-banner-error" role="alert">
                 <span>{growthSaveError}</span>
               </div>
             ) : null}
             <BookPreview
+              key={result.storyId}
+              workspace={workspace}
               result={result}
               variant="own"
               waitingLibrary={waitingLibrary}
               onResultUpdate={handleResultUpdate}
-              sampleBooks={SAMPLE_BOOKS}
-              onOpenSample={(sample) => openSampleBook(sample, "preview")}
               onBack={handlePreviewBack}
             />
           </>
@@ -1681,40 +1613,6 @@ export default function HomeExperience({ initialLocale, featuredBooks, children 
 
       </section>
 
-      {sampleResult ? (
-        <div
-          className="sample-modal-backdrop"
-          role="presentation"
-          onClick={handleSampleBack}
-        >
-          <div
-            className="sample-modal"
-            role="dialog"
-            aria-modal="true"
-            aria-label={sampleResult.coverTitle}
-            onClick={(event) => event.stopPropagation()}
-          >
-            {ownReadyNotice && result ? (
-              <div className="own-ready-banner" role="status">
-                <strong>{text.ownReadyTitle}</strong>
-                <button type="button" className="cta-btn" onClick={showOwnResult}>
-                  {text.ownReadyAction}
-                </button>
-              </div>
-            ) : null}
-            <BookPreview
-              result={sampleResult}
-              variant="sample"
-              backLabel={
-                sampleReturnMode === "preview"
-                  ? text.backToOwnPreview
-                  : text.backToGenerating
-              }
-              onBack={handleSampleBack}
-            />
-          </div>
-        </div>
-      ) : null}
     </main>
   );
 }
