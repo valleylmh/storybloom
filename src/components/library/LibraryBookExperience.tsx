@@ -15,6 +15,12 @@ import {
   type SeriesPlayerPhase,
   type SeriesPlayerState,
 } from "@/lib/reader/series-audio-player";
+import {
+  formatSleepTimerStatusText,
+  sleepTimer,
+  sleepTimerAllowsBedtimeContinuous,
+  type SleepTimerState,
+} from "@/lib/reader/sleep-timer";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { MoonStars, X } from "@phosphor-icons/react";
@@ -126,6 +132,9 @@ export default function LibraryBookExperience({
   const [playbackPositionMs, setPlaybackPositionMs] = useState(0);
   const [playbackDurationMs, setPlaybackDurationMs] = useState(0);
   const [bedtimeMode, setBedtimeMode] = useState(false);
+  const [sleepTimerState, setSleepTimerState] = useState<SleepTimerState>(() =>
+    sleepTimer.getState(),
+  );
   const progressRef = useRef<ReadingProgressRecord | null>(null);
   const lastSavedFingerprintRef = useRef("");
   const bedtimeExitButtonRef = useRef<HTMLButtonElement>(null);
@@ -136,6 +145,13 @@ export default function LibraryBookExperience({
   progressReadyRef.current = progressReady;
   const bedtimeModeRef = useRef(bedtimeMode);
   bedtimeModeRef.current = bedtimeMode;
+  const effectiveContinuous =
+    playlist.length > 1 &&
+    (bedtimeMode
+      ? sleepTimerAllowsBedtimeContinuous(sleepTimerState)
+      : continuousPlayback);
+  const effectiveContinuousRef = useRef(effectiveContinuous);
+  effectiveContinuousRef.current = effectiveContinuous;
   const continuousPlaybackRef = useRef(continuousPlayback);
   continuousPlaybackRef.current = continuousPlayback;
   const languageModeRef = useRef(languageMode);
@@ -339,6 +355,18 @@ export default function LibraryBookExperience({
   }, [contentId, router]);
 
   useEffect(() => {
+    setSleepTimerState(sleepTimer.getState());
+    const unsubState = sleepTimer.subscribe(setSleepTimerState);
+    const unsubExpired = sleepTimer.onDurationExpired(() => {
+      setPendingUpcoming(null);
+    });
+    return () => {
+      unsubState();
+      unsubExpired();
+    };
+  }, []);
+
+  useEffect(() => {
     if (!bedtimeMode) return;
     const previousOverflow = document.body.style.overflow;
     document.body.style.overflow = "hidden";
@@ -511,8 +539,7 @@ export default function LibraryBookExperience({
   const handleBookFinished = useCallback((): boolean => {
     if (
       !progressReadyRef.current ||
-      bedtimeModeRef.current ||
-      !continuousPlaybackRef.current
+      !effectiveContinuousRef.current
     ) {
       return false;
     }
@@ -570,8 +597,7 @@ export default function LibraryBookExperience({
     if (seriesAudioPlayer.ownsBook(contentId)) return;
     if (
       !progressReady ||
-      bedtimeMode ||
-      !continuousPlayback ||
+      !effectiveContinuous ||
       playbackStatus !== "ended" ||
       pageIndex !== pages.length - 1
     ) {
@@ -595,6 +621,7 @@ export default function LibraryBookExperience({
     bedtimeMode,
     contentId,
     continuousPlayback,
+    effectiveContinuous,
     languageMode,
     pageIndex,
     pages.length,
@@ -661,7 +688,11 @@ export default function LibraryBookExperience({
               <MoonStars aria-hidden="true" weight="fill" />
               <span>
                 <strong>{title}</strong>
-                <small>低刺激显示 · 读完整本后停止，不会自动进入下一本</small>
+                <small>
+                  {sleepTimerState.mode !== "off"
+                    ? `低刺激显示 · ${formatSleepTimerStatusText(sleepTimerState)}`
+                    : "低刺激显示 · 读完整本后停止，不会自动进入下一本"}
+                </small>
               </span>
             </div>
             <button
@@ -682,7 +713,7 @@ export default function LibraryBookExperience({
             key={storyKey}
             autoStart={autoStart && progressReady}
             continuousPlayback={continuousPlayback}
-            continuousActive={continuousPlayback && !bedtimeMode && playlist.length > 1}
+            continuousActive={effectiveContinuous}
             onContinuousPlaybackChange={playlist.length > 1 && !bedtimeMode ? handleContinuousPlaybackChange : undefined}
             chineseAudio={chineseAudio}
             pages={pages}
@@ -715,6 +746,7 @@ export default function LibraryBookExperience({
         </section>
 
         <LibraryBookReader
+          optimizeShelfLoad={contentType === "library"}
           title={title}
           pages={pages}
           accent={accent}

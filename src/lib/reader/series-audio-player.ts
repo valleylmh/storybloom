@@ -40,6 +40,12 @@ import {
   updateMediaSession,
   updateMediaSessionPosition,
 } from "@/lib/reader/shared-audio-element";
+import {
+  SLEEP_TIMER_BOOKS_DONE_MESSAGE,
+  SLEEP_TIMER_TRIGGERED_MESSAGE,
+  sleepTimer as globalSleepTimer,
+  type SleepTimerController,
+} from "@/lib/reader/sleep-timer";
 import type { StoryPage } from "@/types";
 
 const CLOUD_REQUEST_TIMEOUT_MS = 45_000;
@@ -131,6 +137,7 @@ export type SeriesAudioPlayerDeps = {
   saveProgress: (record: ReadingProgressRecord) => Promise<unknown>;
   fetchImpl?: typeof fetch;
   announcementWatchdogMs: number;
+  sleepTimer: SleepTimerController;
 };
 
 const INITIAL_STATE: SeriesPlayerState = {
@@ -177,6 +184,7 @@ const DEFAULT_DEPS: SeriesAudioPlayerDeps = {
   getProgress: getReadingProgress,
   saveProgress: saveReadingProgress,
   announcementWatchdogMs: 6_000,
+  sleepTimer: globalSleepTimer,
 };
 
 function clampRatio(value: number) {
@@ -237,6 +245,9 @@ export class SeriesAudioPlayer {
 
   constructor(deps: Partial<SeriesAudioPlayerDeps> = {}) {
     this.deps = { ...DEFAULT_DEPS, ...deps };
+    this.deps.sleepTimer.onDurationExpired(() => {
+      this.pauseForSleepTimer();
+    });
   }
 
   getState(): SeriesPlayerState {
@@ -376,6 +387,7 @@ export class SeriesAudioPlayer {
 
   syncVisibility() {
     this.transport?.sync();
+    this.deps.sleepTimer.syncClock();
   }
 
   startBook(input: {
@@ -389,6 +401,7 @@ export class SeriesAudioPlayer {
     preferCloudTts?: boolean;
   }): boolean {
     if (!input.book.chineseAudio) return false;
+    this.deps.sleepTimer.clearTriggeredNotice();
     this.playlist = input.playlist;
     this.preferCloudTts = input.preferCloudTts ?? true;
     this.activePages = null;
@@ -415,6 +428,7 @@ export class SeriesAudioPlayer {
     onBookFinished?: () => boolean;
   }): boolean {
     if (!input.pages.length) return false;
+    this.deps.sleepTimer.clearTriggeredNotice();
     this.playlist = input.playlist;
     this.currentBookItem = input.book;
     this.activePages = input.pages;
@@ -531,6 +545,8 @@ export class SeriesAudioPlayer {
         autoAdvance: () => this.state.autoAdvance,
         position: (index, positionMs, durationMs) => {
           if (this.sessionId !== currentSession) return;
+          this.deps.sleepTimer.syncClock();
+          if (this.sessionId !== currentSession || this.state.phase === "paused") return;
           const pageChanged = this.state.pageIndex !== index;
           this.state.pageIndex = index;
           this.state.positionMs = positionMs;
@@ -909,6 +925,8 @@ export class SeriesAudioPlayer {
     };
     audio.ontimeupdate = () => {
       if (this.sessionId !== currentSession) return;
+      this.deps.sleepTimer.syncClock();
+      if (this.sessionId !== currentSession || this.state.phase === "paused") return;
       const sec = Math.floor(audio.currentTime);
       if (sec === this.lastPerPageSecond) return;
       this.lastPerPageSecond = sec;
@@ -965,6 +983,18 @@ export class SeriesAudioPlayer {
 
       if (pageIndex === totalPages - 1) {
         this.persistBookProgress(book.id, pageIndex, totalPages, 0, true, mode);
+        if (this.deps.sleepTimer.consumeBookCompleted()) {
+          this.state.phase = "ended";
+          this.state.positionMs = 0;
+          this.state.bookProgressRatio = 1;
+          this.state.pendingTarget = null;
+          this.state.announcementText = null;
+          this.state.announcementPlaying = false;
+          this.state.message = SLEEP_TIMER_BOOKS_DONE_MESSAGE;
+          this.deps.clearMediaSession();
+          this.emit();
+          return;
+        }
         if (this.claimedBookId === book.id && this.perPageFinishedHandler) {
           const handedOff = this.perPageFinishedHandler();
           if (handedOff) return;
@@ -1054,6 +1084,20 @@ export class SeriesAudioPlayer {
     }
 
     this.persistBookProgress(book.id, endedPageIndex, totalPages, 0, true, "zh");
+
+    if (this.deps.sleepTimer.consumeBookCompleted()) {
+      this.state.phase = "ended";
+      this.state.pageIndex = endedPageIndex;
+      this.state.positionMs = 0;
+      this.state.bookProgressRatio = 1;
+      this.state.pendingTarget = null;
+      this.state.announcementText = null;
+      this.state.announcementPlaying = false;
+      this.state.message = SLEEP_TIMER_BOOKS_DONE_MESSAGE;
+      this.deps.clearMediaSession();
+      this.emit();
+      return;
+    }
 
     const upcoming = this.state.continuousPlayback
       ? nextSeriesBook(this.playlist, book.id)
@@ -1250,6 +1294,8 @@ export class SeriesAudioPlayer {
         autoAdvance: () => this.state.autoAdvance,
         position: (index, positionMs, durationMs) => {
           if (this.sessionId !== currentSession) return;
+          this.deps.sleepTimer.syncClock();
+          if (this.sessionId !== currentSession || this.state.phase === "paused") return;
           if (!promoted) promoteToUpcoming();
           const pageChanged = this.state.pageIndex !== index;
           this.state.pageIndex = index;
@@ -1719,6 +1765,65 @@ export class SeriesAudioPlayer {
     this.emit();
   }
 
+  pauseForSleepTimer() {
+    if (
+      this.state.phase === "idle" ||
+      this.state.phase === "ended" ||
+      this.state.phase === "error"
+    ) {
+      return;
+    }
+
+    const audio = this.deps.getAudio();
+
+    if (
+      this.state.phase === "announcing" ||
+      this.state.handoffOnly ||
+      this.state.pendingTarget
+    ) {
+      this.sessionId += 1;
+      this.clearAnnouncementWatchdog();
+      this.resumingAnnouncement = false;
+      this.handoffTargetId = null;
+      this.handoffListeners.clear();
+      this.detachTransport();
+      this.deps.markPreparedBundleActive(null);
+      if (audio) audio.pause();
+      const wasHandoff = this.state.handoffOnly;
+      this.state = wasHandoff
+        ? {
+            ...INITIAL_STATE,
+            continuousPlayback: this.state.continuousPlayback,
+            autoAdvance: this.state.autoAdvance,
+          }
+        : {
+            ...this.state,
+            phase: "ended",
+            pendingTarget: null,
+            announcementText: null,
+            announcementPlaying: false,
+            handoffOnly: false,
+            message: SLEEP_TIMER_TRIGGERED_MESSAGE,
+          };
+      this.deps.clearMediaSession();
+      this.emit();
+      return;
+    }
+
+    this.state.phase = "paused";
+    this.state.message = SLEEP_TIMER_TRIGGERED_MESSAGE;
+    if (audio) {
+      if (Number.isFinite(audio.currentTime)) {
+        this.state.positionMs = audio.currentTime * 1000;
+      }
+      audio.pause();
+    }
+    if (this.currentBookItem) {
+      this.syncBookMediaSession(this.currentBookItem, "paused");
+    }
+    this.emit();
+  }
+
   pause() {
     if (
       this.state.phase !== "playing" &&
@@ -1738,6 +1843,7 @@ export class SeriesAudioPlayer {
 
   async resume() {
     if (this.state.phase !== "paused") return;
+    this.deps.sleepTimer.clearTriggeredNotice();
     const audio = this.deps.getAudio();
     if (!audio?.src || this.perPageAudioDirty) {
       this.perPageAudioDirty = false;
@@ -1867,6 +1973,7 @@ export class SeriesAudioPlayer {
   }
 
   stop() {
+    this.deps.sleepTimer.clear();
     this.clearAnnouncementWatchdog();
     this.sessionId += 1;
     this.resumingAnnouncement = false;

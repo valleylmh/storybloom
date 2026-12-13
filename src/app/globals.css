@@ -5417,6 +5417,10 @@ img {
   max-height: min(92dvh, 820px);
 }
 
+.story-video-dialog-landscape {
+  width: min(880px, 100%);
+}
+
 .story-video-dialog-body {
   display: grid;
   min-height: 0;
@@ -5434,6 +5438,12 @@ img {
   background: #2f241d;
   object-fit: contain;
   box-shadow: 0 18px 42px rgba(47, 36, 29, 0.16);
+}
+
+.story-video-dialog-landscape .story-video-dialog-body video {
+  width: 100%;
+  max-height: min(62dvh, 520px);
+  aspect-ratio: 16 / 9;
 }
 
 .preview-custom-order {
@@ -7600,28 +7610,141 @@ img {
 /* ── Footer ── */
 .site-footer {
   margin-top: 64px;
-  padding: 28px 36px;
-  border-top: 1px solid var(--line);
-  text-align: center;
-}
-
-.footer-inner {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 24px;
-  flex-wrap: wrap;
-  font-size: 0.86rem;
+  padding: 40px 24px 28px;
+  border-top: 1px solid #e7decb;
+  background: rgba(255, 252, 246, 0.55);
   color: var(--muted);
 }
 
-.footer-link {
-  color: var(--muted);
+.footer-shell {
+  width: min(1040px, 100%);
+  margin: 0 auto;
+  display: grid;
+  gap: 28px;
+}
+
+.footer-main {
+  display: grid;
+  grid-template-columns: minmax(200px, 280px) minmax(0, 1fr);
+  gap: 28px 48px;
+  align-items: start;
+}
+
+.footer-brand {
+  display: grid;
+  gap: 8px;
+  text-align: left;
+}
+
+.footer-wordmark {
+  display: inline-block;
+  width: fit-content;
+  color: #2d261e;
+  font-family: Georgia, "Songti SC", "Noto Serif SC", serif;
+  font-size: 1.15rem;
+  font-weight: 700;
+  letter-spacing: -0.01em;
   text-decoration: none;
 }
 
+.footer-tagline {
+  margin: 0;
+  color: #7d705f;
+  font-size: 0.84rem;
+  line-height: 1.65;
+}
+
+.footer-columns {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 20px 28px;
+  text-align: left;
+}
+
+.footer-column {
+  display: grid;
+  align-content: start;
+  gap: 10px;
+}
+
+.footer-heading {
+  margin: 0;
+  color: #3a3228;
+  font-size: 0.8rem;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+}
+
+.footer-column ul {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 8px;
+}
+
+.footer-link {
+  color: #766959;
+  font-size: 0.84rem;
+  line-height: 1.5;
+  text-decoration: none;
+  transition: color 0.15s ease;
+}
+
 .footer-link:hover {
-  color: var(--accent-dark);
+  color: #285243;
+}
+
+.footer-bottom {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px 24px;
+  flex-wrap: wrap;
+  padding-top: 18px;
+  border-top: 1px solid #ebe2d2;
+  font-size: 0.8rem;
+  color: #8b7e6d;
+}
+
+.footer-legal {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px 18px;
+}
+
+.footer-legal .footer-link {
+  font-size: 0.8rem;
+  color: #8b7e6d;
+}
+
+.footer-legal .footer-link:hover {
+  color: #285243;
+}
+
+@media (max-width: 760px) {
+  .site-footer {
+    margin-top: 44px;
+    padding: 32px 20px 24px;
+  }
+
+  .footer-main {
+    grid-template-columns: 1fr;
+    gap: 24px;
+  }
+
+  .footer-columns {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 16px;
+  }
+}
+
+@media (max-width: 480px) {
+  .footer-columns {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 20px 16px;
+  }
 }
 
 /* ── Library (/library 绘本馆) ── */
@@ -8498,12 +8621,66 @@ a.library-book-card:hover {
   box-shadow: none;
 }
 
+.library-book-experience-bedtime .library-narration-tools {
+  position: relative;
+  z-index: 8;
+}
+
 .library-book-experience-bedtime .library-narration-panel {
   position: relative;
   grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
   gap: 8px;
   padding: 10px;
   border-radius: 16px;
+}
+
+.library-book-experience-bedtime .library-playback-main-actions {
+  display: flex;
+  flex-wrap: nowrap;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  min-width: 0;
+}
+
+.library-book-experience-bedtime .library-playback-main-actions .library-playback-primary {
+  flex: 0 0 auto;
+  width: 48px;
+  height: 48px;
+  min-height: 48px;
+  padding: 0;
+  gap: 0;
+  border-radius: 50%;
+}
+
+.library-book-experience-bedtime .library-playback-primary-label {
+  display: none;
+}
+
+.library-book-experience-bedtime .library-playback-secondary-actions .library-playback-replay-btn {
+  display: none;
+}
+
+.library-book-experience-bedtime .library-reader-icon-btn {
+  width: 44px;
+  height: 44px;
+  flex: 0 0 auto;
+  border-color: rgba(225, 231, 222, 0.18);
+  background: rgba(238, 232, 218, 0.08);
+  color: #e4ded0;
+}
+
+.library-book-experience-bedtime .library-reader-icon-btn:hover:not(:disabled) {
+  background: rgba(238, 232, 218, 0.15);
+  color: #fff;
+  transform: none;
+}
+
+.library-book-experience-bedtime .library-sleep-timer-trigger.is-active {
+  width: 44px;
+  height: 44px;
+  padding: 0;
 }
 
 .library-book-experience-bedtime .library-narration-heading {
@@ -8551,11 +8728,12 @@ a.library-book-card:hover {
 .library-book-experience-bedtime
   .library-playback-secondary-actions
   .secondary-btn {
-  width: 48px;
-  min-height: 48px;
+  width: 44px;
+  height: 44px;
+  min-height: 44px;
   gap: 0;
   padding: 0;
-  border-radius: 14px;
+  border-radius: 50%;
   font-size: 0;
 }
 
@@ -11052,6 +11230,10 @@ a.library-book-card:hover {
     text-align: center;
   }
 
+  body:has(.analytics-consent-banner) .family-platform-nav {
+    display: none;
+  }
+
   .family-platform-nav {
     position: fixed;
     z-index: 70;
@@ -11066,6 +11248,11 @@ a.library-book-card:hover {
     background: rgba(255, 250, 244, 0.94);
     box-shadow: 0 16px 42px rgba(47, 36, 29, 0.2);
     backdrop-filter: blur(18px);
+  }
+
+  /* Leave a touch target beside the local Next.js developer button. */
+  body:has(nextjs-portal) .family-platform-nav {
+    padding-left: 50px;
   }
 
   .family-platform-nav a {
@@ -11945,12 +12132,60 @@ a.library-book-card:hover {
     width: 100%;
   }
 
+  .library-book-experience-bedtime .library-narration-panel {
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 6px;
+    padding: 8px 10px;
+  }
+
+  .library-book-experience-bedtime .library-playback-main-actions {
+    justify-content: flex-start;
+    gap: 6px;
+  }
+
+  .library-book-experience-bedtime .library-playback-main-actions .library-playback-primary {
+    width: 44px;
+    height: 44px;
+    min-height: 44px;
+  }
+
+  .library-book-experience-bedtime .library-reader-icon-btn {
+    width: 40px;
+    height: 40px;
+  }
+
+  .library-book-experience-bedtime .library-sleep-timer-trigger.is-active {
+    width: 40px;
+    height: 40px;
+    padding: 0;
+  }
+
+  .library-book-experience-bedtime .library-sleep-timer,
+  .library-book-experience-bedtime .library-book-playlist {
+    position: static;
+  }
+
+  .library-book-experience-bedtime .library-sleep-timer-popover,
+  .library-book-experience-bedtime .library-book-playlist nav {
+    left: 0;
+    right: 0;
+    top: calc(100% + 8px);
+    width: auto;
+  }
+
   .library-book-experience-bedtime .library-narration-heading {
     align-items: center;
   }
 
   .library-book-experience-bedtime .library-playback-secondary-actions {
-    grid-template-columns: 1fr 1fr;
+    display: flex;
+    width: auto;
+  }
+
+  .library-book-experience-bedtime .library-playback-secondary-actions .secondary-btn {
+    width: 40px;
+    height: 40px;
+    min-height: 40px;
   }
 
   .library-narration-panel {
@@ -11961,7 +12196,6 @@ a.library-book-card:hover {
     align-items: flex-start;
   }
 
-  .library-playback-primary,
   .library-playback-secondary-actions,
   .library-playback-secondary-actions .secondary-btn {
     width: 100%;
@@ -12273,14 +12507,288 @@ a.library-book-card:hover {
 .library-book-playlist a:hover { background: #f6efe6; }
 .library-book-playlist small { flex-shrink: 0; font-size: .75rem; }
 
-.library-playback-main-actions { display: flex; align-items: center; gap: 10px; }
-.library-playback-main-actions .library-playback-primary { flex: 1; }
+.library-playback-main-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+.library-playback-main-actions .library-playback-primary {
+  flex: 1 1 160px;
+  width: auto;
+  min-width: 0;
+}
 
 .library-playlist-cover { position: relative; display: grid; place-items: center; width: 64px; height: 64px; flex: 0 0 64px; overflow: hidden; border-radius: 10px; background: #f1e3d2; color: #785c43; font-size: 24px; }
 .library-playlist-cover img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
 .library-playlist-cover img[hidden] { display: none; }
 .library-playlist-copy { display: flex; flex: 1; min-width: 0; flex-direction: column; gap: 4px; overflow-wrap: anywhere; }
 .library-playlist-copy small { color: #96623d; }
+
+/* Sleep timer control (toolbar, bedtime panel & global mini player) */
+.library-sleep-timer {
+  position: relative;
+  flex: 0 0 auto;
+}
+.library-sleep-timer > summary {
+  cursor: pointer;
+  list-style: none;
+}
+.library-sleep-timer > summary::-webkit-details-marker {
+  display: none;
+}
+.library-sleep-timer-trigger.is-active {
+  display: inline-flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  width: 40px;
+  height: 40px;
+  padding: 0;
+  border-radius: 50%;
+  border-color: rgba(217, 93, 52, 0.42);
+  background: #fff0e2;
+  color: #d95d34;
+  box-shadow: 0 0 0 3px rgba(223, 109, 71, 0.12);
+}
+.library-sleep-timer-trigger.is-active svg {
+  width: 16px;
+  height: 16px;
+}
+.library-sleep-timer[open] > .library-sleep-timer-trigger {
+  border-color: rgba(217, 93, 52, 0.42);
+  background: #fff0e2;
+  color: #d95d34;
+}
+.library-sleep-timer-badge {
+  font-size: 9.5px;
+  font-weight: 700;
+  line-height: 1;
+  letter-spacing: -0.02em;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.library-sleep-timer-trigger-mini {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  min-width: 34px;
+  height: 34px;
+  padding: 0 8px;
+  border: 1px solid rgba(102, 73, 54, 0.14);
+  border-radius: 999px;
+  background: rgba(255, 253, 249, 0.85);
+  color: #5b4d42;
+  transition: background 160ms ease, color 160ms ease, border-color 160ms ease;
+}
+.library-sleep-timer-trigger-mini svg {
+  width: 17px;
+  height: 17px;
+  flex-shrink: 0;
+}
+.library-sleep-timer-trigger-mini:hover {
+  background: #f5ebe0;
+  color: #87472e;
+}
+.library-sleep-timer-trigger-mini.is-active {
+  padding: 0 10px 0 8px;
+  border-color: rgba(190, 85, 48, 0.36);
+  background: #faecdd;
+  color: #87472e;
+}
+.library-sleep-timer-popover {
+  position: absolute;
+  z-index: 45;
+  top: calc(100% + 8px);
+  right: 0;
+  display: grid;
+  width: min(296px, calc(100vw - 36px));
+  gap: 10px;
+  padding: 14px;
+  border: 1px solid #e4d9cc;
+  border-radius: 16px;
+  background: #fffdf8;
+  color: #45382c;
+  box-shadow: 0 14px 38px rgba(48, 45, 40, 0.16);
+}
+.library-sleep-timer-mini .library-sleep-timer-popover {
+  top: auto;
+  bottom: calc(100% + 10px);
+  right: 0;
+}
+.library-sleep-timer-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+.library-sleep-timer-head-copy {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+.library-sleep-timer-head strong {
+  font-size: 0.88rem;
+  color: #3a2f26;
+}
+.library-sleep-timer-status {
+  font-size: 0.74rem;
+  color: #87472e;
+  font-variant-numeric: tabular-nums;
+}
+.library-sleep-timer-switch {
+  position: relative;
+  display: inline-flex;
+  flex: 0 0 auto;
+  align-items: center;
+  width: 42px;
+  height: 24px;
+  padding: 2px;
+  border: 0;
+  border-radius: 999px;
+  background: #d8cec3;
+  cursor: pointer;
+  transition: background-color 180ms ease;
+}
+.library-sleep-timer-switch.is-on {
+  background: #d95d34;
+}
+.library-sleep-timer-switch-thumb {
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  background: #fff;
+  box-shadow: 0 1px 4px rgba(48, 45, 40, 0.24);
+  transition: transform 180ms ease;
+}
+.library-sleep-timer-switch.is-on .library-sleep-timer-switch-thumb {
+  transform: translateX(18px);
+}
+.library-sleep-timer-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+.library-sleep-timer-option {
+  display: inline-flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  min-height: 38px;
+  padding: 7px 11px;
+  border: 1px solid rgba(102, 73, 54, 0.15);
+  border-radius: 11px;
+  background: #fff;
+  color: #4a3d33;
+  font: inherit;
+  font-size: 0.82rem;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background 140ms ease, border-color 140ms ease, color 140ms ease;
+}
+.library-sleep-timer-option:hover {
+  background: #f8f1e7;
+  border-color: rgba(156, 104, 77, 0.4);
+}
+.library-sleep-timer-option.is-selected {
+  border-color: #b45a38;
+  background: #faecdd;
+  color: #7d3a21;
+}
+.library-sleep-timer-option svg {
+  width: 14px;
+  height: 14px;
+  flex-shrink: 0;
+}
+.library-sleep-timer-hint {
+  margin: 0;
+  font-size: 0.74rem;
+  line-height: 1.45;
+  color: #7c6f63;
+}
+.library-sleep-timer-clear {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  min-height: 34px;
+  padding: 6px 12px;
+  border: 1px solid rgba(135, 71, 46, 0.24);
+  border-radius: 10px;
+  background: transparent;
+  color: #87472e;
+  font: inherit;
+  font-size: 0.78rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+.library-sleep-timer-clear:hover {
+  background: #f9efe4;
+}
+.library-sleep-timer-notice {
+  grid-column: 1 / -1;
+  justify-self: center;
+  padding: 6px 14px;
+  border-radius: 999px;
+  border: 1px solid rgba(156, 104, 77, 0.25);
+  background: #fbf3e9;
+  color: #7a452d;
+  font-size: 0.78rem;
+  font-weight: 600;
+}
+.library-book-experience-bedtime .library-sleep-timer-trigger.is-active,
+.library-book-experience-bedtime .library-sleep-timer[open] > .library-sleep-timer-trigger {
+  border-color: rgba(243, 198, 119, 0.5);
+  background: rgba(243, 198, 119, 0.16);
+  color: #f3c677;
+  box-shadow: 0 0 0 3px rgba(243, 198, 119, 0.12);
+}
+.library-book-experience-bedtime .library-sleep-timer-trigger.is-active svg {
+  width: 17px;
+  height: 17px;
+  filter: drop-shadow(0 0 5px rgba(243, 198, 119, 0.45));
+}
+.library-book-experience-bedtime .library-sleep-timer-popover {
+  border-color: rgba(225, 231, 222, 0.18);
+  background: #1f2927;
+  color: #eee8da;
+  box-shadow: 0 18px 46px rgba(0, 0, 0, 0.45);
+}
+.library-book-experience-bedtime .library-sleep-timer-head strong {
+  color: #f3ede0;
+}
+.library-book-experience-bedtime .library-sleep-timer-status {
+  color: #a8c0b7;
+}
+.library-book-experience-bedtime .library-sleep-timer-option {
+  border-color: rgba(225, 231, 222, 0.16);
+  background: rgba(255, 255, 255, 0.05);
+  color: #e5dfd1;
+}
+.library-book-experience-bedtime .library-sleep-timer-option:hover {
+  background: rgba(127, 155, 145, 0.16);
+}
+.library-book-experience-bedtime .library-sleep-timer-option.is-selected {
+  border-color: #8fb0a4;
+  background: rgba(127, 155, 145, 0.28);
+  color: #f4f7f5;
+}
+.library-book-experience-bedtime .library-sleep-timer-hint {
+  color: #a9b4ae;
+}
+.library-book-experience-bedtime .library-sleep-timer-switch {
+  background: rgba(225, 231, 222, 0.22);
+}
+.library-book-experience-bedtime .library-sleep-timer-switch.is-on {
+  background: #d8a24c;
+}
+.library-book-experience-bedtime .library-sleep-timer-switch-thumb {
+  background: #f8f5ee;
+}
 
 /* Desktop reading uses thumbnails and keyboard navigation. */
 @media (min-width: 721px) {
@@ -12422,3 +12930,18 @@ body:has(.global-mini-audio-player-bar) .site-footer {
 
 .library-series-view-all { flex-shrink: 0; padding: 12px 0; color: #456849; font-size: 13px; text-decoration: none; }
 .home-language-toggle { display: inline-flex; align-items: center; justify-content: center; text-decoration: none; }
+
+/* One creative surface for both in-progress and saved personal books. */
+.page-shell:has(.studio-shell) { width:min(1160px,calc(100% - 48px)); padding-top:18px; }
+.page-shell .content-shell:has(.studio-shell) { margin-top:0; gap:10px; }
+.studio-shell { width:100%; min-width:0; }
+
+/* Keep the creation surface clear without recording a consent preference. */
+html:has(#story-cast-title), body:has(#story-cast-title) { overflow: hidden; }
+body:has(#story-cast-title, .studio-shell) .analytics-consent-banner,
+body:has(#story-cast-title, .studio-shell) .family-platform-nav { display:none; }
+.studio-meta { display:flex; align-items:center; justify-content:center; gap:10px; color:var(--muted); font-size:12px; margin-top:10px; }
+.studio-meta .generation-elapsed { margin:0; font-size:12px; flex-shrink:0; }
+@media(max-width:650px){
+  .page-shell:has(.studio-shell) { width:calc(100% - 30px); padding:12px 0 110px; }
+}

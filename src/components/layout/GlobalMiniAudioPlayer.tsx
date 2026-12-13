@@ -7,6 +7,7 @@ import {
   ArrowClockwise,
   BookOpenText,
   CaretDown,
+  Check,
   ListBullets,
   Pause,
   Play,
@@ -14,6 +15,7 @@ import {
   SkipForward,
   SpeakerHigh,
   SpinnerGap,
+  Timer,
   X,
 } from "@phosphor-icons/react";
 import { CONTINUOUS_PLAYBACK_STORAGE_KEY } from "@/lib/reader/continuous-playback";
@@ -22,6 +24,16 @@ import {
   shouldShowMiniAudioPlayer,
   type SeriesPlayerState,
 } from "@/lib/reader/series-audio-player";
+import {
+  formatSleepTimerCompact,
+  formatSleepTimerStatusText,
+  SLEEP_TIMER_BOOKS_DONE_MESSAGE,
+  SLEEP_TIMER_OPTIONS,
+  SLEEP_TIMER_TRIGGERED_MESSAGE,
+  sleepTimer,
+  type SleepTimerPresetId,
+  type SleepTimerState,
+} from "@/lib/reader/sleep-timer";
 import styles from "./GlobalMiniAudioPlayer.module.css";
 
 type DisplayMode = "bar" | "bubble";
@@ -35,14 +47,24 @@ export default function GlobalMiniAudioPlayer() {
   const [playerState, setPlayerState] = useState<SeriesPlayerState | null>(null);
   const [displayMode, setDisplayMode] = useState<DisplayMode>("bar");
   const [playlistOpen, setPlaylistOpen] = useState(false);
+  const [sleepTimerOpen, setSleepTimerOpen] = useState(false);
+  const [sleepTimerState, setSleepTimerState] = useState<SleepTimerState>(() =>
+    sleepTimer.getState(),
+  );
   const previousPhaseRef = useRef<SeriesPlayerState["phase"]>("idle");
   const activeItemRef = useRef<HTMLLIElement>(null);
+
+  useEffect(() => {
+    setSleepTimerState(sleepTimer.getState());
+    return sleepTimer.subscribe(setSleepTimerState);
+  }, []);
 
   useEffect(() => {
     const apply = (next: SeriesPlayerState) => {
       if (next.phase === "idle") {
         setDisplayMode("bar");
         setPlaylistOpen(false);
+        setSleepTimerOpen(false);
       } else if (previousPhaseRef.current === "idle") {
         setDisplayMode("bar");
       }
@@ -55,24 +77,28 @@ export default function GlobalMiniAudioPlayer() {
 
   useEffect(() => {
     setPlaylistOpen(false);
+    setSleepTimerOpen(false);
   }, [pathname]);
 
   useEffect(() => {
-    if (!playlistOpen) return;
+    if (!playlistOpen && !sleepTimerOpen) return;
     const handleKeyDown = (event: KeyboardEvent) => {
       if (event.key === "Escape") {
         setPlaylistOpen(false);
+        setSleepTimerOpen(false);
       }
     };
     window.addEventListener("keydown", handleKeyDown);
-    const scrollTimer = window.setTimeout(() => {
-      activeItemRef.current?.scrollIntoView?.({ block: "nearest" });
-    }, 0);
+    const scrollTimer = playlistOpen
+      ? window.setTimeout(() => {
+          activeItemRef.current?.scrollIntoView?.({ block: "nearest" });
+        }, 0)
+      : null;
     return () => {
       window.removeEventListener("keydown", handleKeyDown);
-      window.clearTimeout(scrollTimer);
+      if (scrollTimer !== null) window.clearTimeout(scrollTimer);
     };
-  }, [playlistOpen]);
+  }, [playlistOpen, sleepTimerOpen]);
 
   if (!playerState || !shouldShowMiniAudioPlayer(playerState, pathname)) {
     return null;
@@ -100,9 +126,14 @@ export default function GlobalMiniAudioPlayer() {
     : playerState.phase === "loading"
       ? `正在准备${pageLabel ? ` ${pageLabel}` : ""}…`
       : playerState.phase === "paused"
-        ? `已暂停${pageLabel ? ` · ${pageLabel}` : ""}`
+        ? playerState.message === SLEEP_TIMER_TRIGGERED_MESSAGE
+          ? SLEEP_TIMER_TRIGGERED_MESSAGE
+          : `已暂停${pageLabel ? ` · ${pageLabel}` : ""}`
         : playerState.phase === "ended"
-          ? "已播完 · 点击重新播放"
+          ? playerState.message === SLEEP_TIMER_BOOKS_DONE_MESSAGE ||
+            playerState.message === SLEEP_TIMER_TRIGGERED_MESSAGE
+            ? playerState.message
+            : "已播完 · 点击重新播放"
           : playerState.phase === "error"
             ? "播放中断 · 点击重试"
             : [playerState.seriesTitle, pageLabel].filter(Boolean).join(" · ") ||
@@ -159,8 +190,22 @@ export default function GlobalMiniAudioPlayer() {
 
   const handleCloseAll = () => {
     setPlaylistOpen(false);
+    setSleepTimerOpen(false);
     setDisplayMode("bar");
     seriesAudioPlayer.stop();
+  };
+
+  const allowMultiBookTimer = playerState.playlist.length > 1;
+  const sleepTimerOptions = SLEEP_TIMER_OPTIONS.filter(
+    (option) => allowMultiBookTimer || !option.requiresMultiBook,
+  );
+  const sleepTimerActive = sleepTimerState.mode !== "off";
+  const sleepTimerBadge = formatSleepTimerCompact(sleepTimerState);
+  const sleepTimerStatusText = formatSleepTimerStatusText(sleepTimerState);
+
+  const handleSelectSleepTimer = (presetId: SleepTimerPresetId) => {
+    sleepTimer.setPreset(presetId);
+    setSleepTimerOpen(false);
   };
 
   const canGoNext =
@@ -259,27 +304,20 @@ export default function GlobalMiniAudioPlayer() {
             )}
           </span>
         </button>
-
-        <button
-          type="button"
-          className={styles.bubbleCloseBtn}
-          aria-label="关闭播放器并停止播放"
-          title="关闭播放器"
-          onClick={handleCloseAll}
-        >
-          <X size={12} weight="bold" aria-hidden="true" />
-        </button>
       </div>
     );
   }
 
   return (
     <>
-      {playlistOpen ? (
+      {playlistOpen || sleepTimerOpen ? (
         <div
           className={styles.backdrop}
           aria-hidden="true"
-          onClick={() => setPlaylistOpen(false)}
+          onClick={() => {
+            setPlaylistOpen(false);
+            setSleepTimerOpen(false);
+          }}
         />
       ) : null}
 
@@ -288,6 +326,70 @@ export default function GlobalMiniAudioPlayer() {
         aria-label="迷你绘本播放器"
         data-playback-phase={playerState.phase}
       >
+        {sleepTimerOpen ? (
+          <section
+            className={styles.sheet}
+            role="dialog"
+            aria-label="定时关闭"
+          >
+            <header className={styles.sheetHeader}>
+              <div className={styles.sheetHeading}>
+                <strong>定时关闭</strong>
+                <small>{sleepTimerStatusText}</small>
+              </div>
+              <div className={styles.sheetHeaderActions}>
+                <button
+                  type="button"
+                  role="switch"
+                  aria-checked={sleepTimerActive}
+                  aria-label={sleepTimerActive ? "关闭定时" : "开启定时"}
+                  className={`${styles.sleepTimerSwitch} ${
+                    sleepTimerActive ? styles.sleepTimerSwitchOn : ""
+                  }`}
+                  onClick={() => sleepTimer.toggle(allowMultiBookTimer)}
+                >
+                  <span className={styles.sleepTimerSwitchThumb} aria-hidden="true" />
+                </button>
+                <button
+                  type="button"
+                  className={styles.sheetCloseBtn}
+                  aria-label="收起定时关闭"
+                  onClick={() => setSleepTimerOpen(false)}
+                >
+                  <X size={16} aria-hidden="true" />
+                </button>
+              </div>
+            </header>
+            <div className={styles.sleepTimerSheetBody}>
+              <div className={styles.sleepTimerGrid} role="group" aria-label="定时关闭选项">
+                {sleepTimerOptions.map((option) => {
+                  const selected =
+                    sleepTimerActive && sleepTimerState.presetId === option.id;
+                  return (
+                    <button
+                      key={option.id}
+                      type="button"
+                      className={`${styles.sleepTimerOption} ${
+                        selected ? styles.sleepTimerOptionSelected : ""
+                      }`}
+                      aria-pressed={selected}
+                      onClick={() =>
+                        handleSelectSleepTimer(selected ? "off" : option.id)
+                      }
+                    >
+                      <span>{option.label}</span>
+                      {selected ? <Check size={14} weight="bold" aria-hidden="true" /> : null}
+                    </button>
+                  );
+                })}
+              </div>
+              <p className={styles.sleepTimerHint}>
+                按分钟定时到期前，音量会温和淡出 3 秒后暂停。
+              </p>
+            </div>
+          </section>
+        ) : null}
+
         {playlistOpen && hasPlaylist ? (
           <section
             className={styles.sheet}
@@ -510,11 +612,42 @@ export default function GlobalMiniAudioPlayer() {
                   title="播放列表"
                   aria-expanded={playlistOpen}
                   aria-haspopup="dialog"
-                  onClick={() => setPlaylistOpen((open) => !open)}
+                  onClick={() => {
+                    setSleepTimerOpen(false);
+                    setPlaylistOpen((open) => !open);
+                  }}
                 >
                   <ListBullets size={18} weight="bold" aria-hidden="true" />
                 </button>
               ) : null}
+
+              <button
+                type="button"
+                className={`${styles.controlBtn} ${
+                  sleepTimerActive ? styles.timerBtnActive : ""
+                } ${sleepTimerOpen ? styles.controlBtnActive : ""}`}
+                aria-label={
+                  sleepTimerActive ? `定时关闭：${sleepTimerStatusText}` : "定时关闭"
+                }
+                title={
+                  sleepTimerActive ? `定时关闭：${sleepTimerStatusText}` : "定时关闭"
+                }
+                aria-expanded={sleepTimerOpen}
+                aria-haspopup="dialog"
+                onClick={() => {
+                  setPlaylistOpen(false);
+                  setSleepTimerOpen((open) => !open);
+                }}
+              >
+                <Timer
+                  size={sleepTimerActive ? 15 : 18}
+                  weight={sleepTimerActive ? "fill" : "regular"}
+                  aria-hidden="true"
+                />
+                {sleepTimerBadge ? (
+                  <span className={styles.timerBadge}>{sleepTimerBadge}</span>
+                ) : null}
+              </button>
 
               <button
                 type="button"

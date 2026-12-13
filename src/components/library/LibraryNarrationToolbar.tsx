@@ -45,6 +45,12 @@ import {
   getSharedAudioElement,
   updateMediaSession,
 } from "@/lib/reader/shared-audio-element";
+import {
+  SLEEP_TIMER_BOOKS_DONE_MESSAGE,
+  SLEEP_TIMER_TRIGGERED_MESSAGE,
+  sleepTimer,
+} from "@/lib/reader/sleep-timer";
+import LibrarySleepTimer from "@/components/library/LibrarySleepTimer";
 import type { StoryPage } from "@/types";
 
 const NARRATION_OPTIONS: Array<{
@@ -471,6 +477,14 @@ export default function LibraryNarrationToolbar({
         return;
       }
       if (pageIndex === pages.length - 1) {
+        if (sleepTimer.consumeBookCompleted()) {
+          clearMediaSession();
+          dispatch({
+            type: "BOOK_ENDED",
+            message: SLEEP_TIMER_BOOKS_DONE_MESSAGE,
+          });
+          return;
+        }
         const handedOff = onBookFinished?.() ?? false;
         if (!handedOff) {
           clearMediaSession();
@@ -578,6 +592,8 @@ export default function LibraryNarrationToolbar({
       };
       audio.ontimeupdate = () => {
         if (runRef.current !== runId) return;
+        sleepTimer.syncClock();
+        if (runRef.current !== runId || stateRef.current.status === "paused") return;
         const positionSecond = Math.floor(audio.currentTime);
         if (positionSecond === lastPositionSecondRef.current) return;
         lastPositionSecondRef.current = positionSecond;
@@ -723,6 +739,7 @@ export default function LibraryNarrationToolbar({
 
   const startPagePlayback = useCallback(
     async (resumeFromMs = 0) => {
+      sleepTimer.clearTriggeredNotice();
       const pageIndex = currentPageIndex;
       const mode = languageMode;
       const page = pages[pageIndex];
@@ -929,6 +946,7 @@ export default function LibraryNarrationToolbar({
   }, [contentId, getAudioElement, setHighlight, usesSeriesPlayer]);
 
   const resumePlayback = useCallback(async () => {
+    sleepTimer.clearTriggeredNotice();
     if (usesSeriesPlayer && contentId && seriesAudioPlayer.getActiveStateForBook(contentId)) {
       await seriesAudioPlayer.resume();
       return;
@@ -966,6 +984,7 @@ export default function LibraryNarrationToolbar({
   }, [contentId, getAudioElement, languageMode, setHighlight, startPagePlayback, usesSeriesPlayer]);
 
   const stopPlayback = useCallback(() => {
+    sleepTimer.clear();
     cancelCurrentSession();
     dispatch({ type: "STOPPED" });
   }, [cancelCurrentSession]);
@@ -1103,6 +1122,7 @@ export default function LibraryNarrationToolbar({
             dispatch({
               type: "PAUSED",
               positionMs: snapshot.positionMs,
+              message: snapshot.message ?? undefined,
             });
           }
           setHighlight(null);
@@ -1172,6 +1192,44 @@ export default function LibraryNarrationToolbar({
       onPerPageBookFinished: onBookFinished,
     });
   }, [autoAdvance, contentId, continuousActive, onBookFinished, playlist, preferCloudTts, seriesTitle]);
+
+  useEffect(() => {
+    return sleepTimer.onDurationExpired(() => {
+      if (usesSeriesPlayer && contentId && seriesAudioPlayer.ownsBook(contentId)) {
+        return;
+      }
+      const current = stateRef.current;
+      if (current.status !== "playing" && current.status !== "loading") {
+        return;
+      }
+      if (current.source === "cloud") {
+        const audio = getAudioElement();
+        if (audio) {
+          audio.pause();
+          dispatch({
+            type: "PAUSED",
+            positionMs: Number.isFinite(audio.currentTime)
+              ? audio.currentTime * 1000
+              : current.positionMs,
+            message: SLEEP_TIMER_TRIGGERED_MESSAGE,
+          });
+        } else {
+          dispatch({ type: "PAUSED", message: SLEEP_TIMER_TRIGGERED_MESSAGE });
+        }
+        setHighlight(null);
+        return;
+      }
+      if (current.source === "browser" && typeof window !== "undefined" && "speechSynthesis" in window) {
+        pausedBrowserHighlightRef.current = browserHighlightRef.current;
+        window.speechSynthesis.pause();
+        dispatch({ type: "PAUSED", message: SLEEP_TIMER_TRIGGERED_MESSAGE });
+        setHighlight(null);
+        return;
+      }
+      cancelCurrentSession(false);
+      dispatch({ type: "PAUSED", message: SLEEP_TIMER_TRIGGERED_MESSAGE });
+    });
+  }, [cancelCurrentSession, contentId, getAudioElement, setHighlight, usesSeriesPlayer]);
 
   useEffect(() => {
     const sync = () => {
@@ -1445,6 +1503,11 @@ export default function LibraryNarrationToolbar({
 
           {playlistControl}
 
+          <LibrarySleepTimer
+            allowMultiBook={playlist.length > 1}
+            variant="toolbar"
+          />
+
           <details className="library-reader-settings-menu">
             <summary
               className="library-reader-icon-btn library-reader-settings-btn"
@@ -1507,6 +1570,13 @@ export default function LibraryNarrationToolbar({
 
         <audio ref={audioRef} preload="metadata" hidden />
 
+        {state.message === SLEEP_TIMER_TRIGGERED_MESSAGE ||
+        state.message === SLEEP_TIMER_BOOKS_DONE_MESSAGE ? (
+          <div className="library-sleep-timer-notice" role="status" aria-live="polite">
+            {state.message}
+          </div>
+        ) : null}
+
         {state.error ? (
           <div
             className="tool-error library-playback-error library-reader-control-error"
@@ -1544,23 +1614,33 @@ export default function LibraryNarrationToolbar({
       <button
         type="button"
         className="library-playback-primary"
+        aria-label={primaryLabel}
+        title={primaryLabel}
         onClick={handlePrimaryAction}
         disabled={state.status === "loading"}
       >
-        {state.status === "playing" ? (
+        {state.status === "loading" ? (
+          <SpinnerGap aria-hidden="true" className="library-reader-control-spinner" />
+        ) : state.status === "playing" ? (
           <Pause aria-hidden="true" weight="fill" />
         ) : (
           <Play aria-hidden="true" weight="fill" />
         )}
-        {primaryLabel}
+        <span className="library-playback-primary-label">{primaryLabel}</span>
       </button>
       {playlistControl}
+      <LibrarySleepTimer
+        allowMultiBook={playlist.length > 1}
+        variant="panel"
+      />
       </div>
 
       <div className="library-playback-secondary-actions">
         <button
           type="button"
-          className="secondary-btn"
+          className="secondary-btn library-playback-replay-btn"
+          aria-label="重播当前页"
+          title="重播当前页"
           onClick={replayCurrentPage}
           disabled={state.status === "loading"}
         >
@@ -1570,6 +1650,8 @@ export default function LibraryNarrationToolbar({
         <button
           type="button"
           className="secondary-btn"
+          aria-label="停止播放"
+          title="停止播放"
           onClick={stopPlayback}
           disabled={state.status === "idle"}
         >

@@ -40,7 +40,7 @@ export type PlaybackEvent =
   | { type: "PLAY_REQUESTED"; message?: string }
   | { type: "PLAY_STARTED"; source: Exclude<PlaybackSource, null>; message?: string }
   | { type: "AUTOPLAY_BLOCKED"; source: Exclude<PlaybackSource, null>; message: string }
-  | { type: "PAUSED"; positionMs?: number }
+  | { type: "PAUSED"; positionMs?: number; message?: string }
   | { type: "RESUMED" }
   | { type: "STOPPED" }
   | { type: "PAGE_SELECTED"; pageIndex: number; continuePlayback: boolean }
@@ -117,6 +117,7 @@ export function playbackReducer(
         status: "paused",
         highlight: null,
         positionMs: Math.max(0, event.positionMs ?? state.positionMs),
+        message: event.message ?? state.message,
       };
     case "RESUMED":
       return {
