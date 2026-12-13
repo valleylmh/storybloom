@@ -9,7 +9,26 @@ export async function createImage(src: string) {
   let objectUrl: string | null = null;
 
   if (!src.startsWith("data:")) {
-    const response = await fetch(src, { mode: "cors" });
+    let response: Response | null = null;
+    let lastError: unknown = null;
+    const isBlobOrRelative = src.startsWith("blob:") || src.startsWith("/");
+    for (let attempt = 1; attempt <= 2; attempt += 1) {
+      try {
+        response = await fetch(src, isBlobOrRelative ? {} : { mode: "cors" });
+        if (response.ok || (response.status !== 502 && response.status !== 503 && response.status !== 504)) {
+          break;
+        }
+      } catch (error) {
+        lastError = error;
+      }
+      if (attempt < 2) {
+        await new Promise((resolve) => window.setTimeout(resolve, 400));
+      }
+    }
+    if (!response) {
+      const detail = lastError instanceof Error ? lastError.message : "网络错误";
+      throw new Error(`图片加载失败（${detail}），请重试。`);
+    }
     if (!response.ok) {
       throw new Error(`图片加载失败，无法生成分享图：HTTP ${response.status}`);
     }

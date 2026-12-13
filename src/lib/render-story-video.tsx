@@ -13,6 +13,12 @@ import type {
 } from "@/components/video/StoryVideoComposition";
 import { StoryVideoComposition } from "@/components/video/StoryVideoComposition";
 import type { Sheet } from "@/lib/album-turn";
+import { ensureAudioDataPolyfill } from "@/lib/audio-data-polyfill";
+import {
+  browserNeedsPcmWavAudio,
+  createWebAudioWavTranscoder,
+  decodeDataUrlToBlob,
+} from "@/lib/pcm-wav-audio";
 import { createImage } from "@/lib/social-share";
 import {
   albumOpenings,
@@ -65,10 +71,108 @@ function throwIfAborted(signal: AbortSignal) {
   }
 }
 
-async function fetchBlob(source: string, signal: AbortSignal) {
-  const response = await fetch(source, { signal });
+function isAbortError(error: unknown): boolean {
+  return error instanceof DOMException && error.name === "AbortError";
+}
+
+function isTransientNetworkError(error: unknown): boolean {
+  if (isAbortError(error)) {
+    return false;
+  }
+  if (error instanceof TypeError) {
+    return true;
+  }
+  if (error instanceof Error) {
+    const msg = error.message.toLowerCase();
+    return (
+      msg.includes("load failed") ||
+      msg.includes("failed to fetch") ||
+      msg.includes("networkerror") ||
+      msg.includes("network request failed")
+    );
+  }
+  return false;
+}
+
+function waitWithAbort(ms: number, signal: AbortSignal): Promise<void> {
+  return new Promise((resolve, reject) => {
+    if (signal.aborted) {
+      reject(new DOMException("视频生成已取消。", "AbortError"));
+      return;
+    }
+    const timer = globalThis.setTimeout(() => {
+      signal.removeEventListener("abort", onAbort);
+      resolve();
+    }, ms);
+    const onAbort = () => {
+      globalThis.clearTimeout(timer);
+      reject(new DOMException("视频生成已取消。", "AbortError"));
+    };
+    signal.addEventListener("abort", onAbort, { once: true });
+  });
+}
+
+async function fetchWithRetry(
+  input: string,
+  init: RequestInit,
+  options: {
+    signal: AbortSignal;
+    stageLabel: string;
+    maxAttempts?: number;
+  },
+): Promise<Response> {
+  const maxAttempts = options.maxAttempts ?? 3;
+  let lastError: unknown = null;
+
+  for (let attempt = 1; attempt <= maxAttempts; attempt += 1) {
+    throwIfAborted(options.signal);
+    try {
+      const response = await fetch(input, { ...init, signal: options.signal });
+      if (
+        attempt < maxAttempts &&
+        (response.status === 408 ||
+          response.status === 502 ||
+          response.status === 503 ||
+          response.status === 504)
+      ) {
+        await waitWithAbort(450 * attempt, options.signal);
+        continue;
+      }
+      return response;
+    } catch (error) {
+      if (isAbortError(error) || options.signal.aborted) {
+        throw new DOMException("视频生成已取消。", "AbortError");
+      }
+      lastError = error;
+      if (attempt < maxAttempts && isTransientNetworkError(error)) {
+        await waitWithAbort(450 * attempt, options.signal);
+        continue;
+      }
+      const detail = error instanceof Error ? error.message : String(error);
+      throw new Error(`${options.stageLabel}失败（${detail}），请重试。`);
+    }
+  }
+
+  const detail = lastError instanceof Error ? lastError.message : "网络请求失败";
+  throw new Error(`${options.stageLabel}失败（${detail}），请重试。`);
+}
+
+async function fetchBlob(
+  source: string,
+  signal: AbortSignal,
+  stageLabel = "资源读取",
+) {
+  throwIfAborted(signal);
+  if (source.startsWith("data:")) {
+    return decodeDataUrlToBlob(source);
+  }
+  const response = await fetchWithRetry(
+    source,
+    {},
+    { signal, stageLabel, maxAttempts: 3 },
+  );
   if (!response.ok) {
-    throw new Error(`资源读取失败：HTTP ${response.status}`);
+    throw new Error(`${stageLabel}失败：HTTP ${response.status}`);
   }
 
   return response.blob();
@@ -169,7 +273,7 @@ async function createGrayscaleBlob(blob: Blob, signal: AbortSignal) {
 }
 
 async function prepareImage(source: string, signal: AbortSignal) {
-  const colorBlob = await fetchBlob(source, signal);
+  const colorBlob = await fetchBlob(source, signal, "插图读取");
   const grayscaleBlob = await createGrayscaleBlob(colorBlob, signal);
   return {
     colorUrl: URL.createObjectURL(colorBlob),
@@ -248,39 +352,48 @@ async function generateTextAudio({
   let lastError: Error | null = null;
   for (let attempt = 1; attempt <= 2; attempt += 1) {
     throwIfAborted(signal);
-    const response = await fetch("/api/audio", {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-        ...(accessToken ? { Authorization: `Bearer ${accessToken}` } : {}),
+    const response = await fetchWithRetry(
+      "/api/audio",
+      {
+        method: "POST",
+        cache: "no-store",
+        headers: {
+          "Content-Type": "application/json",
+          ...(accessToken ? { Authorization: `Bearer ${accessToken}` } : {}),
+        },
+        body: JSON.stringify({
+          text,
+          mode: audioMode,
+          sampleRate: 24000,
+          familyCharacterId,
+          familyVoiceRevision,
+          ...(!familyCharacterId && voiceSampleToken ? { voiceSampleToken } : {}),
+        }),
       },
-      body: JSON.stringify({
-        text,
-        mode: audioMode,
-        sampleRate: 24000,
-        familyCharacterId,
-        familyVoiceRevision,
-        ...(!familyCharacterId && voiceSampleToken ? { voiceSampleToken } : {}),
-      }),
-      signal,
-    });
+      { signal, stageLabel: `${label}配音请求`, maxAttempts: 3 },
+    );
     const data = (await response.json().catch(() => null)) as {
       audioUrl?: string;
       error?: string;
     } | null;
     if (response.ok && data?.audioUrl) {
-      const audioBlob = await fetchBlob(data.audioUrl, signal);
+      const audioBlob = await fetchBlob(
+        data.audioUrl,
+        signal,
+        `${label}配音下载`,
+      );
       const durationSeconds = await getAudioDuration(audioBlob, signal);
       return {
         page,
         text,
         audioDataUrl: data.audioUrl,
+        audioBlob,
         durationSeconds,
       } satisfies StoryVideoAudioAsset;
     }
     lastError = new Error(data?.error || `${label}配音生成失败。`);
     if (attempt < 2 && (response.status === 502 || response.status === 503 || response.status === 504)) {
-      await new Promise((resolve) => window.setTimeout(resolve, 600));
+      await waitWithAbort(600, signal);
       continue;
     }
     throw lastError;
@@ -324,11 +437,19 @@ export async function verifiedAudioCache(
   signal: AbortSignal,
 ) {
   if (assets?.length && (voice.familyCharacterId || voice.voiceSampleToken)) {
-    const response = await fetch("/api/audio", {
-      method: "POST", signal, cache: "no-store",
-      headers: { "Content-Type": "application/json", ...(accessToken ? { Authorization: "Bearer " + accessToken } : {}) },
-      body: JSON.stringify({ ...voice, verifyVoiceOnly: true }),
-    });
+    const response = await fetchWithRetry(
+      "/api/audio",
+      {
+        method: "POST",
+        cache: "no-store",
+        headers: {
+          "Content-Type": "application/json",
+          ...(accessToken ? { Authorization: "Bearer " + accessToken } : {}),
+        },
+        body: JSON.stringify({ ...voice, verifyVoiceOnly: true }),
+      },
+      { signal, stageLabel: "声音授权校验", maxAttempts: 2 },
+    );
     const data = await response.json().catch(() => null);
     if (!response.ok || data?.valid !== true) {
       throw new Error(data?.error || "暂时无法确认声音授权，请重新选择声音后再试。");
@@ -409,6 +530,7 @@ async function getEncodingPlans(
   width = STORY_VIDEO_WIDTH,
   height = STORY_VIDEO_HEIGHT,
 ): Promise<EncodingPlan[]> {
+  ensureAudioDataPolyfill();
   const { canRenderMediaOnWeb } = await import("@remotion/web-renderer");
   const plans: EncodingPlan[] = [];
 
@@ -499,6 +621,7 @@ async function runRenderMediaOnWeb({
   signal: AbortSignal;
   onProgress?: (progress: StoryVideoProgress) => void;
 }): Promise<Blob> {
+  ensureAudioDataPolyfill();
   const { renderMediaOnWeb } = await import("@remotion/web-renderer");
   const rendered = await renderMediaOnWeb({
     composition: {
@@ -653,6 +776,7 @@ async function runFlipbookRenderMediaOnWeb({
   signal: AbortSignal;
   onProgress?: (progress: StoryVideoProgress) => void;
 }): Promise<Blob> {
+  ensureAudioDataPolyfill();
   const { renderMediaOnWeb } = await import("@remotion/web-renderer");
   const rendered = await renderMediaOnWeb({
     composition: {
@@ -863,24 +987,38 @@ async function renderFlipbookVideo({
 
     const audioTracks: FlipbookRenderAudioTrack[] = [];
     const audioVolume = familyCharacterId || voiceSampleToken ? 10 ** (-5 / 20) : 1;
-    for (const opening of timeline) {
-      for (const clip of opening.audioClips) {
-        throwIfAborted(signal);
-        const audioBlob = await awaitBlobFromDataUrl(clip.audioDataUrl);
-        const audioSrc = URL.createObjectURL(audioBlob);
-        temporaryUrls.push(audioSrc);
-        const absStart = opening.startFrame + clip.startFrame;
-        audioTracks.push({
-          id: `opening-${opening.index}-page-${clip.page}`,
-          startFrame: absStart,
-          durationInFrames: Math.max(
-            1,
-            Math.min(clip.durationInFrames + 6, totalFrames - absStart),
-          ),
-          audioSrc,
-          volume: audioVolume,
-        });
+    const needsPcmWav =
+      !muted &&
+      timeline.some((opening) => opening.audioClips.length > 0) &&
+      (await browserNeedsPcmWavAudio());
+    const wavTranscoder = needsPcmWav ? createWebAudioWavTranscoder() : null;
+    try {
+      for (const opening of timeline) {
+        for (const clip of opening.audioClips) {
+          throwIfAborted(signal);
+          const rawAudioBlob =
+            clip.audioBlob ??
+            (await resolveAudioBlob(clip.audioDataUrl, signal));
+          const audioBlob = wavTranscoder
+            ? await wavTranscoder.toPcmWav(rawAudioBlob)
+            : rawAudioBlob;
+          const audioSrc = URL.createObjectURL(audioBlob);
+          temporaryUrls.push(audioSrc);
+          const absStart = opening.startFrame + clip.startFrame;
+          audioTracks.push({
+            id: `opening-${opening.index}-page-${clip.page}`,
+            startFrame: absStart,
+            durationInFrames: Math.max(
+              1,
+              Math.min(clip.durationInFrames + 6, totalFrames - absStart),
+            ),
+            audioSrc,
+            volume: audioVolume,
+          });
+        }
       }
+    } finally {
+      wavTranscoder?.dispose();
     }
 
     const turnBuffer = document.createElement("canvas");
@@ -1056,32 +1194,47 @@ export async function renderStoryVideo({
     });
     const audioByPage = new Map(audioAssets.map((asset) => [asset.page, asset]));
     const renderScenes: StoryVideoRenderScene[] = [];
-    for (const scene of finalTimeline) {
-      const image = preparedImages.get(scene.page);
-      if (!image) {
-        throw new Error(`第 ${scene.page} 页插图处理失败。`);
-      }
+    const needsPcmWav =
+      narrationMode !== "none" &&
+      audioAssets.length > 0 &&
+      (await browserNeedsPcmWavAudio());
+    const wavTranscoder = needsPcmWav ? createWebAudioWavTranscoder() : null;
+    try {
+      for (const scene of finalTimeline) {
+        const image = preparedImages.get(scene.page);
+        if (!image) {
+          throw new Error(`第 ${scene.page} 页插图处理失败。`);
+        }
 
-      const audioAsset = audioByPage.get(scene.page);
-      let audioSrc: string | undefined;
-      if (audioAsset) {
-        const audioBlob = await awaitBlobFromDataUrl(audioAsset.audioDataUrl);
-        audioSrc = URL.createObjectURL(audioBlob);
-        temporaryUrls.push(audioSrc);
-      }
+        const audioAsset = audioByPage.get(scene.page);
+        let audioSrc: string | undefined;
+        if (audioAsset) {
+          throwIfAborted(signal);
+          const rawAudioBlob =
+            audioAsset.audioBlob ??
+            (await resolveAudioBlob(audioAsset.audioDataUrl, signal));
+          const audioBlob = wavTranscoder
+            ? await wavTranscoder.toPcmWav(rawAudioBlob)
+            : rawAudioBlob;
+          audioSrc = URL.createObjectURL(audioBlob);
+          temporaryUrls.push(audioSrc);
+        }
 
-      renderScenes.push({
-        page: scene.page,
-        subtitlePairs: scene.subtitlePairs,
-        imageSrc: image.colorUrl,
-        grayscaleImageSrc: image.grayscaleUrl,
-        audioSrc,
-        // Leave 5 dB of headroom for peaks after MP3 decoding and AAC encoding.
-        audioVolume: familyCharacterId ? 10 ** (-5 / 20) : 1,
-        audioDurationSeconds: scene.audioDurationSeconds,
-        durationInFrames: scene.durationInFrames,
-        startFrame: scene.startFrame,
-      });
+        renderScenes.push({
+          page: scene.page,
+          subtitlePairs: scene.subtitlePairs,
+          imageSrc: image.colorUrl,
+          grayscaleImageSrc: image.grayscaleUrl,
+          audioSrc,
+          // Leave 5 dB of headroom for peaks after MP3 decoding and AAC encoding.
+          audioVolume: familyCharacterId ? 10 ** (-5 / 20) : 1,
+          audioDurationSeconds: scene.audioDurationSeconds,
+          durationInFrames: scene.durationInFrames,
+          startFrame: scene.startFrame,
+        });
+      }
+    } finally {
+      wavTranscoder?.dispose();
     }
     const totalFrames = getStoryVideoTotalFrames(finalTimeline);
     if (totalFrames <= 0) {
@@ -1156,10 +1309,6 @@ export async function renderStoryVideo({
   }
 }
 
-async function awaitBlobFromDataUrl(dataUrl: string) {
-  const response = await fetch(dataUrl);
-  if (!response.ok) {
-    throw new Error("配音资源读取失败。");
-  }
-  return response.blob();
+async function resolveAudioBlob(dataUrl: string, signal: AbortSignal) {
+  return fetchBlob(dataUrl, signal, "配音资源读取");
 }

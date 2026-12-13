@@ -61,6 +61,7 @@ export type StoryVideoAudioAsset = {
   page: number;
   text: string;
   audioDataUrl: string;
+  audioBlob?: Blob;
   durationSeconds: number;
 };
 
@@ -77,6 +78,7 @@ export type StoryVideoTimelineScene = {
   imageUrl: string;
   narrationText: string;
   audioDataUrl?: string;
+  audioBlob?: Blob;
   audioDurationSeconds: number;
   durationInFrames: number;
   startFrame: number;
@@ -205,6 +207,7 @@ export function createStoryVideoTimeline({
         imageUrl: page.imageUrl,
         narrationText,
         audioDataUrl: audioAsset?.audioDataUrl,
+        audioBlob: audioAsset?.audioBlob,
         audioDurationSeconds,
         durationInFrames,
         startFrame,
@@ -239,6 +242,7 @@ export type FlipbookVideoAudioClip = {
   startFrame: number;
   durationInFrames: number;
   audioDataUrl: string;
+  audioBlob?: Blob;
   durationSeconds: number;
 };
 
@@ -292,6 +296,7 @@ export function createFlipbookVideoTimeline({
           startFrame: leadInFrames,
           durationInFrames: clipFrames,
           audioDataUrl: coverAudio.audioDataUrl,
+          audioBlob: coverAudio.audioBlob,
           durationSeconds: coverAudio.durationSeconds,
         });
         bodyFrames = Math.max(
@@ -315,6 +320,7 @@ export function createFlipbookVideoTimeline({
             startFrame: clipStart,
             durationInFrames: clipFrames,
             audioDataUrl: asset.audioDataUrl,
+            audioBlob: asset.audioBlob,
             durationSeconds: asset.durationSeconds,
           });
           const narratedSlot = leadInFrames + clipFrames + tailFrames;
