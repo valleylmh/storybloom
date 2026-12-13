@@ -6,5 +6,5 @@ export const metadata = pageMetadata({
   description: "查看专属绘本和账号同步状态，继续阅读或管理已分享的链接。", noindex: true,
 });
 export default function MyBooksPage() {
-  return <><UnifiedStoryLibrary /><details className="growth-sync-details"><summary>管理已分享的链接</summary><BookshelfShareManager /></details></>;
+  return <><UnifiedStoryLibrary /><BookshelfShareManager /></>;
 }

@@ -1,14 +1,751 @@
-.methods, .actions, .verification { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
-.methods { margin-top: 18px; }
-.methods button, .actions button {
-  padding: 8px 13px; border: 1px solid #dfd3c5; border-radius: 12px; background: #fffdf9;
-  color: #685647; font: inherit; font-size: 0.85rem; cursor: pointer;
+/* ── Core Auth Card (shared by full-page LoginPanel and global LoginModal) ── */
+.authCard {
+  display: grid;
+  gap: 16px;
+  margin-top: 22px;
 }
-.methods button[aria-pressed="true"] { border-color: #b27450; background: #f9ebdc; color: #783e24; }
-.actions button { border: 0; background: transparent; text-decoration: underline; text-underline-offset: 3px; }
-:global(.family-login-shell .family-login) form.loginForm { display: grid; align-items: stretch; margin-top: 16px; }
-.passwordForm { display: grid; gap: 12px; max-width: 420px; }
-.passwordForm label { display: grid; gap: 5px; color: #65564c; font-size: 0.86rem; }
-.passwordForm input { min-width: 0; min-height: 42px; padding: 6px 12px; border: 1px solid #dfd3c5; border-radius: 12px; background: #fffdf9; color: #382e27; font: inherit; }
-.passwordForm button { justify-self: start; }
-.verification { align-items: end; }
+
+.authCard[data-surface="modal"] {
+  margin-top: 0;
+}
+
+.modalHeader {
+  display: grid;
+  gap: 6px;
+  padding-right: 34px;
+}
+
+.modalBrand {
+  font-family: Georgia, "Songti SC", serif;
+  font-size: 0.95rem;
+  font-weight: 700;
+  color: var(--accent-dark, #9f4322);
+  letter-spacing: 0.02em;
+}
+
+.modalHeader h2 {
+  margin: 0;
+  font-family: Georgia, "Songti SC", serif;
+  font-size: 1.65rem;
+  font-weight: 500;
+  line-height: 1.2;
+  color: #302d28;
+}
+
+.modalHeader p {
+  margin: 0;
+  color: #766d61;
+  font-size: 0.9rem;
+  line-height: 1.6;
+}
+
+/* ── Top Segmented Switcher: 登录 / 注册 ── */
+.segmentedTabs {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 4px;
+  padding: 4px;
+  border-radius: 14px;
+  background: #f2e9dc;
+  border: 1px solid #e6dac8;
+}
+
+.segmentedTab {
+  min-height: 40px;
+  padding: 8px 14px;
+  border: 0;
+  border-radius: 10px;
+  background: transparent;
+  color: #76695c;
+  font: inherit;
+  font-size: 0.92rem;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background-color 0.18s ease, color 0.18s ease, box-shadow 0.18s ease;
+}
+
+.segmentedTab:hover:not(:disabled) {
+  color: #382e27;
+}
+
+.segmentedTab[aria-selected="true"] {
+  background: #fffdf8;
+  color: #302d28;
+  box-shadow: 0 2px 8px rgba(65, 51, 35, 0.09);
+}
+
+.segmentedTab:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
+/* ── Form & Inputs (explicitly override legacy .family-login form flex rules) ── */
+.authCard form.form,
+:global(.family-login-shell .family-login) .authCard form.form {
+  display: grid;
+  flex-direction: initial;
+  align-items: stretch;
+  gap: 14px;
+  margin: 0;
+}
+
+.field {
+  display: grid;
+  gap: 6px;
+}
+
+.fieldLabel {
+  font-size: 0.84rem;
+  font-weight: 600;
+  color: #5c5146;
+}
+
+.input,
+:global(.family-login-shell .family-login) .authCard input.input {
+  width: 100%;
+  min-width: 0;
+  min-height: 46px;
+  padding: 11px 14px;
+  border: 1px solid #dcd1c1;
+  border-radius: 13px;
+  background: #fff;
+  color: #302d28;
+  font: inherit;
+  font-size: 0.95rem;
+  outline: none;
+  transition: border-color 0.16s ease, box-shadow 0.16s ease;
+}
+
+.input:focus,
+:global(.family-login-shell .family-login) .authCard input.input:focus {
+  border-color: var(--accent, #be5530);
+  box-shadow: 0 0 0 3px rgba(190, 85, 48, 0.14);
+}
+
+.input:disabled {
+  background: #f8f4ec;
+  color: #8f8477;
+  cursor: not-allowed;
+}
+
+.passwordWrap {
+  position: relative;
+  display: flex;
+  align-items: center;
+}
+
+.passwordWrap .input,
+:global(.family-login-shell .family-login) .authCard .passwordWrap input.input {
+  padding-right: 44px;
+}
+
+.eyeButton,
+:global(.family-login-shell .family-login) .authCard form.form button.eyeButton {
+  position: absolute;
+  right: 6px;
+  top: 50%;
+  transform: translateY(-50%);
+  width: 34px;
+  height: 34px;
+  padding: 0;
+  border: 0;
+  border-radius: 9px;
+  background: transparent;
+  color: #7c7164;
+  display: grid;
+  place-items: center;
+  cursor: pointer;
+  transition: background-color 0.15s ease, color 0.15s ease;
+}
+
+.eyeButton:hover:not(:disabled),
+:global(.family-login-shell .family-login) .authCard form.form button.eyeButton:hover:not(:disabled) {
+  background: #f3ebe0;
+  color: #302d28;
+}
+
+/* ── Password Strength Meter ── */
+.strengthBox {
+  display: grid;
+  gap: 8px;
+  padding-top: 2px;
+}
+
+.strengthHeader {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.strengthBars {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 5px;
+  flex: 1;
+}
+
+.strengthBars span {
+  height: 4px;
+  border-radius: 99px;
+  background: #e9dfd1;
+  transition: background-color 0.2s ease;
+}
+
+.strengthBars[data-level="weak"] span[data-active="true"] {
+  background: #c75740;
+}
+
+.strengthBars[data-level="medium"] span[data-active="true"] {
+  background: #d48c32;
+}
+
+.strengthBars[data-level="strong"] span[data-active="true"] {
+  background: #3d7a53;
+}
+
+.strengthText {
+  font-size: 0.76rem;
+  font-weight: 700;
+}
+
+.strengthText[data-level="weak"] {
+  color: #b14834;
+}
+
+.strengthText[data-level="medium"] {
+  color: #a86b1a;
+}
+
+.strengthText[data-level="strong"] {
+  color: #356c49;
+}
+
+.ruleList {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 14px;
+}
+
+.ruleList li {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 0.78rem;
+  color: #8c8073;
+  transition: color 0.16s ease;
+}
+
+.ruleList li[data-met="true"] {
+  color: #356c49;
+}
+
+/* ── Primary & Secondary Actions ── */
+.primaryButton,
+:global(.family-login-shell .family-login) .authCard form.form button.primaryButton {
+  width: 100%;
+  min-height: 48px;
+  padding: 12px 18px;
+  border: 0;
+  border-radius: 13px;
+  background: var(--accent, #be5530);
+  color: #fff;
+  font: inherit;
+  font-size: 0.95rem;
+  font-weight: 700;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  cursor: pointer;
+  box-shadow: 0 8px 20px rgba(190, 85, 48, 0.16);
+  transition: background-color 0.16s ease, transform 0.12s ease, opacity 0.16s ease;
+}
+
+.primaryButton:hover:not(:disabled),
+:global(.family-login-shell .family-login) .authCard form.form button.primaryButton:hover:not(:disabled) {
+  background: var(--accent-dark, #9f4322);
+}
+
+.primaryButton:active:not(:disabled) {
+  transform: translateY(1px);
+}
+
+.primaryButton:disabled,
+:global(.family-login-shell .family-login) .authCard form.form button.primaryButton:disabled {
+  opacity: 0.56;
+  cursor: not-allowed;
+  box-shadow: none;
+}
+
+.secondaryRow {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding-top: 2px;
+}
+
+.secondaryChip,
+:global(.family-login-shell .family-login) .authCard form.form button.secondaryChip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: auto;
+  min-height: 36px;
+  padding: 6px 12px;
+  border: 1px solid #dfd3c5;
+  border-radius: 999px;
+  background: #fffdf9;
+  color: #5f5043;
+  font: inherit;
+  font-size: 0.84rem;
+  font-weight: 600;
+  cursor: pointer;
+  transition: border-color 0.16s ease, background-color 0.16s ease, color 0.16s ease;
+}
+
+.secondaryChip:hover:not(:disabled),
+:global(.family-login-shell .family-login) .authCard form.form button.secondaryChip:hover:not(:disabled) {
+  border-color: #c59b7e;
+  background: #fbf3e7;
+  color: #382e27;
+}
+
+.textLink,
+:global(.family-login-shell .family-login) .authCard form.form button.textLink {
+  height: auto;
+  min-height: 32px;
+  padding: 4px 2px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: #776657;
+  font: inherit;
+  font-size: 0.84rem;
+  font-weight: 500;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  cursor: pointer;
+}
+
+.textLink:hover:not(:disabled),
+:global(.family-login-shell .family-login) .authCard form.form button.textLink:hover:not(:disabled) {
+  color: var(--accent-dark, #9f4322);
+}
+
+.textLink:disabled,
+:global(.family-login-shell .family-login) .authCard form.form button.textLink:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+  text-decoration: none;
+}
+
+.inlineLinkButton {
+  border: 0;
+  padding: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  cursor: pointer;
+}
+
+.helperText {
+  margin: 0;
+  font-size: 0.82rem;
+  line-height: 1.55;
+  color: #827669;
+}
+
+/* ── Step Header & Back Navigation ── */
+.stepBack,
+:global(.family-login-shell .family-login) .authCard form.form button.stepBack {
+  justify-self: start;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: auto;
+  min-height: 30px;
+  padding: 4px 2px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: #76695c;
+  font: inherit;
+  font-size: 0.84rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.stepBack:hover:not(:disabled),
+:global(.family-login-shell .family-login) .authCard form.form button.stepBack:hover:not(:disabled) {
+  color: #302d28;
+}
+
+.stepHeader {
+  display: grid;
+  gap: 6px;
+}
+
+.stepHeader h3 {
+  margin: 0;
+  font-family: Georgia, "Songti SC", serif;
+  font-size: 1.28rem;
+  font-weight: 500;
+  color: #302d28;
+}
+
+.stepHeader p {
+  margin: 0;
+  font-size: 0.88rem;
+  line-height: 1.6;
+  color: #73685c;
+}
+
+.emailBadge {
+  display: inline-block;
+  padding: 1px 8px;
+  border-radius: 8px;
+  background: #f5ecdf;
+  color: #382e27;
+  font-weight: 700;
+  word-break: break-all;
+}
+
+/* ── 6-Digit Segmented OTP Input ── */
+.otpGrid {
+  display: grid;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  gap: 8px;
+  margin: 4px 0;
+}
+
+.otpCell,
+:global(.family-login-shell .family-login) .authCard input.otpCell {
+  width: 100%;
+  min-width: 0;
+  height: 56px;
+  padding: 0;
+  text-align: center;
+  border: 1.5px solid #d9cdbc;
+  border-radius: 13px;
+  background: #fff;
+  color: #302d28;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  font-size: 1.45rem;
+  font-weight: 700;
+  caret-color: var(--accent, #be5530);
+  outline: none;
+  transition: border-color 0.15s ease, box-shadow 0.15s ease, background-color 0.15s ease;
+}
+
+.otpCell[data-filled="true"],
+:global(.family-login-shell .family-login) .authCard input.otpCell[data-filled="true"] {
+  border-color: #c28d6b;
+  background: #fffaf3;
+}
+
+.otpCell:focus,
+:global(.family-login-shell .family-login) .authCard input.otpCell:focus {
+  border-color: var(--accent, #be5530);
+  box-shadow: 0 0 0 3px rgba(190, 85, 48, 0.16);
+  background: #fff;
+}
+
+.otpGrid[data-error="true"] .otpCell,
+:global(.family-login-shell .family-login) .authCard .otpGrid[data-error="true"] input.otpCell {
+  border-color: #c45644;
+}
+
+.otpFooter {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.spamHint {
+  font-size: 0.78rem;
+  color: #918577;
+}
+
+/* ── Callouts & Status States ── */
+.calloutCard {
+  display: grid;
+  gap: 8px;
+  padding: 13px 14px;
+  border: 1px solid #e7ccb5;
+  border-radius: 14px;
+  background: #fdf4ea;
+  color: #5d3a24;
+}
+
+.calloutHeader {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 0.88rem;
+}
+
+.calloutCard p {
+  margin: 0;
+  font-size: 0.82rem;
+  line-height: 1.55;
+  color: #77553e;
+}
+
+.calloutActions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding-top: 2px;
+}
+
+.calloutPrimary,
+:global(.family-login-shell .family-login) .authCard form.form button.calloutPrimary {
+  height: auto;
+  min-height: 34px;
+  padding: 6px 12px;
+  border: 0;
+  border-radius: 999px;
+  background: var(--accent, #be5530);
+  color: #fff;
+  font: inherit;
+  font-size: 0.8rem;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.calloutSecondary,
+:global(.family-login-shell .family-login) .authCard form.form button.calloutSecondary {
+  height: auto;
+  min-height: 34px;
+  padding: 6px 12px;
+  border: 1px solid #dfc5ae;
+  border-radius: 999px;
+  background: #fffdf8;
+  color: #6b462e;
+  font: inherit;
+  font-size: 0.8rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.verifiedBadge {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 13px;
+  border: 1px solid #cfe0cc;
+  border-radius: 12px;
+  background: #eef5ec;
+  color: #315c3e;
+  font-size: 0.84rem;
+  line-height: 1.5;
+}
+
+.errorBanner {
+  margin: 0;
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 10px 12px;
+  border: 1px solid #efc9b9;
+  border-radius: 12px;
+  background: #fff2ec;
+  color: #9b3f2f;
+  font-size: 0.83rem;
+  line-height: 1.5;
+}
+
+.errorBanner svg {
+  flex: 0 0 auto;
+  margin-top: 2px;
+}
+
+.successState {
+  display: grid;
+  justify-items: center;
+  text-align: center;
+  gap: 8px;
+  padding: 28px 12px;
+}
+
+.successIcon {
+  width: 54px;
+  height: 54px;
+  border-radius: 50%;
+  background: #eaf4e8;
+  color: #367047;
+  display: grid;
+  place-items: center;
+}
+
+.successState strong {
+  font-family: Georgia, "Songti SC", serif;
+  font-size: 1.2rem;
+  color: #302d28;
+}
+
+.successState p {
+  margin: 0;
+  font-size: 0.88rem;
+  color: #766d61;
+}
+
+/* ── Global Login Modal ── */
+.modalBackdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 1000;
+  display: grid;
+  place-items: center;
+  padding: 20px;
+  background: rgba(34, 27, 21, 0.56);
+  backdrop-filter: blur(6px);
+  animation: authFadeIn 0.18s ease-out;
+}
+
+.modalDialog {
+  position: relative;
+  width: min(440px, 100%);
+  max-height: min(92vh, 720px);
+  overflow-y: auto;
+  padding: 28px 28px 24px;
+  border: 1px solid #e4d9c9;
+  border-radius: 26px;
+  background: #fffdf8;
+  color: #302d28;
+  box-shadow: 0 28px 80px rgba(32, 23, 16, 0.28);
+  animation: authSlideUp 0.2s cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+
+.modalClose {
+  position: absolute;
+  top: 18px;
+  right: 18px;
+  width: 34px;
+  height: 34px;
+  border: 1px solid #e5dac9;
+  border-radius: 999px;
+  background: #fffdf8;
+  color: #76695c;
+  display: grid;
+  place-items: center;
+  cursor: pointer;
+  transition: background-color 0.15s ease, color 0.15s ease;
+}
+
+.modalClose:hover {
+  background: #f5ede1;
+  color: #302d28;
+}
+
+.modalPrivacy {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding-top: 8px;
+  border-top: 1px solid #efe7da;
+  color: #9a8f82;
+  font-size: 0.78rem;
+}
+
+.modalPrivacy span {
+  width: 20px;
+  height: 20px;
+  flex: 0 0 auto;
+  display: grid;
+  place-items: center;
+  border: 1px solid #d5cabe;
+  border-radius: 50%;
+  font-size: 0.65rem;
+  color: #8a7e70;
+}
+
+@keyframes authFadeIn {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+@keyframes authSlideUp {
+  from {
+    opacity: 0;
+    transform: translateY(12px) scale(0.985);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+/* ── AccountPasswordSettings (retained for /me/settings#account-password) ── */
+.verification {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  gap: 10px;
+}
+
+.passwordForm {
+  display: grid;
+  gap: 12px;
+  max-width: 420px;
+}
+
+.passwordForm label {
+  display: grid;
+  gap: 5px;
+  color: #65564c;
+  font-size: 0.86rem;
+}
+
+.passwordForm input {
+  min-width: 0;
+  min-height: 42px;
+  padding: 6px 12px;
+  border: 1px solid #dfd3c5;
+  border-radius: 12px;
+  background: #fffdf9;
+  color: #382e27;
+  font: inherit;
+}
+
+.passwordForm button {
+  justify-self: start;
+}
+
+@media (max-width: 540px) {
+  .modalBackdrop {
+    align-items: end;
+    padding: 0;
+  }
+
+  .modalDialog {
+    width: 100%;
+    max-height: 92dvh;
+    padding: 24px 20px calc(22px + env(safe-area-inset-bottom, 0px));
+    border-radius: 24px 24px 0 0;
+    border-bottom: 0;
+  }
+
+  .otpGrid {
+    gap: 6px;
+  }
+
+  .otpCell,
+  :global(.family-login-shell .family-login) .authCard input.otpCell {
+    height: 50px;
+    font-size: 1.3rem;
+  }
+}

@@ -1,6 +1,6 @@
 "use client";
 
-import Link from "next/link";
+import Link, { useEntryScroll } from "@/components/library/LibraryLink";
 import { usePathname } from "next/navigation";
 import { Books, CalendarDots, House, MagicWand } from "@phosphor-icons/react";
 
@@ -12,6 +12,7 @@ function isReaderDetail(pathname: string) {
 
 export default function FamilyPlatformNav() {
   const pathname = usePathname();
+  useEntryScroll(pathname);
   if (
     isReaderDetail(pathname) ||
     pathname.startsWith("/s/") ||
@@ -44,6 +45,7 @@ export default function FamilyPlatformNav() {
           <Link
             key={item.label}
             href={item.href}
+            preload={!item.active}
             aria-current={item.active ? "page" : undefined}
           >
             <Icon aria-hidden="true" weight={item.active ? "fill" : "regular"} />

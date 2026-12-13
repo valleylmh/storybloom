@@ -1,5 +1,5 @@
 "use client";
-import Link from "next/link";
+import Link from "@/components/layout/NavigationLink";
 import { useState } from "react";
 import { useAuth } from "@/hooks/useAuth";
 import { useAccountSync } from "@/components/sync/AccountSyncProvider";

@@ -14,7 +14,7 @@ function renderFile(file: string, account: Record<string, unknown>) {
   const module = { exports: {} as { default: ComponentType } };
   const load = (id: string): unknown => {
     if (id === "react" || id === "react/jsx-runtime") return requireModule(id);
-    if (id === "next/link") return ({ children, href }: {children: string; href: string}) => createElement("a", { href }, children);
+    if (id === "next/link" || id === "@/components/layout/NavigationLink") return ({ children, href }: {children: string; href: string}) => createElement("a", { href }, children);
     if (id === "./GrowthJournal") {
       const childModule = { exports: {} };
       const code = ts.transpileModule(readFileSync("src/components/growth/GrowthJournal.tsx", "utf8"), {

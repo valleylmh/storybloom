@@ -62,16 +62,28 @@ function mergeShares(
 }
 
 export default function BookshelfShareManager() {
+  const [open, setOpen] = useState(false);
+  return (
+    <details className="growth-sync-details" onToggle={event => setOpen(event.currentTarget.open)}>
+      <summary>管理已分享的链接</summary>
+      <ShareList active={open} />
+    </details>
+  );
+}
+
+function ShareList({ active }: { active: boolean }) {
   const { session } = useAuth();
   const [local, setLocal] = useState<Record<string, StoredShare>>({});
   const [owned, setOwned] = useState<OwnedShareSummary[]>([]);
   const [busyId, setBusyId] = useState("");
+  const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
 
   const refresh = useCallback(async () => {
     setLocal(readStoredShares());
     if (!session?.access_token) {
       setOwned([]);
+      setLoading(false);
       return;
     }
     try {
@@ -79,10 +91,13 @@ export default function BookshelfShareManager() {
       setError("");
     } catch {
       setError("账户分享列表暂时无法读取，本浏览器保存的撤销凭据仍然可用。");
+    } finally {
+      setLoading(false);
     }
   }, [session?.access_token]);
 
   useEffect(() => {
+    if (!active) return;
     void refresh();
     window.addEventListener("focus", refresh);
     window.addEventListener(SHARE_LINKS_CHANGED_EVENT, refresh);
@@ -90,10 +105,13 @@ export default function BookshelfShareManager() {
       window.removeEventListener("focus", refresh);
       window.removeEventListener(SHARE_LINKS_CHANGED_EVENT, refresh);
     };
-  }, [refresh]);
+  }, [active, refresh]);
 
   const entries = useMemo(() => mergeShares(local, owned), [local, owned]);
-  if (entries.length === 0) return null;
+  if (!active) return null;
+  if (entries.length === 0) {
+    return <p role="status">{loading ? "正在读取分享列表…" : error || "还没有分享链接。"}</p>;
+  }
 
   async function handleRevoke(entry: ManagedShare) {
     if (!window.confirm(`撤销《${entry.coverTitle}》的家庭分享吗？`)) return;

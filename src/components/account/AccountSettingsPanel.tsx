@@ -13,6 +13,7 @@ import {
 } from "@phosphor-icons/react";
 import { useCallback, useEffect, useState, type FormEvent } from "react";
 import { useAccountSync } from "@/components/sync/AccountSyncProvider";
+import { openLoginModalFromLink } from "@/components/auth/AuthProvider";
 import { useAuth } from "@/hooks/useAuth";
 import AccountPasswordSettings from "@/components/auth/AccountPasswordSettings";
 import { buildLoginPath } from "@/lib/auth/return-to";
@@ -161,7 +162,7 @@ async function deleteRememberedShares() {
 }
 
 export default function AccountSettingsPanel() {
-  const { supabase, session, loading, signOut } = useAuth();
+  const { supabase, session, loading, signOut, openLoginModal } = useAuth();
   const sync = useAccountSync();
   const runAccountChange = (operation: () => Promise<void>) => sync.mutate(operation).catch(() => setNotice({ tone: "error", message: "请联网后重试账号操作。" }));
   const [localCounts, setLocalCounts] = useState<LocalCounts>();
@@ -458,7 +459,12 @@ export default function AccountSettingsPanel() {
         {!loading && !session ? (
           <div className={styles.loginPrompt}>
             <span>登录后可查看、导出或删除自己的云端档案。</span>
-            <Link href={buildLoginPath("/me/settings")}>登录账户</Link>
+            <Link
+              href={buildLoginPath("/me/settings")}
+              onClick={(event) => openLoginModalFromLink(event, openLoginModal)}
+            >
+              登录账户
+            </Link>
           </div>
         ) : null}
       </section>
@@ -629,7 +635,12 @@ export default function AccountSettingsPanel() {
               <SignOut /> {signOutBusy ? "退出中" : "退出登录"}
             </button>
           ) : (
-            <Link href={buildLoginPath("/me/settings")}>登录账户</Link>
+            <Link
+              href={buildLoginPath("/me/settings")}
+              onClick={(event) => openLoginModalFromLink(event, openLoginModal)}
+            >
+              登录账户
+            </Link>
           )}
         </div>
       </section>

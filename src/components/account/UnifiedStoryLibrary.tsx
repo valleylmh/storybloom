@@ -1,6 +1,6 @@
 "use client";
 import { useEffect, useState } from "react";
-import Link from "next/link";
+import Link from "@/components/layout/NavigationLink";
 import { useAuth } from "@/hooks/useAuth";
 import { useAccountSync } from "@/components/sync/AccountSyncProvider";
 import AccountSyncStatus from "@/components/sync/AccountSyncStatus";

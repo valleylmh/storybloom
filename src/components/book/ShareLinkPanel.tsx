@@ -313,6 +313,9 @@ export default function ShareLinkPanel({ result }: { result: GenerateResponse })
         <div className="share-link-details" aria-live="polite">
           <span className="share-link-url">{activeShare.url}</span>
           <span>{formatExpiry(activeShare.expiresAt)}</span>
+          {result.pages.some(page => page.editRevision) && (
+            <span>此链接保留分享时的版本。后续改稿不会自动公开，需要更新时请撤销后重新分享。</span>
+          )}
           {managementCode ? (
             <button
               type="button"

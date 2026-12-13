@@ -1,6 +1,6 @@
 "use client";
 
-import Link from "next/link";
+import Link from "@/components/layout/NavigationLink";
 import { UserCircle } from "@phosphor-icons/react";
 import { useAuth } from "@/hooks/useAuth";
 

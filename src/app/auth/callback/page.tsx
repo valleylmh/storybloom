@@ -63,7 +63,7 @@ export default function AuthCallbackPage() {
             <WarningCircle size={34} />
             <h1>登录没有完成</h1>
             <p>{error}</p>
-            <Link href={buildLoginPath(returnTo)}>重新发送登录链接</Link>
+            <Link href={buildLoginPath(returnTo)}>返回登录页</Link>
           </>
         ) : (
           <>

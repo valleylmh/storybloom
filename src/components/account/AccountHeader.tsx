@@ -4,6 +4,7 @@ import { useState } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { DeviceMobile, SignIn, SignOut, UserCircle } from "@phosphor-icons/react";
+import { openLoginModalFromLink } from "@/components/auth/AuthProvider";
 import { useAuth } from "@/hooks/useAuth";
 import { buildLoginPath } from "@/lib/auth/return-to";
 import styles from "./Account.module.css";
@@ -19,7 +20,7 @@ function getPageTitle(pathname: string) {
 
 export default function AccountHeader() {
   const pathname = usePathname();
-  const { session, loading, signOut } = useAuth();
+  const { session, loading, signOut, openLoginModal } = useAuth();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const title = getPageTitle(pathname);
@@ -67,7 +68,11 @@ export default function AccountHeader() {
               <SignOut /> {busy ? "退出中" : "退出"}
             </button>
           ) : !loading ? (
-            <Link className={styles.headerButton} href={buildLoginPath(pathname)}>
+            <Link
+              className={styles.headerButton}
+              href={buildLoginPath(pathname)}
+              onClick={(event) => openLoginModalFromLink(event, openLoginModal)}
+            >
               <SignIn /> 登录
             </Link>
           ) : null}

@@ -27,6 +27,8 @@ import {
 import { normalizeFamilyImageCrop } from "@/lib/family-image-crop";
 import WorkbenchCanvas from "./WorkbenchCanvas";
 import WorkbenchBook, { ImmersiveWorkbenchReader } from "./WorkbenchBook";
+import { openLoginModalFromLink } from "@/components/auth/AuthProvider";
+import { useAuth } from "@/hooks/useAuth";
 import { useCustomBook } from "@/hooks/useCustomBook";
 import { exportCustomBookPdf } from "@/lib/custom-book/pdf";
 import { trackA7sEvent } from "@/lib/a7s";
@@ -126,6 +128,7 @@ export default function CustomWorkbench() {
   const [resetDate, setResetDate] = useState("");
   const urls = useRef(new Set<string>());
   const [redeemCode, setRedeemCode] = useState("");
+  const { openLoginModal } = useAuth();
   const live = useCustomBook((result) => {
     setDraft(result);
     setDirty(false);
@@ -1092,7 +1095,11 @@ export default function CustomWorkbench() {
                   </p>
                 )}
                 {!live.session ? (
-                  <Link href="/login?next=/custom" className={s.upload}>
+                  <Link
+                    href="/login?next=/custom"
+                    className={s.upload}
+                    onClick={(event) => openLoginModalFromLink(event, openLoginModal)}
+                  >
                     登录后开始生成 →
                   </Link>
                 ) : (
@@ -1494,7 +1501,12 @@ export default function CustomWorkbench() {
             </p>
           </div>
           {!live.session ? (
-            <Link href="/login?next=/custom">先登录再兑换</Link>
+            <Link
+              href="/login?next=/custom"
+              onClick={(event) => openLoginModalFromLink(event, openLoginModal)}
+            >
+              先登录再兑换
+            </Link>
           ) : (
             <>
               <Field label="兑换码">

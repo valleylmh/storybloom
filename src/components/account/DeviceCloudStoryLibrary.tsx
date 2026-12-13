@@ -13,6 +13,7 @@ import {
   ShareNetwork,
   Trash,
 } from "@phosphor-icons/react";
+import { openLoginModalFromLink } from "@/components/auth/AuthProvider";
 import { useAuth } from "@/hooks/useAuth";
 import { buildLoginPath } from "@/lib/auth/return-to";
 import { imageUrlToDataUrl } from "@/lib/client-images";
@@ -208,6 +209,7 @@ function MissingCopy({
   signedIn: boolean;
   loading: boolean;
 }) {
+  const { openLoginModal } = useAuth();
   if (loading) {
     return (
       <div className={styles.missingCopy} aria-live="polite">
@@ -222,7 +224,12 @@ function MissingCopy({
       <div className={styles.missingCopy}>
         <Cloud />
         <span>登录后查看主动导入到云端的绘本</span>
-        <Link href={buildLoginPath("/me/books")}>登录账户</Link>
+        <Link
+          href={buildLoginPath("/me/books")}
+          onClick={(event) => openLoginModalFromLink(event, openLoginModal)}
+        >
+          登录账户
+        </Link>
       </div>
     );
   }
