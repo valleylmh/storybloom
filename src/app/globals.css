@@ -5160,6 +5160,11 @@ img {
   border-bottom: 1px solid var(--line);
 }
 
+.share-dialog-header > div {
+  min-width: 0;
+  flex: 1 1 auto;
+}
+
 .share-dialog-header h3 {
   margin: 0;
   font-size: 1.2rem;
@@ -5172,12 +5177,21 @@ img {
 }
 
 .share-dialog-close {
-  display: inline-grid;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: 0 0 42px;
   width: 42px;
   height: 42px;
-  place-items: center;
+  min-width: 42px;
+  min-height: 42px;
+  padding: 0;
+  aspect-ratio: 1 / 1;
+  box-sizing: border-box;
+  appearance: none;
+  -webkit-appearance: none;
   border: 1px solid var(--line);
-  border-radius: 999px;
+  border-radius: 50%;
   background: rgba(255, 255, 255, 0.82);
   color: var(--text);
   font-size: 1.5rem;
