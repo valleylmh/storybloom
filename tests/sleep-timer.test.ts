@@ -17,6 +17,7 @@ class MockAudioElement {
   duration = 10;
   paused = true;
   ended = false;
+  muted = false;
   volume = 1;
   onloadedmetadata: (() => void) | null = null;
   ontimeupdate: (() => void) | null = null;
@@ -132,6 +133,102 @@ describe("SleepTimerController", () => {
     vi.advanceTimersByTime(15 * 60_000 + 3_200);
     expect(onExpired).toHaveBeenCalledOnce();
     expect(audio.paused).toBe(true);
+  });
+
+  it("pauses immediately without a fresh 3s fade when the page wakes 20s past the deadline", () => {
+    const audio = new MockAudioElement();
+    audio.paused = false;
+    audio.volume = 0.6;
+    let currentNow = Date.now();
+
+    const timer = new SleepTimerController({
+      now: () => currentNow,
+      getAudio: () => audio as unknown as HTMLAudioElement,
+    });
+    const onExpired = vi.fn(() => {
+      audio.pause();
+    });
+    timer.onDurationExpired(onExpired);
+
+    timer.setPreset("min-15");
+
+    // Simulate suspended page waking up 20s after the 15-minute deadline
+    currentNow += 15 * 60_000 + 20_000;
+    timer.syncClock();
+
+    expect(onExpired).toHaveBeenCalledOnce();
+    expect(audio.paused).toBe(true);
+    expect(timer.getState().fading).toBe(false);
+    expect(timer.getState().mode).toBe("off");
+    expect(timer.getState().triggeredReason).toBe("duration");
+    // Volume was never faded and must remain at the user's 0.6 (not reset to 1)
+    expect(audio.volume).toBeCloseTo(0.6, 5);
+  });
+
+  it("only fades the remaining window when waking slightly after the deadline", () => {
+    const audio = new MockAudioElement();
+    audio.paused = false;
+    audio.volume = 0.8;
+    let currentNow = Date.now();
+
+    const timer = new SleepTimerController({
+      now: () => currentNow,
+      getAudio: () => audio as unknown as HTMLAudioElement,
+    });
+    const onExpired = vi.fn(() => {
+      audio.pause();
+    });
+    timer.onDurationExpired(onExpired);
+
+    timer.setPreset("min-15");
+
+    // Wake 1.5s past the deadline (halfway through the 3s fade window)
+    currentNow += 15 * 60_000 + 1_500;
+    timer.syncClock();
+
+    expect(timer.getState().fading).toBe(true);
+    expect(onExpired).not.toHaveBeenCalled();
+    expect(audio.volume).toBeCloseTo(0.4, 3);
+
+    // Remaining 1.5s finishes the fade rather than running a full 3s
+    currentNow += 1_500;
+    timer.syncClock();
+    expect(onExpired).toHaveBeenCalledOnce();
+    expect(audio.paused).toBe(true);
+    expect(audio.volume).toBeCloseTo(0.8, 3);
+  });
+
+  it("never raises volume above 0 when volume is already 0 or audio is muted", () => {
+    const audio = new MockAudioElement();
+    audio.paused = false;
+    let observedMaxVolume = 0;
+    let backingVolume = 0;
+    Object.defineProperty(audio, "volume", {
+      get: () => backingVolume,
+      set: (value: number) => {
+        backingVolume = value;
+        observedMaxVolume = Math.max(observedMaxVolume, value);
+      },
+    });
+
+    const timer = new SleepTimerController({
+      now: () => Date.now(),
+      getAudio: () => audio as unknown as HTMLAudioElement,
+    });
+    const onExpired = vi.fn(() => {
+      audio.pause();
+    });
+    timer.onDurationExpired(onExpired);
+
+    timer.setPreset("min-15");
+    vi.advanceTimersByTime(15 * 60_000);
+
+    expect(onExpired).toHaveBeenCalledOnce();
+    expect(audio.paused).toBe(true);
+    expect(audio.volume).toBe(0);
+    expect(observedMaxVolume).toBe(0);
+    expect(timer.getState().fading).toBe(false);
+    expect(timer.getState().triggeredReason).toBe("duration");
   });
 
   it("tracks single-book and multi-book completion counts and bedtime continuous rules", () => {

@@ -313,11 +313,12 @@ export class SleepTimerController {
       return;
     }
 
-    const remainingMs = Math.max(0, this.state.endsAtMs - this.deps.now());
+    const now = this.deps.now();
+    const remainingMs = Math.max(0, this.state.endsAtMs - now);
     this.state.remainingMs = remainingMs;
     if (remainingMs <= 0) {
       this.lastEmittedSecond = 0;
-      this.beginDurationExpiry();
+      this.beginDurationExpiry(now);
       return;
     }
     const nextSecond = Math.ceil(remainingMs / 1000);
@@ -372,32 +373,43 @@ export class SleepTimerController {
     }, this.deps.tickMs);
   }
 
-  private beginDurationExpiry() {
+  private beginDurationExpiry(now = this.deps.now()) {
     this.stopTickTimer();
+    const endsAtMs = this.state.endsAtMs ?? now;
+    const overdueMs = Math.max(0, now - endsAtMs);
     const audio = this.deps.getAudio();
+    const currentVolume =
+      audio && typeof audio.volume === "number" && Number.isFinite(audio.volume)
+        ? Math.max(0, Math.min(1, audio.volume))
+        : null;
+    const missedFadeWindow =
+      this.deps.fadeDurationMs <= 0 || overdueMs >= this.deps.fadeDurationMs;
+    const isSilenced = Boolean(audio?.muted) || currentVolume === 0;
     const canFade =
       Boolean(audio) &&
       !audio!.paused &&
       !audio!.ended &&
-      this.deps.fadeDurationMs > 0;
+      !missedFadeWindow &&
+      !isSilenced;
 
     if (!canFade || !audio) {
       this.finalizeDurationExpiry();
       return;
     }
 
-    const initialVolume =
-      typeof audio.volume === "number" && Number.isFinite(audio.volume) && audio.volume > 0
-        ? audio.volume
-        : 1;
+    const initialVolume = currentVolume ?? 1;
     this.fadeAudio = audio;
     this.fadeRestoreVolume = initialVolume;
-    this.fadeStartedAtMs = this.deps.now();
+    this.fadeStartedAtMs = endsAtMs;
     this.state = {
       ...this.state,
       remainingMs: 0,
       fading: true,
     };
+    if (overdueMs > 0) {
+      const ratio = Math.max(0, 1 - overdueMs / this.deps.fadeDurationMs);
+      safeSetVolume(audio, initialVolume * ratio);
+    }
     this.emit();
 
     this.fadeHandle = setInterval(() => {
@@ -417,7 +429,7 @@ export class SleepTimerController {
 
   private finalizeDurationExpiry() {
     this.stopTickTimer();
-    const audioToRestore = this.fadeAudio ?? this.deps.getAudio();
+    const audioToRestore = this.fadeAudio;
     const restoreVolume = this.fadeRestoreVolume;
     this.cancelFade(false);
 
@@ -436,9 +448,11 @@ export class SleepTimerController {
       }
     }
 
-    // Restore volume after handlers pause the audio so the next manual play
-    // starts at full audible volume.
-    safeSetVolume(audioToRestore, restoreVolume);
+    // Restore volume only if we actively faded this audio element so pausing
+    // without a fade never boosts a 0/muted or custom volume back to 1.
+    if (audioToRestore) {
+      safeSetVolume(audioToRestore, restoreVolume);
+    }
   }
 }
 
