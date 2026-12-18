@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useReducer, useRef, type ReactNode } from "react";
+import { useCallback, useEffect, useMemo, useReducer, useRef, useState, type ReactNode } from "react";
 import {
   ArrowClockwise,
   GearSix,
@@ -10,6 +10,8 @@ import {
   SpinnerGap,
   Stop,
 } from "@phosphor-icons/react";
+import { useAuth } from "@/hooks/useAuth";
+import { useUserFamilyVoices } from "@/hooks/useUserFamilyVoices";
 import type { ReaderMode } from "@/components/library/LibraryBookReader";
 import {
   getBrowserNarrationSegments,
@@ -31,12 +33,14 @@ import {
 } from "@/lib/reader/playback-machine";
 import { BookAudioTransport, type BookAudio } from "@/lib/reader/book-audio-transport";
 import {
+  getBookAudioForMode,
   nextSeriesBook,
   type SeriesPlaylistItem,
 } from "@/lib/reader/continuous-playback";
 import { prefetchAnnouncementAudio } from "@/lib/reader/next-book-announcement";
 import {
   seriesAudioPlayer,
+  type SeriesFamilyVoiceConfig,
   type SeriesPlayerState,
 } from "@/lib/reader/series-audio-player";
 import {
@@ -135,6 +139,8 @@ export default function LibraryNarrationToolbar({
   continuousActive = false,
   onContinuousPlaybackChange,
   chineseAudio,
+  englishAudio,
+  bilingualAudio,
   storyKey,
   contentId,
   bookTitle,
@@ -169,6 +175,8 @@ export default function LibraryNarrationToolbar({
   onContinuousPlaybackChange?: (enabled: boolean) => void;
   pages: StoryPage[];
   chineseAudio?: BookAudio;
+  englishAudio?: BookAudio;
+  bilingualAudio?: BookAudio;
   storyKey: string;
   contentId?: string;
   bookTitle?: string;
@@ -235,11 +243,41 @@ export default function LibraryNarrationToolbar({
   const lastSeriesPageRef = useRef(-1);
   const attachedToSeriesRef = useRef(false);
   const handoffUnsubRef = useRef<(() => void) | null>(null);
+  const { session } = useAuth();
+  const { readyVoices } = useUserFamilyVoices(preferCloudTts);
+  const [selectedFamilyVoiceId, setSelectedFamilyVoiceId] = useState<string>(
+    () => seriesAudioPlayer.getState().familyCharacterId ?? "",
+  );
+  const [familyVoiceFailed, setFamilyVoiceFailed] = useState<boolean>(
+    () => seriesAudioPlayer.getState().familyVoiceFailed,
+  );
+  const activeFamilyVoiceConfig = useMemo<SeriesFamilyVoiceConfig | null>(() => {
+    if (!selectedFamilyVoiceId || !session?.access_token) return null;
+    const match = readyVoices.find(
+      (item) => item.characterId === selectedFamilyVoiceId,
+    );
+    if (!match) return null;
+    return {
+      familyCharacterId: match.characterId,
+      familyVoiceRevision: match.revision,
+      accessToken: session.access_token,
+      label: `${match.displayName}的声音`,
+    };
+  }, [readyVoices, selectedFamilyVoiceId, session?.access_token]);
+  const activeFamilyVoiceRef = useRef<SeriesFamilyVoiceConfig | null>(
+    activeFamilyVoiceConfig,
+  );
+  activeFamilyVoiceRef.current = activeFamilyVoiceConfig;
+
+  const currentWholeBookAudio = getBookAudioForMode(
+    { chineseAudio, englishAudio, bilingualAudio },
+    languageMode,
+  );
 
   const usesSeriesPlayer = Boolean(
     preferCloudTts &&
       contentId &&
-      ((languageMode === "zh" && chineseAudio) || bookHref),
+      (currentWholeBookAudio || bookHref),
   );
 
   const getAudioElement = useCallback(() => {
@@ -767,20 +805,36 @@ export default function LibraryNarrationToolbar({
             href: bookHref || "",
             cover: bookCover,
             chineseAudio,
+            englishAudio,
+            bilingualAudio,
+            pages,
+            storyKey,
           };
-        if (mode === "zh" && chineseAudio) {
-          const bookWithAudio = currentBook.chineseAudio
-            ? currentBook
-            : { ...currentBook, chineseAudio };
+        const voiceConfig = activeFamilyVoiceRef.current;
+        const wholeBookAudio = getBookAudioForMode(
+          { chineseAudio, englishAudio, bilingualAudio },
+          mode,
+        );
+        if (wholeBookAudio && !voiceConfig) {
+          const bookWithAudio: SeriesPlaylistItem = {
+            ...currentBook,
+            ...(chineseAudio && !currentBook.chineseAudio ? { chineseAudio } : {}),
+            ...(englishAudio && !currentBook.englishAudio ? { englishAudio } : {}),
+            ...(bilingualAudio && !currentBook.bilingualAudio
+              ? { bilingualAudio }
+              : {}),
+          };
           seriesAudioPlayer.startBook({
             book: bookWithAudio,
             playlist,
             seriesTitle,
+            mode,
             pageIndex,
             resumeFromMs,
             autoAdvance: stateRef.current.autoAdvance,
             continuousPlayback: continuousActive,
             preferCloudTts,
+            onBookFinished,
           });
           return;
         }
@@ -796,6 +850,7 @@ export default function LibraryNarrationToolbar({
           autoAdvance: stateRef.current.autoAdvance,
           continuousPlayback: continuousActive,
           preferCloudTts,
+          voiceConfig,
           onBookFinished,
         });
         return;
@@ -814,10 +869,26 @@ export default function LibraryNarrationToolbar({
         message: `正在准备第 ${pageIndex + 1} 页…`,
       });
 
-      if (preferCloudTts && mode === "zh" && chineseAudio) {
+      const fallbackWholeBookAudio = getBookAudioForMode(
+        { chineseAudio, englishAudio, bilingualAudio },
+        mode,
+      );
+      if (preferCloudTts && fallbackWholeBookAudio && !activeFamilyVoiceRef.current) {
         const audio = getAudioElement();
         if (!audio) { failPlayback(new Error("浏览器音频播放器未准备好。")); return; }
-        bookTransportRef.current = new BookAudioTransport(audio, chineseAudio, pageIndex, resumeFromMs, {
+        const readyLabel =
+          mode === "en"
+            ? "英文连续朗读 · 已准备好"
+            : mode === "zh-en"
+              ? "中英双语连续朗读 · 已准备好"
+              : "中文连续朗读 · 已准备好";
+        const errorLabel =
+          mode === "en"
+            ? "英文音频加载失败，请检查网络后重试。"
+            : mode === "zh-en"
+              ? "中英双语音频加载失败，请检查网络后重试。"
+              : "中文音频加载失败，请检查网络后重试。";
+        bookTransportRef.current = new BookAudioTransport(audio, fallbackWholeBookAudio, pageIndex, resumeFromMs, {
           autoAdvance: () => stateRef.current.autoAdvance,
           position: (index, positionMs, durationMs) => {
             if (runRef.current !== runId) return;
@@ -826,15 +897,15 @@ export default function LibraryNarrationToolbar({
           },
           playing: () => {
             if (runRef.current !== runId) return;
-            dispatch({ type: "PLAY_STARTED", source: "cloud", message: "中文连续朗读 · 已准备好" });
-            setHighlight("zh");
+            dispatch({ type: "PLAY_STARTED", source: "cloud", message: readyLabel });
+            setHighlight(mode);
           },
           paused: positionMs => {
             if (runRef.current !== runId) return;
             dispatch({ type: "PAUSED", positionMs }); setHighlight(null);
           },
           ended: index => finishPage(runId, index),
-          error: () => { if (runRef.current === runId) failPlayback(new Error("中文音频加载失败，请检查网络后重试。")); },
+          error: () => { if (runRef.current === runId) failPlayback(new Error(errorLabel)); },
         });
         try { await audio.play(); }
         catch {
@@ -897,6 +968,7 @@ export default function LibraryNarrationToolbar({
       }
     },
     [
+      bilingualAudio,
       bookCover,
       bookHref,
       bookTitle,
@@ -905,6 +977,7 @@ export default function LibraryNarrationToolbar({
       contentId,
       continuousActive,
       currentPageIndex,
+      englishAudio,
       failPlayback,
       finishPage,
       getAudioElement,
@@ -1149,6 +1222,7 @@ export default function LibraryNarrationToolbar({
           setHighlight(null);
           break;
         case "error":
+          setFamilyVoiceFailed(snapshot.familyVoiceFailed);
           dispatch({
             type: "FAILED",
             error: snapshot.error ?? {
@@ -1160,9 +1234,20 @@ export default function LibraryNarrationToolbar({
           setHighlight(null);
           break;
         default:
+          setFamilyVoiceFailed(false);
           dispatch({ type: "STOPPED" });
           setHighlight(null);
           break;
+      }
+      if (snapshot.phase !== "error") {
+        setFamilyVoiceFailed(false);
+      }
+      if (snapshot.familyCharacterId !== undefined) {
+        setSelectedFamilyVoiceId((prev) =>
+          snapshot.familyCharacterId !== null && prev !== snapshot.familyCharacterId
+            ? snapshot.familyCharacterId
+            : prev,
+        );
       }
     },
     [contentId, onPageIndexChange, pages.length, setHighlight],
@@ -1189,9 +1274,42 @@ export default function LibraryNarrationToolbar({
       playlist,
       seriesTitle,
       preferCloudTts,
+      voiceConfig: activeFamilyVoiceConfig,
       onPerPageBookFinished: onBookFinished,
     });
-  }, [autoAdvance, contentId, continuousActive, onBookFinished, playlist, preferCloudTts, seriesTitle]);
+  }, [activeFamilyVoiceConfig, autoAdvance, contentId, continuousActive, onBookFinished, playlist, preferCloudTts, seriesTitle]);
+
+  const handleFamilyVoiceChange = useCallback(
+    (nextCharacterId: string) => {
+      setSelectedFamilyVoiceId(nextCharacterId);
+      setFamilyVoiceFailed(false);
+      const nextMatch = readyVoices.find((item) => item.characterId === nextCharacterId);
+      activeFamilyVoiceRef.current =
+        nextMatch && session?.access_token
+          ? {
+              familyCharacterId: nextMatch.characterId,
+              familyVoiceRevision: nextMatch.revision,
+              accessToken: session.access_token,
+              label: `${nextMatch.displayName}的声音`,
+            }
+          : null;
+      const status = stateRef.current.status;
+      if (status === "playing" || status === "loading") {
+        void startPagePlayback(0);
+      }
+    },
+    [readyVoices, session?.access_token, startPagePlayback],
+  );
+
+  const handleFallbackToStandardVoice = useCallback(() => {
+    setSelectedFamilyVoiceId("");
+    setFamilyVoiceFailed(false);
+    activeFamilyVoiceRef.current = null;
+    if (usesSeriesPlayer && contentId && seriesAudioPlayer.ownsBook(contentId)) {
+      if (seriesAudioPlayer.clearFamilyVoiceAndRetry()) return;
+    }
+    void startPagePlayback(0);
+  }, [contentId, startPagePlayback, usesSeriesPlayer]);
 
   useEffect(() => {
     return sleepTimer.onDurationExpired(() => {
@@ -1296,7 +1414,7 @@ export default function LibraryNarrationToolbar({
       seriesAudioPlayer.selectPage(currentPageIndex);
       return;
     }
-    if (languageMode === "zh" && bookTransportRef.current) {
+    if (bookTransportRef.current) {
       if (bookTransportRef.current.pageIndex !== currentPageIndex) bookTransportRef.current.selectPage(currentPageIndex);
       return;
     }
@@ -1364,7 +1482,7 @@ export default function LibraryNarrationToolbar({
     autoStartedRef.current = true;
     initialPositionConsumedRef.current = true;
     if (contentId && seriesAudioPlayer.isPlayingHandoffFor(contentId)) {
-      if (preferCloudTts && languageMode !== "zh") {
+      if (preferCloudTts && !currentWholeBookAudio) {
         const prefetchController = new AbortController();
         sessionAbortRef.current = prefetchController;
         void requestCloudAudio(0, languageMode, prefetchController.signal).catch(
@@ -1385,6 +1503,7 @@ export default function LibraryNarrationToolbar({
     autoStart,
     contentId,
     currentPageIndex,
+    currentWholeBookAudio,
     languageMode,
     preferCloudTts,
     requestCloudAudio,
@@ -1533,6 +1652,38 @@ export default function LibraryNarrationToolbar({
                   </button>
                 ))}
               </div>
+              {readyVoices.length > 0 && session?.access_token ? (
+                <div className="library-family-voice-picker">
+                  <span className="library-family-voice-label">朗读声音</span>
+                  <div className="segmented-buttons" role="group" aria-label="朗读声音">
+                    <button
+                      type="button"
+                      className={`secondary-btn ${
+                        !selectedFamilyVoiceId ? "secondary-btn-active" : ""
+                      }`}
+                      aria-pressed={!selectedFamilyVoiceId}
+                      onClick={() => handleFamilyVoiceChange("")}
+                    >
+                      标准旁白
+                    </button>
+                    {readyVoices.map((voice) => (
+                      <button
+                        key={voice.characterId}
+                        type="button"
+                        className={`secondary-btn ${
+                          selectedFamilyVoiceId === voice.characterId
+                            ? "secondary-btn-active"
+                            : ""
+                        }`}
+                        aria-pressed={selectedFamilyVoiceId === voice.characterId}
+                        onClick={() => handleFamilyVoiceChange(voice.characterId)}
+                      >
+                        {voice.displayName}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              ) : null}
               <label className="library-auto-advance-toggle">
                 <input
                   type="checkbox"
@@ -1583,6 +1734,11 @@ export default function LibraryNarrationToolbar({
             role="alert"
           >
             <span>{state.error.message || "播放失败，点击重试。"}</span>
+            {familyVoiceFailed ? (
+              <button type="button" onClick={handleFallbackToStandardVoice}>
+                切回标准旁白继续
+              </button>
+            ) : null}
             {state.error.retryable ? (
               <button type="button" onClick={replayCurrentPage}>
                 点击重试
@@ -1677,6 +1833,38 @@ export default function LibraryNarrationToolbar({
             </button>
           ))}
         </div>
+        {readyVoices.length > 0 && session?.access_token ? (
+          <div className="library-family-voice-picker">
+            <span className="library-family-voice-label">朗读声音</span>
+            <div className="segmented-buttons" role="group" aria-label="朗读声音">
+              <button
+                type="button"
+                className={`secondary-btn ${
+                  !selectedFamilyVoiceId ? "secondary-btn-active" : ""
+                }`}
+                aria-pressed={!selectedFamilyVoiceId}
+                onClick={() => handleFamilyVoiceChange("")}
+              >
+                标准旁白
+              </button>
+              {readyVoices.map((voice) => (
+                <button
+                  key={voice.characterId}
+                  type="button"
+                  className={`secondary-btn ${
+                    selectedFamilyVoiceId === voice.characterId
+                      ? "secondary-btn-active"
+                      : ""
+                  }`}
+                  aria-pressed={selectedFamilyVoiceId === voice.characterId}
+                  onClick={() => handleFamilyVoiceChange(voice.characterId)}
+                >
+                  {voice.displayName}
+                </button>
+              ))}
+            </div>
+          </div>
+        ) : null}
         <label className="library-auto-advance-toggle">
           <input
             type="checkbox"
@@ -1699,6 +1887,11 @@ export default function LibraryNarrationToolbar({
       {state.error ? (
         <div className="tool-error library-playback-error" role="alert">
           <span>{state.error.message || "播放失败，点击重试。"}</span>
+          {familyVoiceFailed ? (
+            <button type="button" onClick={handleFallbackToStandardVoice}>
+              切回标准旁白继续
+            </button>
+          ) : null}
           {state.error.retryable ? (
             <button type="button" onClick={replayCurrentPage}>
               点击重试

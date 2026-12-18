@@ -1,5 +1,6 @@
 import type { BrowserNarrationMode } from "@/lib/browser-narration";
 import type { BookAudio } from "@/lib/reader/book-audio-transport";
+import type { StoryPage } from "@/types";
 
 export const CONTINUOUS_PLAYBACK_STORAGE_KEY = "storybloom.continuous-playback";
 export const NEXT_BOOK_COUNTDOWN_SECONDS = 3;
@@ -11,7 +12,28 @@ export type SeriesPlaylistItem = {
   href: string;
   cover?: string;
   chineseAudio?: BookAudio;
+  englishAudio?: BookAudio;
+  bilingualAudio?: BookAudio;
+  /** Optional pages for per-page streaming playback (e.g. user-generated books). */
+  pages?: StoryPage[];
+  /** Stable cache key prefix for per-page audio caching. */
+  storyKey?: string;
+  /** Progress persistence namespace; defaults to "library". */
+  contentType?: "library" | "personalized";
 };
+
+export function getBookAudioForMode(
+  book:
+    | Pick<SeriesPlaylistItem, "chineseAudio" | "englishAudio" | "bilingualAudio">
+    | undefined
+    | null,
+  mode: BrowserNarrationMode,
+): BookAudio | undefined {
+  if (!book) return undefined;
+  if (mode === "zh") return book.chineseAudio;
+  if (mode === "en") return book.englishAudio;
+  return book.bilingualAudio;
+}
 
 export function parseContinuousPlaybackPreference(raw: string | null): boolean {
   return raw !== "false";

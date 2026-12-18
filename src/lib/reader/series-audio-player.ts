@@ -17,6 +17,7 @@ import {
 import { BookAudioTransport, type BookAudio } from "@/lib/reader/book-audio-transport";
 import {
   formatNextBookAnnouncement,
+  getBookAudioForMode,
   nextSeriesBook,
   previousSeriesBook,
   type SeriesPlaylistItem,
@@ -76,6 +77,35 @@ function cachedPerPageAudioUsable(input: {
   return input.audioUrl.startsWith("/") && Date.now() - input.updatedAt < 86_400_000;
 }
 
+export type SeriesFamilyVoiceConfig = {
+  familyCharacterId: string;
+  familyVoiceRevision?: string;
+  accessToken: string;
+  label: string;
+};
+
+function wholeBookReadyMessage(mode: BrowserNarrationMode): string {
+  if (mode === "en") return "英文连续朗读 · 已准备好";
+  if (mode === "zh-en") return "中英双语连续朗读 · 已准备好";
+  return "中文连续朗读 · 已准备好";
+}
+
+function wholeBookErrorMessage(mode: BrowserNarrationMode): string {
+  if (mode === "en") return "英文音频加载失败，请检查网络后重试。";
+  if (mode === "zh-en") return "中英双语音频加载失败，请检查网络后重试。";
+  return "中文音频加载失败，请检查网络后重试。";
+}
+
+function isPlayableForMode(
+  item: SeriesPlaylistItem | undefined,
+  mode: BrowserNarrationMode,
+  hasFamilyVoice: boolean,
+): item is SeriesPlaylistItem {
+  if (!item) return false;
+  if (!hasFamilyVoice && getBookAudioForMode(item, mode)) return true;
+  return Boolean(item.pages?.length);
+}
+
 export type SeriesPlayerPhase =
   | "idle"
   | "loading"
@@ -92,6 +122,9 @@ export type SeriesPlayerState = {
   bookCover?: string;
   seriesTitle?: string;
   languageMode: BrowserNarrationMode;
+  familyCharacterId: string | null;
+  voiceLabel: string | null;
+  familyVoiceFailed: boolean;
   pageIndex: number;
   totalPages: number;
   positionMs: number;
@@ -147,6 +180,9 @@ const INITIAL_STATE: SeriesPlayerState = {
   bookCover: undefined,
   seriesTitle: undefined,
   languageMode: "zh",
+  familyCharacterId: null,
+  voiceLabel: null,
+  familyVoiceFailed: false,
   pageIndex: 0,
   totalPages: 0,
   positionMs: 0,
@@ -226,6 +262,7 @@ export class SeriesAudioPlayer {
   private currentBookItem: SeriesPlaylistItem | null = null;
   private activePages: StoryPage[] | null = null;
   private activeStoryKey = "";
+  private voiceConfig: SeriesFamilyVoiceConfig | null = null;
   private preferCloudTts = true;
   private transport: BookAudioTransport | null = null;
   private perPageAbort: AbortController | null = null;
@@ -321,11 +358,17 @@ export class SeriesAudioPlayer {
       this.state.hasNextBook = false;
       return;
     }
-    this.state.hasPreviousBook = Boolean(
-      previousSeriesBook(this.playlist, bookId)?.chineseAudio,
+    const mode = this.state.languageMode;
+    const hasFamilyVoice = Boolean(this.voiceConfig);
+    this.state.hasPreviousBook = isPlayableForMode(
+      previousSeriesBook(this.playlist, bookId),
+      mode,
+      hasFamilyVoice,
     );
-    this.state.hasNextBook = Boolean(
-      nextSeriesBook(this.playlist, bookId)?.chineseAudio,
+    this.state.hasNextBook = isPlayableForMode(
+      nextSeriesBook(this.playlist, bookId),
+      mode,
+      hasFamilyVoice,
     );
   }
 
@@ -358,6 +401,7 @@ export class SeriesAudioPlayer {
       playlist?: SeriesPlaylistItem[];
       seriesTitle?: string;
       preferCloudTts?: boolean;
+      voiceConfig?: SeriesFamilyVoiceConfig | null;
       onPerPageBookFinished?: () => boolean;
     },
   ) {
@@ -373,6 +417,11 @@ export class SeriesAudioPlayer {
     }
     if (settings.preferCloudTts !== undefined) {
       this.preferCloudTts = settings.preferCloudTts;
+    }
+    if (settings.voiceConfig !== undefined) {
+      this.voiceConfig = settings.voiceConfig;
+      this.state.familyCharacterId = settings.voiceConfig?.familyCharacterId ?? null;
+      this.state.voiceLabel = settings.voiceConfig?.label ?? null;
     }
     if (settings.onPerPageBookFinished !== undefined) {
       this.perPageFinishedHandler = settings.onPerPageBookFinished;
@@ -394,23 +443,30 @@ export class SeriesAudioPlayer {
     book: SeriesPlaylistItem;
     playlist: SeriesPlaylistItem[];
     seriesTitle?: string;
+    mode?: BrowserNarrationMode;
     pageIndex: number;
     resumeFromMs: number;
     autoAdvance: boolean;
     continuousPlayback: boolean;
     preferCloudTts?: boolean;
+    onBookFinished?: () => boolean;
   }): boolean {
-    if (!input.book.chineseAudio) return false;
+    const mode: BrowserNarrationMode = input.mode ?? "zh";
+    if (!getBookAudioForMode(input.book, mode)) return false;
     this.deps.sleepTimer.clearTriggeredNotice();
     this.playlist = input.playlist;
     this.preferCloudTts = input.preferCloudTts ?? true;
     this.activePages = null;
     this.activeStoryKey = "";
-    this.perPageFinishedHandler = null;
+    this.voiceConfig = null;
+    this.state.familyCharacterId = null;
+    this.state.voiceLabel = null;
+    this.state.familyVoiceFailed = false;
+    this.perPageFinishedHandler = input.onBookFinished ?? null;
     this.state.seriesTitle = input.seriesTitle;
     this.state.autoAdvance = input.autoAdvance;
     this.state.continuousPlayback = input.continuousPlayback;
-    return this.startBookInternal(input.book, input.pageIndex, input.resumeFromMs);
+    return this.startBookInternal(input.book, input.pageIndex, input.resumeFromMs, mode);
   }
 
   startPerPageBook(input: {
@@ -425,8 +481,23 @@ export class SeriesAudioPlayer {
     autoAdvance: boolean;
     continuousPlayback: boolean;
     preferCloudTts?: boolean;
+    voiceConfig?: SeriesFamilyVoiceConfig | null;
     onBookFinished?: () => boolean;
   }): boolean {
+    if (!input.voiceConfig && getBookAudioForMode(input.book, input.mode)) {
+      return this.startBook({
+        book: input.book,
+        playlist: input.playlist,
+        seriesTitle: input.seriesTitle,
+        mode: input.mode,
+        pageIndex: input.pageIndex,
+        resumeFromMs: input.resumeFromMs,
+        autoAdvance: input.autoAdvance,
+        continuousPlayback: input.continuousPlayback,
+        preferCloudTts: input.preferCloudTts,
+        onBookFinished: input.onBookFinished,
+      });
+    }
     if (!input.pages.length) return false;
     this.deps.sleepTimer.clearTriggeredNotice();
     this.playlist = input.playlist;
@@ -437,6 +508,10 @@ export class SeriesAudioPlayer {
       this.perPageCache.clear();
       this.resolvedPerPageCache.clear();
     }
+    this.voiceConfig = input.voiceConfig ?? null;
+    this.state.familyCharacterId = this.voiceConfig?.familyCharacterId ?? null;
+    this.state.voiceLabel = this.voiceConfig?.label ?? null;
+    this.state.familyVoiceFailed = false;
     this.preferCloudTts = input.preferCloudTts ?? true;
     this.perPageFinishedHandler = input.onBookFinished ?? null;
     this.state.seriesTitle = input.seriesTitle;
@@ -453,14 +528,57 @@ export class SeriesAudioPlayer {
     );
   }
 
+  private startPlaylistItem(
+    target: SeriesPlaylistItem,
+    pageIndex = 0,
+    resumeFromMs = 0,
+  ): boolean {
+    const mode = this.state.languageMode;
+    if (!this.voiceConfig && getBookAudioForMode(target, mode)) {
+      this.activePages = null;
+      this.activeStoryKey = "";
+      return this.startBookInternal(target, pageIndex, resumeFromMs, mode);
+    }
+    if (target.pages?.length) {
+      const nextStoryKey = target.storyKey || target.id;
+      this.currentBookItem = target;
+      this.activePages = target.pages;
+      if (this.activeStoryKey !== nextStoryKey) {
+        this.activeStoryKey = nextStoryKey;
+        this.perPageCache.clear();
+        this.resolvedPerPageCache.clear();
+      }
+      return this.startPerPageInternal(
+        target,
+        target.pages,
+        nextStoryKey,
+        mode,
+        pageIndex,
+        resumeFromMs,
+      );
+    }
+    return false;
+  }
+
+  clearFamilyVoiceAndRetry(): boolean {
+    this.voiceConfig = null;
+    this.state.familyCharacterId = null;
+    this.state.voiceLabel = null;
+    this.state.familyVoiceFailed = false;
+    this.state.error = null;
+    return this.replayCurrentBook(this.state.pageIndex, this.state.positionMs);
+  }
+
   private startBookInternal(
     book: SeriesPlaylistItem,
     pageIndex: number,
     resumeFromMs: number,
+    mode: BrowserNarrationMode = "zh",
     overrideAsset?: BookAudio,
     activeBundleKey?: string | null,
   ): boolean {
-    const preloaded = !overrideAsset ? this.deps.getPreparedNextBook(book) : null;
+    const preloaded =
+      mode === "zh" && !overrideAsset ? this.deps.getPreparedNextBook(book) : null;
     const resolvedBundleKey =
       activeBundleKey !== undefined
         ? activeBundleKey
@@ -469,7 +587,9 @@ export class SeriesAudioPlayer {
           : null;
     const asset =
       overrideAsset ??
-      (preloaded?.kind === "separate" ? preloaded.bookAsset : book.chineseAudio);
+      (preloaded?.kind === "separate"
+        ? preloaded.bookAsset
+        : getBookAudioForMode(book, mode));
     const audio = this.deps.getAudio();
     if (!asset || !audio) {
       this.state = {
@@ -496,7 +616,6 @@ export class SeriesAudioPlayer {
     this.deps.markPreparedBundleActive(resolvedBundleKey);
     this.currentBookItem = book;
     this.activePages = null;
-    this.perPageFinishedHandler = null;
 
     const totalPages = asset.pageStarts.length;
     const safePageIndex = Math.min(
@@ -510,7 +629,7 @@ export class SeriesAudioPlayer {
       bookTitle: book.title,
       bookHref: book.href,
       bookCover: book.cover,
-      languageMode: "zh",
+      languageMode: mode,
       pageIndex: safePageIndex,
       totalPages,
       positionMs: resumeFromMs,
@@ -526,7 +645,7 @@ export class SeriesAudioPlayer {
       pendingTarget: null,
       announcementText: null,
       announcementPlaying: false,
-      announcementMode: "zh",
+      announcementMode: mode,
       handoffOnly: false,
       message: `正在准备第 ${safePageIndex + 1} 页…`,
       error: null,
@@ -563,14 +682,14 @@ export class SeriesAudioPlayer {
             );
           }
           if (pageChanged) {
-            this.persistBookProgress(book.id, index, totalPages, positionMs, false, "zh");
+            this.persistBookProgress(book.id, index, totalPages, positionMs, false, mode);
           }
           this.emit();
         },
         playing: () => {
           if (this.sessionId !== currentSession) return;
           this.state.phase = "playing";
-          this.state.message = "中文连续朗读 · 已准备好";
+          this.state.message = wholeBookReadyMessage(mode);
           this.state.error = null;
           this.syncBookMediaSession(book, "playing");
           this.emit();
@@ -584,7 +703,7 @@ export class SeriesAudioPlayer {
         },
         ended: (endedPageIndex) => {
           if (this.sessionId !== currentSession) return;
-          this.handleBookTransportEnded(currentSession, book, totalPages, endedPageIndex);
+          this.handleBookTransportEnded(currentSession, book, totalPages, endedPageIndex, mode);
         },
         error: () => {
           if (this.sessionId !== currentSession) return;
@@ -593,7 +712,7 @@ export class SeriesAudioPlayer {
           this.state.message = null;
           this.state.error = {
             code: "audio_failed",
-            message: "中文音频加载失败，请检查网络后重试。",
+            message: wholeBookErrorMessage(mode),
             retryable: true,
           };
           this.deps.clearMediaSession();
@@ -602,7 +721,7 @@ export class SeriesAudioPlayer {
       },
     );
 
-    this.persistBookProgress(book.id, safePageIndex, totalPages, resumeFromMs, false, "zh");
+    this.persistBookProgress(book.id, safePageIndex, totalPages, resumeFromMs, false, mode);
     this.prefetchUpcomingAnnouncement();
 
     audio.oncanplay = () => {
@@ -645,12 +764,25 @@ export class SeriesAudioPlayer {
     return true;
   }
 
+  private getPerPageMemoryKey(
+    storyKey: string,
+    pageIndex: number,
+    mode: BrowserNarrationMode,
+    voice: SeriesFamilyVoiceConfig | null,
+  ) {
+    const voiceKey = voice
+      ? `family:${voice.familyCharacterId}:${voice.familyVoiceRevision ?? ""}`
+      : "default";
+    return `${storyKey}:${pageIndex}:${mode}:${voiceKey}`;
+  }
+
   private requestPerPageAudio(
     pages: StoryPage[],
     storyKey: string,
     pageIndex: number,
     mode: BrowserNarrationMode,
     signal: AbortSignal,
+    voice: SeriesFamilyVoiceConfig | null,
   ): Promise<PerPageCloudResult> {
     const page = pages[pageIndex];
     const segments = page ? getBrowserNarrationSegments([page], mode) : [];
@@ -660,7 +792,7 @@ export class SeriesAudioPlayer {
       );
     }
 
-    const memoryKey = `${storyKey}:${pageIndex}:${mode}`;
+    const memoryKey = this.getPerPageMemoryKey(storyKey, pageIndex, mode, voice);
     const existing = this.perPageCache.get(memoryKey);
     if (existing) return existing;
 
@@ -668,26 +800,32 @@ export class SeriesAudioPlayer {
     const fetchImpl = this.deps.fetchImpl ?? (typeof fetch === "function" ? fetch : undefined);
     const request = (async (): Promise<PerPageCloudResult> => {
       const pageStoryId = `${storyKey}:${pageIndex}`;
-      const { key, textHash } = await createNarrationCacheKey(
-        pageStoryId,
-        mode,
-        "qwen-audio-3.0-tts-plus",
-        text,
-      );
-      const cached = await getCachedNarrationAudio(key);
-      if (cached?.model === "qwen-audio-3.0-tts-plus" && cachedPerPageAudioUsable(cached)) {
-        const normalizedCached: PerPageCloudResult = {
-          audioUrl: cached.audioUrl,
-          cacheKey: key,
-          model: cached.model,
-          voice: cached.voice,
-          format: cached.format,
-          bytes: cached.bytes,
-          cached: true,
-          signedUrlExpiresAt: cached.signedUrlExpiresAt,
-        };
-        this.resolvedPerPageCache.set(memoryKey, normalizedCached);
-        return normalizedCached;
+      let cacheKey = "";
+      let textHash = "";
+      if (!voice) {
+        const keyResult = await createNarrationCacheKey(
+          pageStoryId,
+          mode,
+          "qwen-audio-3.0-tts-plus",
+          text,
+        );
+        cacheKey = keyResult.key;
+        textHash = keyResult.textHash;
+        const cached = await getCachedNarrationAudio(cacheKey);
+        if (cached?.model === "qwen-audio-3.0-tts-plus" && cachedPerPageAudioUsable(cached)) {
+          const normalizedCached: PerPageCloudResult = {
+            audioUrl: cached.audioUrl,
+            cacheKey,
+            model: cached.model,
+            voice: cached.voice,
+            format: cached.format,
+            bytes: cached.bytes,
+            cached: true,
+            signedUrlExpiresAt: cached.signedUrlExpiresAt,
+          };
+          this.resolvedPerPageCache.set(memoryKey, normalizedCached);
+          return normalizedCached;
+        }
       }
 
       if (!fetchImpl) {
@@ -704,15 +842,32 @@ export class SeriesAudioPlayer {
       }, CLOUD_REQUEST_TIMEOUT_MS);
 
       try {
+        const headers: Record<string, string> = {
+          "Content-Type": "application/json",
+        };
+        if (voice?.accessToken) {
+          headers.Authorization = `Bearer ${voice.accessToken}`;
+        }
+        const body = voice
+          ? {
+              text,
+              mode,
+              sampleRate: 24000,
+              familyCharacterId: voice.familyCharacterId,
+              ...(voice.familyVoiceRevision
+                ? { familyVoiceRevision: voice.familyVoiceRevision }
+                : {}),
+            }
+          : {
+              text,
+              mode,
+              model: "qwen-audio-3.0-tts-plus",
+              sampleRate: 24000,
+            };
         const response = await fetchImpl("/api/audio", {
           method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({
-            text,
-            mode,
-            model: "qwen-audio-3.0-tts-plus",
-            sampleRate: 24000,
-          }),
+          headers,
+          body: JSON.stringify(body),
           signal: requestController.signal,
         });
         const result = (await response.json().catch(() => null)) as {
@@ -726,14 +881,17 @@ export class SeriesAudioPlayer {
           error?: string;
         } | null;
         if (!response.ok || !result?.audioUrl) {
-          throw new Error(result?.error || "云端朗读暂时不可用。");
+          throw new Error(
+            result?.error ||
+              (voice ? "家庭声音朗读暂时不可用，可切回标准旁白继续。" : "云端朗读暂时不可用。"),
+          );
         }
-        if (result.model !== "qwen-audio-3.0-tts-plus") {
+        if (!voice && result.model !== "qwen-audio-3.0-tts-plus") {
           throw new Error("百炼朗读返回异常，请重试。");
         }
         const normalized: PerPageCloudResult = {
           audioUrl: result.audioUrl,
-          cacheKey: key,
+          cacheKey,
           model: result.model,
           voice: result.voice,
           format: result.format,
@@ -741,24 +899,28 @@ export class SeriesAudioPlayer {
           cached: result.cached,
           signedUrlExpiresAt: result.signedUrlExpiresAt,
         };
-        void setCachedNarrationAudio({
-          key,
-          storyId: pageStoryId,
-          mode,
-          voice: "configured",
-          textHash,
-          audioUrl: normalized.audioUrl,
-          model: normalized.model,
-          format: normalized.format,
-          bytes: normalized.bytes,
-          signedUrlExpiresAt: normalized.signedUrlExpiresAt,
-          updatedAt: Date.now(),
-        });
+        if (!voice && cacheKey) {
+          void setCachedNarrationAudio({
+            key: cacheKey,
+            storyId: pageStoryId,
+            mode,
+            voice: "configured",
+            textHash,
+            audioUrl: normalized.audioUrl,
+            model: normalized.model,
+            format: normalized.format,
+            bytes: normalized.bytes,
+            signedUrlExpiresAt: normalized.signedUrlExpiresAt,
+            updatedAt: Date.now(),
+          });
+        }
         this.resolvedPerPageCache.set(memoryKey, normalized);
         return normalized;
       } catch (error) {
         if (timedOut) {
-          throw new Error("云端朗读准备超时，请重试。");
+          throw new Error(
+            voice ? "家庭声音准备超时，可重试或切回标准旁白。" : "云端朗读准备超时，请重试。",
+          );
         }
         throw error;
       } finally {
@@ -814,6 +976,7 @@ export class SeriesAudioPlayer {
     const totalPages = pages.length;
     const safePageIndex = Math.min(Math.max(0, pageIndex), Math.max(0, totalPages - 1));
 
+    const activeVoice = this.voiceConfig;
     this.state = {
       ...this.state,
       bookId: book.id,
@@ -821,6 +984,9 @@ export class SeriesAudioPlayer {
       bookHref: book.href,
       bookCover: book.cover,
       languageMode: mode,
+      familyCharacterId: activeVoice?.familyCharacterId ?? null,
+      voiceLabel: activeVoice?.label ?? null,
+      familyVoiceFailed: false,
       pageIndex: safePageIndex,
       totalPages,
       positionMs: resumeFromMs,
@@ -832,13 +998,15 @@ export class SeriesAudioPlayer {
       announcementPlaying: false,
       announcementMode: mode,
       handoffOnly: false,
-      message: `正在准备第 ${safePageIndex + 1} 页…`,
+      message: activeVoice
+        ? `正在用${activeVoice.label}准备第 ${safePageIndex + 1} 页…`
+        : `正在准备第 ${safePageIndex + 1} 页…`,
       error: null,
     };
     this.refreshAdjacentFlags(book.id);
     this.emit();
 
-    const memoryKey = `${storyKey}:${safePageIndex}:${mode}`;
+    const memoryKey = this.getPerPageMemoryKey(storyKey, safePageIndex, mode, activeVoice);
     const ready = this.resolvedPerPageCache.get(memoryKey);
     if (ready) {
       this.playPerPageResolved(
@@ -851,11 +1019,12 @@ export class SeriesAudioPlayer {
         ready,
         resumeFromMs,
         controller.signal,
+        activeVoice,
       );
       return true;
     }
 
-    void this.requestPerPageAudio(pages, storyKey, safePageIndex, mode, controller.signal)
+    void this.requestPerPageAudio(pages, storyKey, safePageIndex, mode, controller.signal, activeVoice)
       .then((result) => {
         if (this.sessionId !== currentSession) return;
         this.playPerPageResolved(
@@ -868,6 +1037,7 @@ export class SeriesAudioPlayer {
           result,
           resumeFromMs,
           controller.signal,
+          activeVoice,
         );
       })
       .catch((error) => {
@@ -875,12 +1045,15 @@ export class SeriesAudioPlayer {
         if (error instanceof Error && error.name === "AbortError") return;
         this.state.phase = "error";
         this.state.message = null;
+        this.state.familyVoiceFailed = Boolean(activeVoice);
         this.state.error = {
           code: "audio_failed",
           message:
             error instanceof Error && error.message
               ? error.message
-              : "云端朗读暂不可用，请重试。",
+              : activeVoice
+                ? "家庭声音朗读暂不可用，可切回标准旁白继续。"
+                : "云端朗读暂不可用，请重试。",
           retryable: true,
         };
         this.deps.clearMediaSession();
@@ -900,6 +1073,7 @@ export class SeriesAudioPlayer {
     result: PerPageCloudResult,
     resumeFromMs: number,
     signal: AbortSignal,
+    activeVoice: SeriesFamilyVoiceConfig | null,
   ) {
     if (this.sessionId !== currentSession) return;
     const audio = this.deps.getAudio();
@@ -943,7 +1117,10 @@ export class SeriesAudioPlayer {
     audio.onplay = () => {
       if (this.sessionId !== currentSession) return;
       this.state.phase = "playing";
-      this.state.message = `第 ${pageIndex + 1} 页 · 百炼 TTS${result.cached ? " · 已复用音频" : ""}`;
+      this.state.familyVoiceFailed = false;
+      this.state.message = activeVoice
+        ? `第 ${pageIndex + 1} 页 · ${activeVoice.label}`
+        : `第 ${pageIndex + 1} 页 · 百炼 TTS${result.cached ? " · 已复用音频" : ""}`;
       this.state.error = null;
       this.syncBookMediaSession(book, "playing");
       this.emit();
@@ -962,7 +1139,9 @@ export class SeriesAudioPlayer {
       if (this.state.autoAdvance && pageIndex < totalPages - 1) {
         const nextPageIndex = pageIndex + 1;
         this.persistBookProgress(book.id, nextPageIndex, totalPages, 0, false, mode);
-        const nextReady = this.resolvedPerPageCache.get(`${storyKey}:${nextPageIndex}:${mode}`);
+        const nextReady = this.resolvedPerPageCache.get(
+          this.getPerPageMemoryKey(storyKey, nextPageIndex, mode, activeVoice),
+        );
         if (nextReady) {
           this.playPerPageResolved(
             currentSession,
@@ -974,6 +1153,7 @@ export class SeriesAudioPlayer {
             nextReady,
             0,
             signal,
+            activeVoice,
           );
           return;
         }
@@ -995,6 +1175,47 @@ export class SeriesAudioPlayer {
           this.emit();
           return;
         }
+
+        const upcoming = this.state.continuousPlayback
+          ? nextSeriesBook(this.playlist, book.id)
+          : undefined;
+        const upcomingWholeBook =
+          upcoming && !activeVoice
+            ? getBookAudioForMode(upcoming, mode)
+            : undefined;
+        if (upcoming && (upcomingWholeBook || upcoming.pages?.length)) {
+          const { text: announcementText } = formatNextBookAnnouncement(upcoming, mode);
+          const announcementUrl = this.preferCloudTts
+            ? this.deps.getReadyAnnouncementUrl(upcoming, mode)
+            : null;
+          if (announcementUrl) {
+            this.playWholeBookAnnouncement(
+              currentSession,
+              upcoming,
+              announcementUrl,
+              announcementText,
+            );
+            return;
+          }
+          if (this.deps.isDocumentHidden() || this.claimedBookId !== book.id) {
+            if (this.startPlaylistItem(upcoming, 0, 0)) return;
+          }
+          this.detachTransport();
+          this.state.phase = "announcing";
+          this.state.pageIndex = pageIndex;
+          this.state.positionMs = 0;
+          this.state.durationMs = 0;
+          this.state.bookProgressRatio = 1;
+          this.state.pendingTarget = upcoming;
+          this.state.announcementText = announcementText;
+          this.state.announcementPlaying = false;
+          this.state.announcementMode = mode;
+          this.state.handoffOnly = false;
+          this.state.message = announcementText;
+          this.emit();
+          return;
+        }
+
         if (this.claimedBookId === book.id && this.perPageFinishedHandler) {
           const handedOff = this.perPageFinishedHandler();
           if (handedOff) return;
@@ -1018,15 +1239,20 @@ export class SeriesAudioPlayer {
       if (this.sessionId !== currentSession) return;
       audio.onerror = null;
       audio.pause();
-      const failedKey = `${storyKey}:${pageIndex}:${mode}`;
+      const failedKey = this.getPerPageMemoryKey(storyKey, pageIndex, mode, activeVoice);
       this.perPageCache.delete(failedKey);
       this.resolvedPerPageCache.delete(failedKey);
-      void deleteCachedNarrationAudio(result.cacheKey);
+      if (result.cacheKey) {
+        void deleteCachedNarrationAudio(result.cacheKey);
+      }
       this.state.phase = "error";
       this.state.message = null;
+      this.state.familyVoiceFailed = Boolean(activeVoice);
       this.state.error = {
         code: "audio_failed",
-        message: "百炼音频加载失败，请重试。",
+        message: activeVoice
+          ? "家庭声音音频加载失败，可重试或切回标准旁白。"
+          : "百炼音频加载失败，请重试。",
         retryable: true,
       };
       this.deps.clearMediaSession();
@@ -1040,7 +1266,7 @@ export class SeriesAudioPlayer {
     this.persistBookProgress(book.id, pageIndex, totalPages, resumeFromMs, false, mode);
 
     if (pageIndex + 1 < totalPages) {
-      void this.requestPerPageAudio(pages, storyKey, pageIndex + 1, mode, signal).catch(
+      void this.requestPerPageAudio(pages, storyKey, pageIndex + 1, mode, signal, activeVoice).catch(
         () => undefined,
       );
     }
@@ -1072,6 +1298,7 @@ export class SeriesAudioPlayer {
     book: SeriesPlaylistItem,
     totalPages: number,
     endedPageIndex: number,
+    mode: BrowserNarrationMode = "zh",
   ) {
     if (endedPageIndex < totalPages - 1) {
       this.state.phase = "ended";
@@ -1083,7 +1310,7 @@ export class SeriesAudioPlayer {
       return;
     }
 
-    this.persistBookProgress(book.id, endedPageIndex, totalPages, 0, true, "zh");
+    this.persistBookProgress(book.id, endedPageIndex, totalPages, 0, true, mode);
 
     if (this.deps.sleepTimer.consumeBookCompleted()) {
       this.state.phase = "ended";
@@ -1117,8 +1344,34 @@ export class SeriesAudioPlayer {
       return;
     }
 
-    const { text: announcementText } = formatNextBookAnnouncement(upcoming, "zh");
-    const prepared = this.deps.getPreparedNextBook(upcoming);
+    const upcomingWholeBookAudio = !this.voiceConfig
+      ? getBookAudioForMode(upcoming, mode)
+      : undefined;
+    const upcomingPlayableInPlayer = Boolean(
+      upcomingWholeBookAudio || upcoming.pages?.length,
+    );
+
+    if (!upcomingPlayableInPlayer) {
+      if (this.claimedBookId === book.id && this.perPageFinishedHandler) {
+        const handedOff = this.perPageFinishedHandler();
+        if (handedOff) return;
+      }
+      this.state.phase = "ended";
+      this.state.pageIndex = endedPageIndex;
+      this.state.positionMs = 0;
+      this.state.bookProgressRatio = 1;
+      this.state.pendingTarget = null;
+      this.state.announcementText = null;
+      this.state.announcementPlaying = false;
+      this.state.message = "整本绘本已播放完毕";
+      this.deps.clearMediaSession();
+      this.emit();
+      return;
+    }
+
+    const { text: announcementText } = formatNextBookAnnouncement(upcoming, mode);
+    const prepared =
+      mode === "zh" ? this.deps.getPreparedNextBook(upcoming) : null;
 
     // Best path for mobile PWAs: ONE gapless local RAM blob MP3 containing both
     // the spoken announcement and the next book's audio — zero second src swap
@@ -1135,7 +1388,7 @@ export class SeriesAudioPlayer {
     const announcementUrl =
       (prepared?.kind === "separate" ? prepared.announcementUrl : null) ??
       (this.preferCloudTts
-        ? this.deps.getReadyAnnouncementUrl(upcoming, "zh")
+        ? this.deps.getReadyAnnouncementUrl(upcoming, mode)
         : null);
 
     if (announcementUrl) {
@@ -1153,14 +1406,18 @@ export class SeriesAudioPlayer {
     // When locked OR browsing outside the book detail page (where no countdown
     // modal is mounted), chain directly into the next book without stalling.
     if (this.deps.isDocumentHidden() || this.claimedBookId !== book.id) {
-      if (preloadedBookAsset || upcoming.chineseAudio) {
+      if (preloadedBookAsset || upcomingWholeBookAudio) {
         this.startBookInternal(
           upcoming,
           0,
           0,
+          mode,
           preloadedBookAsset,
           preloadedBundleKey,
         );
+        return;
+      }
+      if (this.startPlaylistItem(upcoming, 0, 0)) {
         return;
       }
     }
@@ -1176,7 +1433,7 @@ export class SeriesAudioPlayer {
     this.state.pendingTarget = upcoming;
     this.state.announcementText = announcementText;
     this.state.announcementPlaying = false;
-    this.state.announcementMode = "zh";
+    this.state.announcementMode = mode;
     this.state.handoffOnly = false;
     this.state.message = announcementText;
     this.emit();
@@ -1373,7 +1630,7 @@ export class SeriesAudioPlayer {
           if (this.sessionId !== currentSession) return;
           this.detachTransport();
           if (!promoted && upcoming.chineseAudio) {
-            this.startBookInternal(upcoming, 0, 0, upcoming.chineseAudio, null);
+            this.startBookInternal(upcoming, 0, 0, "zh", upcoming.chineseAudio, null);
             return;
           }
           this.state.phase = "error";
@@ -1453,9 +1710,22 @@ export class SeriesAudioPlayer {
     preloadedBundleKey?: string | null,
   ) {
     const audio = this.deps.getAudio();
+    const announcementMode = this.state.languageMode;
     if (!audio) {
-      if (preloadedBookAsset || upcoming.chineseAudio) {
-        this.startBookInternal(upcoming, 0, 0, preloadedBookAsset, preloadedBundleKey);
+      const targetWholeBook = !this.voiceConfig
+        ? getBookAudioForMode(upcoming, announcementMode)
+        : undefined;
+      if ((preloadedBookAsset || targetWholeBook) && !this.voiceConfig) {
+        this.startBookInternal(
+          upcoming,
+          0,
+          0,
+          announcementMode,
+          preloadedBookAsset,
+          preloadedBundleKey,
+        );
+      } else if (upcoming.pages?.length) {
+        this.startPlaylistItem(upcoming, 0, 0);
       }
       return;
     }
@@ -1477,7 +1747,7 @@ export class SeriesAudioPlayer {
     this.state.pendingTarget = upcoming;
     this.state.announcementText = announcementText;
     this.state.announcementPlaying = true;
-    this.state.announcementMode = "zh";
+    this.state.announcementMode = announcementMode;
     this.state.handoffOnly = false;
     this.state.message = announcementText;
     this.state.error = null;
@@ -1509,10 +1779,22 @@ export class SeriesAudioPlayer {
       this.clearAnnouncementWatchdog();
       this.resumingAnnouncement = false;
       if (invalidate) {
-        this.deps.invalidateAnnouncement(upcoming, "zh");
+        this.deps.invalidateAnnouncement(upcoming, announcementMode);
       }
-      if (preloadedBookAsset || upcoming.chineseAudio) {
-        this.startBookInternal(upcoming, 0, 0, preloadedBookAsset, preloadedBundleKey);
+      const targetWholeBook = !this.voiceConfig
+        ? getBookAudioForMode(upcoming, announcementMode)
+        : undefined;
+      if ((preloadedBookAsset || targetWholeBook) && !this.voiceConfig) {
+        this.startBookInternal(
+          upcoming,
+          0,
+          0,
+          announcementMode,
+          preloadedBookAsset,
+          preloadedBundleKey,
+        );
+      } else if (this.startPlaylistItem(upcoming, 0, 0)) {
+        return;
       } else {
         this.state.phase = "ended";
         this.state.pendingTarget = upcoming;
@@ -1728,8 +2010,8 @@ export class SeriesAudioPlayer {
       }
       return true;
     }
-    if (target.chineseAudio) {
-      return this.startBookInternal(target, 0, 0);
+    if (isPlayableForMode(target, this.state.languageMode, Boolean(this.voiceConfig))) {
+      return this.startPlaylistItem(target, 0, 0);
     }
     return false;
   }
@@ -1868,8 +2150,16 @@ export class SeriesAudioPlayer {
 
   replayCurrentBook(pageIndex = 0, resumeFromMs = 0): boolean {
     if (!this.currentBookItem) return false;
-    if (this.state.languageMode === "zh" && this.currentBookItem.chineseAudio) {
-      return this.startBookInternal(this.currentBookItem, pageIndex, resumeFromMs);
+    if (
+      !this.voiceConfig &&
+      getBookAudioForMode(this.currentBookItem, this.state.languageMode)
+    ) {
+      return this.startBookInternal(
+        this.currentBookItem,
+        pageIndex,
+        resumeFromMs,
+        this.state.languageMode,
+      );
     }
     if (this.activePages?.length && this.activeStoryKey) {
       return this.startPerPageInternal(
@@ -1881,7 +2171,7 @@ export class SeriesAudioPlayer {
         resumeFromMs,
       );
     }
-    return false;
+    return this.startPlaylistItem(this.currentBookItem, pageIndex, resumeFromMs);
   }
 
   selectPage(pageIndex: number) {
@@ -1925,8 +2215,10 @@ export class SeriesAudioPlayer {
       delta > 0
         ? nextSeriesBook(this.playlist, this.state.bookId)
         : previousSeriesBook(this.playlist, this.state.bookId);
-    if (!candidate?.chineseAudio) return false;
-    return this.startBookInternal(candidate, 0, 0);
+    if (!isPlayableForMode(candidate, this.state.languageMode, Boolean(this.voiceConfig))) {
+      return false;
+    }
+    return this.startPlaylistItem(candidate, 0, 0);
   }
 
   playPlaylistBook(bookId: string): boolean {
@@ -1954,8 +2246,8 @@ export class SeriesAudioPlayer {
       }
       return true;
     }
-    if (target.chineseAudio) {
-      return this.startBookInternal(target, 0, 0);
+    if (isPlayableForMode(target, this.state.languageMode, Boolean(this.voiceConfig))) {
+      return this.startPlaylistItem(target, 0, 0);
     }
     return false;
   }
@@ -1983,6 +2275,7 @@ export class SeriesAudioPlayer {
     this.deps.markPreparedBundleActive(null);
     this.currentBookItem = null;
     this.activePages = null;
+    this.voiceConfig = null;
     this.perPageFinishedHandler = null;
     const audio = this.deps.getAudio();
     if (audio) {
@@ -2020,8 +2313,18 @@ export class SeriesAudioPlayer {
     book: SeriesPlaylistItem,
     playbackState: "playing" | "paused" | "none",
   ) {
-    const hasPrev = Boolean(previousSeriesBook(this.playlist, book.id)?.chineseAudio);
-    const hasNext = Boolean(nextSeriesBook(this.playlist, book.id)?.chineseAudio);
+    const mode = this.state.languageMode;
+    const hasFamilyVoice = Boolean(this.voiceConfig);
+    const hasPrev = isPlayableForMode(
+      previousSeriesBook(this.playlist, book.id),
+      mode,
+      hasFamilyVoice,
+    );
+    const hasNext = isPlayableForMode(
+      nextSeriesBook(this.playlist, book.id),
+      mode,
+      hasFamilyVoice,
+    );
     this.deps.updateMediaSession({
       title: book.title,
       artist: this.state.seriesTitle || "StoryBloom 绘本馆",
@@ -2058,13 +2361,14 @@ export class SeriesAudioPlayer {
       return;
     }
     this.lastSavedPageByBook.set(bookId, fingerprint);
+    const contentType = this.currentBookItem?.contentType ?? "library";
     void (async () => {
-      const existing = await this.deps.getProgress("library", bookId).catch(() => null);
+      const existing = await this.deps.getProgress(contentType, bookId).catch(() => null);
       const now = new Date().toISOString();
       const maxPageIndex = Math.max(existing?.maxPageIndex ?? 0, pageIndex);
       const completedAt = completed ? now : existing?.completedAt;
       const record: ReadingProgressRecord = {
-        contentType: "library",
+        contentType,
         contentId: bookId,
         pageIndex,
         maxPageIndex,

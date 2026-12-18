@@ -78,6 +78,8 @@ export default function LibraryBookExperience({
   title,
   seriesTitle,
   chineseAudio,
+  englishAudio,
+  bilingualAudio,
   pages,
   accent,
   storyKey,
@@ -92,8 +94,11 @@ export default function LibraryBookExperience({
   personalizeHref,
   playlist = [],
   floatingActions,
+  autoStartOnMount = false,
 }: {
   chineseAudio?: BookAudio;
+  englishAudio?: BookAudio;
+  bilingualAudio?: BookAudio;
   title: string;
   seriesTitle?: string;
   pages: StoryPage[];
@@ -110,6 +115,7 @@ export default function LibraryBookExperience({
   personalizeHref?: string;
   playlist?: SeriesPlaylistItem[];
   floatingActions?: LibraryBookFloatingActionsConfig;
+  autoStartOnMount?: boolean;
 }) {
   const router = useRouter();
   const [continuousPlayback, setContinuousPlayback] = useState(true);
@@ -254,6 +260,10 @@ export default function LibraryBookExperience({
           setAutoAdvance(true);
           setReaderMode("turn");
           setAutoStart(true);
+        } else if (autoStartOnMount) {
+          setAutoAdvance(true);
+          setReaderMode("turn");
+          setAutoStart(true);
         } else if (progress) {
           const restoredPageIndex = progress.completedAt && progress.pageIndex === pages.length - 1 && !progress.positionMs ? 0 : Math.min(
             Math.max(0, progress.pageIndex),
@@ -276,7 +286,7 @@ export default function LibraryBookExperience({
       active = false;
       seriesAudioPlayer.releaseBook(contentId);
     };
-  }, [contentId, contentType, initialReaderMode, pages.length, storyKey]);
+  }, [autoStartOnMount, contentId, contentType, initialReaderMode, pages.length, storyKey]);
 
   useEffect(() => {
     const syncSeriesSnapshot = (snapshot: SeriesPlayerState, preferReplace = false) => {
@@ -716,6 +726,8 @@ export default function LibraryBookExperience({
             continuousActive={effectiveContinuous}
             onContinuousPlaybackChange={playlist.length > 1 && !bedtimeMode ? handleContinuousPlaybackChange : undefined}
             chineseAudio={chineseAudio}
+            englishAudio={englishAudio}
+            bilingualAudio={bilingualAudio}
             pages={pages}
             storyKey={storyKey}
             contentId={contentId}
