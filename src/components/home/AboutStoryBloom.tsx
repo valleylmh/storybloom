@@ -1,5 +1,7 @@
 import Link from "next/link";
+import JsonLd from "@/components/seo/JsonLd";
 import { HOME_SHARE_IMAGE, localizedPath, pageMetadata, PROJECT_REPOSITORY, type SiteLocale } from "@/lib/seo";
+import { buildFaqJsonLd, getAboutFaq } from "@/lib/seo-geo";
 import styles from "@/app/privacy/TrustDocument.module.css";
 
 const COPY = {
@@ -40,10 +42,17 @@ export function aboutMetadata(locale: SiteLocale) {
 
 export default function AboutStoryBloom({ locale }: { locale: SiteLocale }) {
   const copy = COPY[locale];
+  const faqItems = getAboutFaq(locale);
   const property = process.env.NEXT_PUBLIC_TAWK_PROPERTY_ID?.trim();
   const widget = process.env.NEXT_PUBLIC_TAWK_WIDGET_ID?.trim();
   return (
     <main className={styles.page}>
+      <JsonLd
+        data={{
+          "@context": "https://schema.org",
+          "@graph": [buildFaqJsonLd(locale)],
+        }}
+      />
       <nav className={styles.topbar}>
         <Link href={localizedPath("/", locale)} className={styles.brand}>StoryBloom</Link>
         <Link href={localizedPath("/", locale)} className={styles.backLink}>{copy.home}</Link>
@@ -63,6 +72,15 @@ export default function AboutStoryBloom({ locale }: { locale: SiteLocale }) {
         <p>{copy.feedback}</p>
         {property && widget && <p><a className={styles.inlineLink} href={`https://tawk.to/chat/${encodeURIComponent(property)}/${encodeURIComponent(widget)}`} rel="noreferrer">{copy.chat}</a></p>}
         <a className={styles.inlineLink} href={`${PROJECT_REPOSITORY}/issues`}>{copy.issues}</a>
+      </section>
+      <section id="faq" className={styles.section}>
+        <h2>{locale === "en" ? "Frequently Asked Questions" : "常见问题"}</h2>
+        {faqItems.map((item) => (
+          <div key={item.question} style={{ marginTop: 14 }}>
+            <h3 style={{ margin: "0 0 6px", fontSize: "1rem" }}>{item.question}</h3>
+            <p>{item.answer}</p>
+          </div>
+        ))}
       </section>
     </main>
   );

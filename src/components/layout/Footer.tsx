@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "@/components/layout/NavigationLink";
-import { usePathname } from "next/navigation";
+import { useLocale } from "@/components/i18n/LocaleProvider";
 
 type FooterLink = {
   zh: string;
@@ -53,8 +53,7 @@ const LEGAL_LINKS: FooterLink[] = [
 ];
 
 export default function Footer() {
-  const pathname = usePathname();
-  const english = pathname === "/en" || pathname.startsWith("/en/");
+  const { isEn: english } = useLocale();
 
   return (
     <footer className="site-footer" lang={english ? "en" : undefined}>
@@ -104,6 +103,13 @@ export default function Footer() {
             &copy; {new Date().getFullYear()} StoryBloom
           </span>
           <div className="footer-legal">
+            <Link
+              href={english ? "/library" : "/en/library"}
+              hrefLang={english ? "zh-CN" : "en"}
+              className="footer-link"
+            >
+              {english ? "中文绘本馆" : "English"}
+            </Link>
             {LEGAL_LINKS.map((link) => (
               <Link
                 key={link.href}
