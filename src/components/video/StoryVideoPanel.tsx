@@ -15,6 +15,7 @@ import {
   X,
 } from "@phosphor-icons/react";
 import TrialVoiceDialog from "@/components/book/TrialVoiceDialog";
+import { useLocale } from "@/components/i18n/LocaleProvider";
 import { useUserFamilyVoices } from "@/hooks/useUserFamilyVoices";
 import type { FamilyVoiceOption } from "@/lib/family-voice-client";
 import { useTrialVoice } from "@/lib/trial-voice-client";
@@ -37,12 +38,14 @@ type VideoStatus = "idle" | "preparing" | "rendering" | "complete" | "error";
 const VIDEO_NARRATION_OPTIONS: Array<{
   mode: StoryVideoNarrationMode;
   label: string;
+  enLabel: string;
   shortLabel: string;
+  enShortLabel: string;
 }> = [
-  { mode: "zh", label: "中文", shortLabel: "中" },
-  { mode: "en", label: "English", shortLabel: "英" },
-  { mode: "zh-en", label: "双语", shortLabel: "双" },
-  { mode: "none", label: "无旁白", shortLabel: "无" },
+  { mode: "zh", label: "中文", enLabel: "Chinese", shortLabel: "中", enShortLabel: "ZH" },
+  { mode: "en", label: "English", enLabel: "English", shortLabel: "英", enShortLabel: "EN" },
+  { mode: "zh-en", label: "双语", enLabel: "Bilingual", shortLabel: "双", enShortLabel: "BI" },
+  { mode: "none", label: "无旁白", enLabel: "No narration", shortLabel: "无", enShortLabel: "Off" },
 ];
 
 const FAMILY_VOICE_CLONING_ENABLED = isFamilyVoiceCloningEnabled();
@@ -79,6 +82,7 @@ export default function StoryVideoPanel({
   edition,
   dedication,
   en = false,
+  tone = "studio",
 }: {
   title: string;
   pages: StoryPage[];
@@ -90,7 +94,11 @@ export default function StoryVideoPanel({
   edition?: Edition;
   dedication?: string;
   en?: boolean;
+  tone?: "studio" | "library";
 }) {
+  const { isEn: localeIsEn } = useLocale();
+  const isEn = Boolean(en || localeIsEn);
+  const t = (zh: string, enText: string) => (isEn ? enText : zh);
   const {
     session,
     supabase,
@@ -120,9 +128,9 @@ export default function StoryVideoPanel({
           .join("|"),
         JSON.stringify(edition ?? null),
         dedication ?? "",
-        en ? "en" : "zh",
+        isEn ? "en" : "zh",
       ].join("::"),
-    [dedication, edition, en, format, pages, title],
+    [dedication, edition, isEn, format, pages, title],
   );
   const [narrationMode, setNarrationMode] = useState<StoryVideoNarrationMode>(
     () => lastRenderedModeCache.get(contentCacheKey) ?? "zh",
@@ -130,8 +138,10 @@ export default function StoryVideoPanel({
   const [languageMenuOpen, setLanguageMenuOpen] = useState(false);
   const [status, setStatus] = useState<VideoStatus>("idle");
   const [progress, setProgress] = useState(0);
-  const [progressMessage, setProgressMessage] = useState(
-    "生成过程在当前浏览器完成。",
+  const [progressMessage, setProgressMessage] = useState(() =>
+    isEn
+      ? "Rendered locally right in your browser."
+      : "生成过程在当前浏览器完成。",
   );
   const [error, setError] = useState<string | null>(null);
   const [videoUrl, setVideoUrl] = useState<string | null>(null);
@@ -250,7 +260,11 @@ export default function StoryVideoPanel({
     if (!supabase || !session) {
       setFamilyVoiceState("error");
       setFamilyVoiceError(
-        authError || "无法确认家庭角色的声音状态，请登录后重试。",
+        authError ||
+          t(
+            "无法确认家庭角色的声音状态，请登录后重试。",
+            "Sign in to verify your family character's voice status, then try again.",
+          ),
       );
       return;
     }
@@ -293,7 +307,12 @@ export default function StoryVideoPanel({
       .catch(() => {
         if (!active) return;
         setFamilyVoiceState("error");
-        setFamilyVoiceError("家庭声音状态读取失败，请重试后再生成视频。");
+        setFamilyVoiceError(
+          t(
+            "家庭声音状态读取失败，请重试后再生成视频。",
+            "Couldn't load family voice status. Please retry before generating the video.",
+          ),
+        );
       });
     return () => {
       active = false;
@@ -320,8 +339,8 @@ export default function StoryVideoPanel({
       setProgress(1);
       setProgressMessage(
         cached.extension === "mp4"
-          ? "MP4 视频已生成。"
-          : "当前浏览器已生成 WebM 视频。",
+          ? t("MP4 视频已生成。", "MP4 video is ready.")
+          : t("当前浏览器已生成 WebM 视频。", "WebM video is ready in this browser."),
       );
       setError(null);
       setStatus("complete");
@@ -447,7 +466,10 @@ export default function StoryVideoPanel({
       totalPages,
     );
     if (disabled || currentReadinessError) {
-      setError(currentReadinessError || "绘本插图还没有准备完成。");
+      setError(
+        currentReadinessError ||
+          t("绘本插图还没有准备完成。", "Illustrations are not ready yet."),
+      );
       return;
     }
     if (
@@ -455,13 +477,23 @@ export default function StoryVideoPanel({
       familyCharacterId &&
       (familyVoiceState === "checking" || familyVoiceState === "error")
     ) {
-      setError("家庭声音状态尚未确认，请重试后再生成视频。");
+      setError(
+        t(
+          "家庭声音状态尚未确认，请重试后再生成视频。",
+          "Family voice status isn't ready yet. Please retry before generating.",
+        ),
+      );
       return;
     }
     const familyIdForRun = forceStandardVoice ? undefined : activeFamilyCharacterId;
     const familyRevisionForRun = familyIdForRun ? activeFamilyVoiceRevision : undefined;
     if (familyIdForRun && !session?.access_token) {
-      setError("登录状态已失效，请重新登录后再生成家庭声音视频。");
+      setError(
+        t(
+          "登录状态已失效，请重新登录后再生成家庭声音视频。",
+          "Your session expired. Sign in again to generate a family-voice video.",
+        ),
+      );
       return;
     }
 
@@ -485,7 +517,9 @@ export default function StoryVideoPanel({
     setOfferStandardFallback(false);
     setStatus("preparing");
     setProgress(0);
-    setProgressMessage("正在加载浏览器视频引擎");
+    setProgressMessage(
+      t("正在加载浏览器视频引擎", "Loading in-browser video engine…"),
+    );
 
     try {
       const { renderStoryVideo } = await import("@/lib/render-story-video");
@@ -495,7 +529,7 @@ export default function StoryVideoPanel({
         format,
         edition,
         dedication,
-        en,
+        en: isEn,
         narrationMode,
         cachedAudioAssets: sharedAudioCache.get(audioKeyForRun),
         familyCharacterId: familyIdForRun,
@@ -541,8 +575,8 @@ export default function StoryVideoPanel({
       setProgress(1);
       setProgressMessage(
         rendered.extension === "mp4"
-          ? "MP4 视频已生成。"
-          : "当前浏览器已生成 WebM 视频。",
+          ? t("MP4 视频已生成。", "MP4 video is ready.")
+          : t("当前浏览器已生成 WebM 视频。", "WebM video is ready in this browser."),
       );
       setStatus("complete");
       setVideoDialogOpen(true);
@@ -560,14 +594,14 @@ export default function StoryVideoPanel({
       ) {
         setStatus("idle");
         setProgress(0);
-        setProgressMessage("视频生成已取消。");
+        setProgressMessage(t("视频生成已取消。", "Video generation canceled."));
         return;
       }
 
       const message =
         renderError instanceof Error
           ? renderError.message
-          : "视频生成失败，请稍后重试。";
+          : t("视频生成失败，请稍后重试。", "Video generation failed. Please try again.");
       if (trialTokenForRun && /已过期/.test(message)) {
         trial.markExpired();
         setFlipbookVoiceSource("narrator");
@@ -601,17 +635,22 @@ export default function StoryVideoPanel({
   }
 
   const generateLabel = isBusy
-    ? "正在生成视频"
+    ? t("正在生成视频", "Generating video…")
     : status === "complete"
-      ? "重新生成绘本视频"
-      : "生成绘本视频";
+      ? t("重新生成绘本视频", "Regenerate video")
+      : format === "flipbook"
+        ? t("生成绘本视频", "Generate flipbook video")
+        : t("生成绘本视频", "Generate video");
 
-  const selectedNarrationLabel =
-    VIDEO_NARRATION_OPTIONS.find((option) => option.mode === narrationMode)
-      ?.label ?? "中文";
-  const selectedNarrationShortLabel =
-    VIDEO_NARRATION_OPTIONS.find((option) => option.mode === narrationMode)
-      ?.shortLabel ?? "中";
+  const selectedOption = VIDEO_NARRATION_OPTIONS.find(
+    (option) => option.mode === narrationMode,
+  );
+  const selectedNarrationLabel = isEn
+    ? (selectedOption?.enLabel ?? "Chinese")
+    : (selectedOption?.label ?? "中文");
+  const selectedNarrationShortLabel = isEn
+    ? (selectedOption?.enShortLabel ?? "ZH")
+    : (selectedOption?.shortLabel ?? "中");
   const selectedNarrationIndex = Math.max(
     0,
     VIDEO_NARRATION_OPTIONS.findIndex(
@@ -632,7 +671,11 @@ export default function StoryVideoPanel({
         ref={languageTriggerRef}
         type="button"
         className="story-video-language-trigger"
-        aria-label={`选择视频旁白语言，当前为${selectedNarrationLabel}`}
+        aria-label={
+          isEn
+            ? `Choose narration language, currently ${selectedNarrationLabel}`
+            : `选择视频旁白语言，当前为${selectedNarrationLabel}`
+        }
         aria-haspopup="listbox"
         aria-expanded={languageMenuOpen}
         disabled={isBusy}
@@ -657,7 +700,7 @@ export default function StoryVideoPanel({
         <div
           className="story-video-language-popover"
           role="listbox"
-          aria-label="选择视频旁白语言"
+          aria-label={t("选择视频旁白语言", "Choose video narration language")}
         >
           {VIDEO_NARRATION_OPTIONS.map((option, index) => {
             const selected = option.mode === narrationMode;
@@ -696,7 +739,7 @@ export default function StoryVideoPanel({
                   }
                 }}
               >
-                <span>{option.label}</span>
+                <span>{isEn ? option.enLabel : option.label}</span>
                 {selected ? <Check aria-hidden="true" weight="bold" /> : null}
               </button>
             );
@@ -753,7 +796,9 @@ export default function StoryVideoPanel({
             >
               <div className="share-dialog-header">
                 <div>
-                  <h3 id="story-video-dialog-title">绘本视频已生成</h3>
+                  <h3 id="story-video-dialog-title">
+                    {t("绘本视频已生成", "Picture book video ready")}
+                  </h3>
                   <p id="story-video-dialog-description">
                     {progressMessage}
                   </p>
@@ -762,7 +807,7 @@ export default function StoryVideoPanel({
                   ref={videoCloseButtonRef}
                   type="button"
                   className="share-dialog-close"
-                  aria-label="关闭视频预览"
+                  aria-label={t("关闭视频预览", "Close video preview")}
                   onClick={() => setVideoDialogOpen(false)}
                 >
                   ×
@@ -777,7 +822,7 @@ export default function StoryVideoPanel({
                   playsInline
                   preload="metadata"
                   tabIndex={0}
-                  aria-label="生成的绘本视频预览"
+                  aria-label={t("生成的绘本视频预览", "Generated picture book video preview")}
                 />
               </div>
               <div className="share-dialog-actions story-video-dialog-actions">
@@ -786,14 +831,16 @@ export default function StoryVideoPanel({
                   className="secondary-btn"
                   onClick={() => setVideoDialogOpen(false)}
                 >
-                  关闭
+                  {t("关闭", "Close")}
                 </button>
                 <button
                   type="button"
                   className="cta-btn"
                   onClick={handleDownload}
                 >
-                  下载{videoExtension.toUpperCase()}
+                  {isEn
+                    ? `Download ${videoExtension.toUpperCase()}`
+                    : `下载${videoExtension.toUpperCase()}`}
                 </button>
               </div>
             </div>
@@ -807,10 +854,17 @@ export default function StoryVideoPanel({
       <>
         <div className={studio.form}>
           <p className={studio.hint}>
-            按当前封面与排版生成 16:9 横屏 3D 翻书视频，封面朗读书名，每页读完自动翻页。
+            {t(
+              "按当前封面与排版生成 16:9 横屏 3D 翻书视频，封面朗读书名，每页读完自动翻页。",
+              "Generates a 16:9 widescreen 3D flipbook video using your cover and layout, reading the title and turning pages automatically.",
+            )}
           </p>
-          <strong>旁白语言</strong>
-          <div className={studio.segment} role="group" aria-label="选择视频旁白语言">
+          <strong>{t("旁白语言", "Narration language")}</strong>
+          <div
+            className={studio.segment}
+            role="group"
+            aria-label={t("选择视频旁白语言", "Choose video narration language")}
+          >
             {VIDEO_NARRATION_OPTIONS.map((option) => (
               <button
                 key={option.mode}
@@ -819,7 +873,7 @@ export default function StoryVideoPanel({
                 disabled={isBusy}
                 onClick={() => setNarrationMode(option.mode)}
               >
-                {option.label}
+                {isEn ? option.enLabel : option.label}
               </button>
             ))}
           </div>
@@ -827,8 +881,12 @@ export default function StoryVideoPanel({
           {narrationMode !== "none" &&
             (trial.enabled || availableFamilyVoices.length > 0 || userFamilyVoices.enabled) && (
             <>
-              <strong>朗读声音</strong>
-              <div className={studio.segment} role="group" aria-label="选择视频朗读声音">
+              <strong>{t("朗读声音", "Reading voice")}</strong>
+              <div
+                className={studio.segment}
+                role="group"
+                aria-label={t("选择视频朗读声音", "Choose video reading voice")}
+              >
                 <button
                   type="button"
                   aria-pressed={flipbookVoiceSource === "narrator"}
@@ -839,7 +897,7 @@ export default function StoryVideoPanel({
                     setOfferStandardFallback(false);
                   }}
                 >
-                  标准旁白
+                  {t("标准旁白", "Standard narrator")}
                 </button>
                 {availableFamilyVoices.length > 0 && (
                   <button
@@ -853,7 +911,7 @@ export default function StoryVideoPanel({
                     }}
                   >
                     <UsersThree />
-                    家庭声音
+                    {t("家庭声音", "Family voice")}
                   </button>
                 )}
                 {(trial.enabled || (userFamilyVoices.enabled && availableFamilyVoices.length === 0)) && (
@@ -874,10 +932,10 @@ export default function StoryVideoPanel({
                   >
                     <Microphone />
                     {trial.sample
-                      ? "临时克隆声音"
+                      ? t("临时克隆声音", "Temporary voice")
                       : userFamilyVoices.enabled
-                        ? "克隆声音"
-                        : "声音克隆（试用）"}
+                        ? t("克隆声音", "Clone a voice")
+                        : t("声音克隆（试用）", "Voice clone (Trial)")}
                   </button>
                 )}
               </div>
@@ -887,13 +945,21 @@ export default function StoryVideoPanel({
                   <div className={studio.familyVoicePickerHead}>
                     <span>
                       <Waveform />
-                      选择家人声音（永久保存，所有绘本可用）
+                      {t(
+                        "选择家人声音（永久保存，所有绘本可用）",
+                        "Choose a family voice (saved for all your books)",
+                      )}
                     </span>
                     <a href="/me/characters" target="_blank" rel="noopener noreferrer">
-                      管理角色<ArrowRight />
+                      {t("管理角色", "Manage voices")}
+                      <ArrowRight />
                     </a>
                   </div>
-                  <div className={studio.familyChipRow} role="group" aria-label="选择家庭角色声音">
+                  <div
+                    className={studio.familyChipRow}
+                    role="group"
+                    aria-label={t("选择家庭角色声音", "Choose family character voice")}
+                  >
                     {availableFamilyVoices.map((item) => (
                       <button
                         key={item.characterId}
@@ -918,7 +984,7 @@ export default function StoryVideoPanel({
                         }}
                       >
                         <Plus />
-                        录新家庭声音
+                        {t("录新家庭声音", "Record new voice")}
                       </button>
                     )}
                   </div>
@@ -929,7 +995,9 @@ export default function StoryVideoPanel({
                 <div className={studio.voiceSampleBar}>
                   <span>
                     <Waveform />
-                    临时克隆声音已就绪 · 约剩 {trial.remainingMinutes} 分钟
+                    {isEn
+                      ? `Temporary voice ready · ~${trial.remainingMinutes} min left`
+                      : `临时克隆声音已就绪 · 约剩 ${trial.remainingMinutes} 分钟`}
                   </span>
                   <button
                     type="button"
@@ -939,19 +1007,26 @@ export default function StoryVideoPanel({
                       setTrialDialogOpen(true);
                     }}
                   >
-                    {userFamilyVoices.enabled ? "重录 / 存为家庭声音" : "重录 / 更换"}
+                    {userFamilyVoices.enabled
+                      ? t("重录 / 存为家庭声音", "Re-record / Save")
+                      : t("重录 / 更换", "Re-record")}
                   </button>
                   <button
                     type="button"
                     disabled={isBusy}
-                    aria-label="删除临时声音"
+                    aria-label={t("删除临时声音", "Delete temporary voice")}
                     onClick={async () => {
                       try {
                         await trial.clear();
                         setFlipbookVoiceSource("narrator");
                         setError(null);
                       } catch {
-                        setError("临时录音未删除，请重试。");
+                        setError(
+                          t(
+                            "临时录音未删除，请重试。",
+                            "Couldn't delete temporary recording. Please try again.",
+                          ),
+                        );
                       }
                     }}
                   >
@@ -963,7 +1038,9 @@ export default function StoryVideoPanel({
           )}
 
           {readinessError ? (
-            <p className={studio.hint}>插图完成后即可生成视频。</p>
+            <p className={studio.hint}>
+              {t("插图完成后即可生成视频。", "Video unlocks once all illustrations finish.")}
+            </p>
           ) : null}
 
           {userFamilyVoices.error ? (
@@ -976,19 +1053,22 @@ export default function StoryVideoPanel({
                 className={studio.textButton}
                 onClick={() => void userFamilyVoices.refresh()}
               >
-                重试
+                {t("重试", "Retry")}
               </button>
             </div>
           ) : null}
 
           {familyVoiceState === "error" ? (
             <div className="tool-error" role="alert">
-              <span>{familyVoiceError || "家庭声音状态读取失败，请重试。"}</span>{" "}
+              <span>
+                {familyVoiceError ||
+                  t("家庭声音状态读取失败，请重试。", "Couldn't load family voice status. Please retry.")}
+              </span>{" "}
               <button
                 type="button"
                 onClick={() => setFamilyVoiceRetryKey((value) => value + 1)}
               >
-                重试
+                {t("重试", "Retry")}
               </button>
             </div>
           ) : null}
@@ -1017,7 +1097,7 @@ export default function StoryVideoPanel({
                     void handleGenerateVideo(true);
                   }}
                 >
-                  切回标准旁白重试
+                  {t("切回标准旁白重试", "Switch to standard narrator & retry")}
                 </button>
               ) : null}
             </div>
@@ -1026,21 +1106,28 @@ export default function StoryVideoPanel({
           {status === "complete" && videoUrl ? (
             <div className="share-ready-row story-video-ready-row">
               <div className="story-video-ready-copy" role="status" aria-live="polite">
-                <strong>视频已准备好</strong>
-                <span>可在预览窗播放或直接下载 MP4。</span>
+                <strong>{t("视频已准备好", "Video is ready")}</strong>
+                <span>
+                  {t(
+                    "可在预览窗播放或直接下载 MP4。",
+                    "Play in the preview dialog or download directly.",
+                  )}
+                </span>
               </div>
               <button
                 type="button"
                 onClick={() => setVideoDialogOpen(true)}
               >
-                预览视频
+                {t("预览视频", "Preview video")}
               </button>
               <button
                 type="button"
                 className={studio.primary}
                 onClick={handleDownload}
               >
-                下载{videoExtension.toUpperCase()}
+                {isEn
+                  ? `Download ${videoExtension.toUpperCase()}`
+                  : `下载${videoExtension.toUpperCase()}`}
               </button>
             </div>
           ) : null}
@@ -1048,7 +1135,7 @@ export default function StoryVideoPanel({
         <footer className={studio.dialogActions}>
           {isBusy ? (
             <button type="button" onClick={handleCancel}>
-              取消生成
+              {t("取消生成", "Cancel")}
             </button>
           ) : null}
           <button
@@ -1074,7 +1161,8 @@ export default function StoryVideoPanel({
         {videoDialog}
         {trialDialogOpen ? (
           <TrialVoiceDialog
-            en={en}
+            en={isEn}
+            tone={tone}
             defaultSaveMode={recorderDefaultMode}
             onClose={() => setTrialDialogOpen(false)}
             onReady={() => {
@@ -1106,11 +1194,17 @@ export default function StoryVideoPanel({
         }`}
       >
         <div className="story-video-copy">
-          <h3 className="section-accent-title">绘本视频</h3>
+          <h3 className="section-accent-title">{t("绘本视频", "Story Video")}</h3>
           <p>
             {compact
-              ? "将当前插图、字幕和旁白合成为适合手机分享的竖屏视频。"
-              : "将当前插图、字幕和旁白合成为 720 × 1280 竖屏视频，适合手机分享。"}
+              ? t(
+                  "将当前插图、字幕和旁白合成为适合手机分享的竖屏视频。",
+                  "Combine illustrations, captions, and narration into a vertical video for easy mobile sharing.",
+                )
+              : t(
+                  "将当前插图、字幕和旁白合成为 720 × 1280 竖屏视频，适合手机分享。",
+                  "Combine illustrations, captions, and narration into a 720 × 1280 vertical video for sharing.",
+                )}
           </p>
         </div>
 
@@ -1124,28 +1218,33 @@ export default function StoryVideoPanel({
               className={`secondary-btn ${
                 compact ? "story-video-cancel-btn" : ""
               }`}
-              aria-label={compact ? "取消生成视频" : undefined}
-              title={compact ? "取消生成视频" : undefined}
+              aria-label={compact ? t("取消生成视频", "Cancel video generation") : undefined}
+              title={compact ? t("取消生成视频", "Cancel video generation") : undefined}
               onClick={handleCancel}
             >
-              {compact ? <X aria-hidden="true" /> : "取消"}
+              {compact ? <X aria-hidden="true" /> : t("取消", "Cancel")}
             </button>
           ) : null}
         </div>
 
         {readinessError ? (
-          <p className="tool-meta story-video-hint">插图完成后即可生成视频。</p>
+          <p className="tool-meta story-video-hint">
+            {t("插图完成后即可生成视频。", "Video unlocks once all illustrations finish.")}
+          </p>
         ) : null}
 
         {familyVoiceState === "error" ? (
           <div className="tool-error" role="alert">
-            <span>{familyVoiceError || "家庭声音状态读取失败，请重试。"}</span>{" "}
+            <span>
+              {familyVoiceError ||
+                t("家庭声音状态读取失败，请重试。", "Couldn't load family voice status. Please retry.")}
+            </span>{" "}
             <button
               type="button"
               className="secondary-btn"
               onClick={() => setFamilyVoiceRetryKey((value) => value + 1)}
             >
-              重试
+              {t("重试", "Retry")}
             </button>
           </div>
         ) : null}
@@ -1177,7 +1276,7 @@ export default function StoryVideoPanel({
               role="status"
               aria-live="polite"
             >
-              <strong>视频已生成</strong>
+              <strong>{t("视频已生成", "Video ready")}</strong>
               <span>{progressMessage}</span>
             </div>
             <button
@@ -1185,7 +1284,7 @@ export default function StoryVideoPanel({
               className="secondary-btn share-open-btn"
               onClick={() => setVideoDialogOpen(true)}
             >
-              查看视频
+              {t("查看视频", "Preview video")}
             </button>
           </div>
         ) : null}

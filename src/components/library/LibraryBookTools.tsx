@@ -2,7 +2,16 @@
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import dynamic from "next/dynamic";
-import { CheckCircle, Copy, ShareNetwork, SpinnerGap } from "@phosphor-icons/react";
+import {
+  CheckCircle,
+  Copy,
+  DownloadSimple,
+  FilmSlate,
+  ImagesSquare,
+  PencilSimple,
+  SpinnerGap,
+} from "@phosphor-icons/react";
+import StudioDialog from "@/components/book/StudioDialog";
 import SocialShareDialog, {
   type SocialSharePreviewPage,
 } from "@/components/book/SocialShareDialog";
@@ -10,15 +19,20 @@ import { createZipBlob } from "@/lib/client-zip";
 import {
   createBilingualStoryText,
   createSocialShareFiles,
+  createStoryLongShareImage,
   downloadBlob,
   sanitizeFileName,
 } from "@/lib/social-share";
+import type { Edition } from "@/lib/story-edition";
 import type { StoryPage } from "@/types";
 
-const StoryVideoPanel = dynamic(() => import("@/components/video/StoryVideoPanel"), {
-  ssr: false,
-  loading: () => <div role="status">正在加载视频工具…</div>,
-});
+const StoryVideoPanel = dynamic(
+  () => import("@/components/video/StoryVideoPanel"),
+  {
+    ssr: false,
+    loading: () => <div role="status">正在加载视频工具…</div>,
+  },
+);
 
 const STORY_VIDEO_ENABLED =
   process.env.NEXT_PUBLIC_STORY_VIDEO_ENABLED !== "0";
@@ -31,8 +45,7 @@ async function copyText(text: string) {
       await navigator.clipboard.writeText(text);
       return;
     } catch {
-      // Some browsers expose Clipboard API but deny it outside a trusted gesture.
-      // Continue with the selection-based fallback below.
+      // Fallback below when Clipboard API is unavailable outside a trusted gesture.
     }
   }
 
@@ -55,31 +68,28 @@ export default function LibraryBookTools({
   title,
   pages,
   shareUrl,
+  edition,
+  dedication,
+  onOpenWorkbench,
+  en = false,
 }: {
   title: string;
   pages: StoryPage[];
-  shareUrl: string;
+  shareUrl?: string;
+  edition?: Edition;
+  dedication?: string;
+  onOpenWorkbench?: () => void;
+  en?: boolean;
 }) {
-  const tools = useRef<HTMLElement>(null);
-  const [nearTools, setNearTools] = useState(false);
-  useEffect(() => {
-    const target = tools.current;
-    if (!target || !STORY_VIDEO_ENABLED) return;
-    if (typeof IntersectionObserver === "undefined") {
-      setNearTools(true);
-      return;
-    }
-    const observer = new IntersectionObserver(entries => {
-      if (entries.some(entry => entry.isIntersecting)) {
-        setNearTools(true);
-        observer.disconnect();
-      }
-    }, { rootMargin: "480px" });
-    observer.observe(target);
-    return () => observer.disconnect();
-  }, []);
+  const t = (zh: string, enText: string) => (en ? enText : zh);
+  const [videoDialogOpen, setVideoDialogOpen] = useState(false);
   const [shareStatus, setShareStatus] = useState<ShareStatus>("idle");
   const [shareMessage, setShareMessage] = useState("");
+  const [longImageStatus, setLongImageStatus] = useState<"idle" | "rendering">(
+    "idle",
+  );
+  const [longImageUrl, setLongImageUrl] = useState<string | null>(null);
+  const [longImageDialogOpen, setLongImageDialogOpen] = useState(false);
   const [socialShareStatus, setSocialShareStatus] = useState<
     "idle" | "rendering" | "packing"
   >("idle");
@@ -89,6 +99,15 @@ export default function LibraryBookTools({
   >([]);
   const socialShareFilesRef = useRef<File[] | null>(null);
   const socialSharePreviewUrlsRef = useRef<string[]>([]);
+
+  useEffect(() => {
+    return () => {
+      socialSharePreviewUrlsRef.current.forEach((url) => {
+        URL.revokeObjectURL(url);
+      });
+    };
+  }, []);
+
   const allImagesReady = useMemo(
     () =>
       pages.length > 0 &&
@@ -103,14 +122,80 @@ export default function LibraryBookTools({
   );
 
   async function handleCopyLink() {
+    if (!shareUrl) return;
     try {
       await copyText(shareUrl);
       setShareStatus("copied");
-      setShareMessage("阅读链接已复制，可以发给家人朋友。");
+      setShareMessage(
+        t(
+          "阅读链接已复制，可以发给家人朋友。",
+          "Reading link copied. Ready to share with family and friends.",
+        ),
+      );
     } catch {
       setShareStatus("error");
-      setShareMessage("复制失败，请直接复制浏览器地址。");
+      setShareMessage(
+        t(
+          "复制失败，请直接复制浏览器地址。",
+          "Could not copy link. Please copy the URL from your browser.",
+        ),
+      );
     }
+  }
+
+  async function handleCreateLongImage() {
+    if (!allImagesReady) {
+      setShareStatus("error");
+      setShareMessage(
+        t(
+          "本书插图还没有全部就绪，暂时无法生成分享长图。",
+          "Illustrations are still loading. Please try again shortly.",
+        ),
+      );
+      return;
+    }
+
+    if (longImageUrl) {
+      setLongImageDialogOpen(true);
+      return;
+    }
+
+    setLongImageStatus("rendering");
+    setShareMessage("");
+    try {
+      const dataUrl = await createStoryLongShareImage(title, pages, {
+        subtitle: t(
+          "StoryBloom · 中英双语绘本",
+          "StoryBloom · Bilingual Picture Book",
+        ),
+        badge: t(`${pages.length} 页完整绘本`, `${pages.length} illustrated pages`),
+      });
+      setLongImageUrl(dataUrl);
+      setLongImageDialogOpen(true);
+      setShareStatus("idle");
+    } catch (error) {
+      setShareStatus("error");
+      setShareMessage(
+        error instanceof Error
+          ? error.message
+          : t(
+              "分享长图生成失败，请重试。",
+              "Failed to create share image. Please retry.",
+            ),
+      );
+    } finally {
+      setLongImageStatus("idle");
+    }
+  }
+
+  function handleDownloadLongImage() {
+    if (!longImageUrl) return;
+    const link = document.createElement("a");
+    link.href = longImageUrl;
+    link.download = `storybloom-${sanitizeFileName(title)}-share.png`;
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
   }
 
   async function getOrCreateSocialShareFiles() {
@@ -123,7 +208,12 @@ export default function LibraryBookTools({
       file.name.startsWith("images/page-"),
     );
     if (imageFiles.length !== pages.length) {
-      throw new Error("社交分享图片没有生成完整，请重试。");
+      throw new Error(
+        t(
+          "社交分享图片没有生成完整，请重试。",
+          "Could not render all share pages. Please retry.",
+        ),
+      );
     }
 
     socialSharePreviewUrlsRef.current.forEach((url) => {
@@ -144,7 +234,12 @@ export default function LibraryBookTools({
   async function handleOpenSharePreview() {
     if (!allImagesReady) {
       setShareStatus("error");
-      setShareMessage("本书插图还没有全部就绪，暂时无法生成分享预览。");
+      setShareMessage(
+        t(
+          "本书插图还没有全部就绪，暂时无法生成分享预览。",
+          "Illustrations are still loading. Please try again shortly.",
+        ),
+      );
       return;
     }
 
@@ -157,7 +252,12 @@ export default function LibraryBookTools({
     } catch (error) {
       setShareStatus("error");
       setShareMessage(
-        error instanceof Error ? error.message : "分享预览生成失败，请重试。",
+        error instanceof Error
+          ? error.message
+          : t(
+              "分享预览生成失败，请重试。",
+              "Failed to prepare share pack. Please retry.",
+            ),
       );
     } finally {
       setSocialShareStatus("idle");
@@ -175,63 +275,137 @@ export default function LibraryBookTools({
     } catch (error) {
       setShareStatus("error");
       setShareMessage(
-        error instanceof Error ? error.message : "社交分享包生成失败。",
+        error instanceof Error
+          ? error.message
+          : t("社交分享包生成失败。", "Failed to pack ZIP."),
       );
     } finally {
       setSocialShareStatus("idle");
     }
   }
 
-  return (
-    <section ref={tools} className="library-book-tools" aria-label="绘本视频与分享">
-      {STORY_VIDEO_ENABLED && nearTools ? (
-        <StoryVideoPanel
-          title={title}
-          pages={pages}
-          totalPages={pages.length}
-          disabled={!allImagesReady}
-          compact
-        />
-      ) : null}
+  const busy = longImageStatus !== "idle" || socialShareStatus !== "idle";
 
-      <div className="tool-panel library-share-panel">
-        <div className="library-share-copy">
-          <h3 className="section-accent-title">分享绘本</h3>
-          <p>弹窗预览逐页中英绘本图片与全文，也可以复制永久阅读链接。</p>
+  return (
+    <section
+      className="library-book-tools library-book-tools-unified"
+      aria-label={t("绘本视频与分享", "Book video and sharing")}
+    >
+      <div className="tool-panel library-book-tools-card">
+        <div className="library-book-tools-copy">
+          <h3 className="section-accent-title">
+            {t("视频与分享", "Video & Share")}
+          </h3>
+          <p>
+            {t(
+              "生成 3D 翻书视频，或直接导出分享长图、逐页图包与阅读链接。",
+              "Create a 3D flipbook video, or export share images, page packs, and links.",
+            )}
+          </p>
         </div>
 
-        <div className="library-share-actions">
+        <div className="library-book-tools-icons" role="group" aria-label={t("视频与分享操作", "Video and share actions")}>
+          {STORY_VIDEO_ENABLED ? (
+            <button
+              type="button"
+              className="library-book-tool-tile"
+              disabled={!allImagesReady || busy}
+              title={t("生成 16:9 翻书视频", "Create 16:9 flipbook video")}
+              onClick={() => {
+                setShareMessage("");
+                setVideoDialogOpen(true);
+              }}
+            >
+              <span className="library-book-tool-icon">
+                <FilmSlate aria-hidden="true" weight="duotone" />
+              </span>
+              <span className="library-book-tool-label">
+                {t("绘本视频", "Video")}
+              </span>
+            </button>
+          ) : null}
+
           <button
             type="button"
-            className="cta-btn library-share-action"
-            aria-label={
-              socialShareStatus === "rendering"
-                ? "正在生成分享预览"
-                : "分享这本绘本"
-            }
-            title="分享这本绘本"
-            onClick={handleOpenSharePreview}
-            disabled={socialShareStatus !== "idle"}
+            className="library-book-tool-tile"
+            disabled={!allImagesReady || busy}
+            title={t("生成分享长图 PNG", "Create long share image (PNG)")}
+            onClick={() => void handleCreateLongImage()}
           >
-            {socialShareStatus === "rendering" ? (
-              <SpinnerGap aria-hidden="true" className="spin" />
-            ) : (
-              <ShareNetwork aria-hidden="true" />
-            )}
+            <span className="library-book-tool-icon">
+              {longImageStatus === "rendering" ? (
+                <SpinnerGap aria-hidden="true" className="spin" />
+              ) : (
+                <ImagesSquare aria-hidden="true" weight="duotone" />
+              )}
+            </span>
+            <span className="library-book-tool-label">
+              {longImageStatus === "rendering"
+                ? t("生成中…", "Working…")
+                : t("分享长图", "Long PNG")}
+            </span>
           </button>
+
           <button
             type="button"
-            className="secondary-btn library-share-action"
-            aria-label={shareStatus === "copied" ? "链接已复制" : "复制阅读链接"}
-            title={shareStatus === "copied" ? "链接已复制" : "复制阅读链接"}
-            onClick={handleCopyLink}
+            className="library-book-tool-tile"
+            disabled={!allImagesReady || busy}
+            title={t("预览并下载逐页分享包 ZIP", "Preview & download page pack (ZIP)")}
+            onClick={() => void handleOpenSharePreview()}
           >
-            {shareStatus === "copied" ? (
-              <CheckCircle aria-hidden="true" />
-            ) : (
-              <Copy aria-hidden="true" />
-            )}
+            <span className="library-book-tool-icon">
+              {socialShareStatus !== "idle" ? (
+                <SpinnerGap aria-hidden="true" className="spin" />
+              ) : (
+                <DownloadSimple aria-hidden="true" weight="duotone" />
+              )}
+            </span>
+            <span className="library-book-tool-label">
+              {socialShareStatus !== "idle"
+                ? t("打包中…", "Working…")
+                : t("逐页分享", "Page Pack")}
+            </span>
           </button>
+
+          {shareUrl ? (
+            <button
+              type="button"
+              className={`library-book-tool-tile ${shareStatus === "copied" ? "is-done" : ""}`}
+              disabled={busy}
+              title={t("复制公开阅读链接", "Copy reading link")}
+              onClick={() => void handleCopyLink()}
+            >
+              <span className="library-book-tool-icon">
+                {shareStatus === "copied" ? (
+                  <CheckCircle aria-hidden="true" weight="fill" />
+                ) : (
+                  <Copy aria-hidden="true" weight="duotone" />
+                )}
+              </span>
+              <span className="library-book-tool-label">
+                {shareStatus === "copied"
+                  ? t("已复制", "Copied")
+                  : t("复制链接", "Copy Link")}
+              </span>
+            </button>
+          ) : null}
+
+          {onOpenWorkbench ? (
+            <button
+              type="button"
+              className="library-book-tool-tile"
+              disabled={busy}
+              title={t("前往工作台创建家庭分享与 PDF", "Manage family share & PDF in studio")}
+              onClick={onOpenWorkbench}
+            >
+              <span className="library-book-tool-icon">
+                <PencilSimple aria-hidden="true" weight="duotone" />
+              </span>
+              <span className="library-book-tool-label">
+                {t("家庭分享", "Studio Share")}
+              </span>
+            </button>
+          ) : null}
         </div>
 
         {shareMessage ? (
@@ -244,6 +418,91 @@ export default function LibraryBookTools({
           </p>
         ) : null}
       </div>
+
+      {videoDialogOpen && STORY_VIDEO_ENABLED ? (
+        <StudioDialog
+          title={t("绘本视频", "Book video")}
+          en={en}
+          tone="library"
+          onClose={() => setVideoDialogOpen(false)}
+        >
+          <StoryVideoPanel
+            key={`${title}.${pages.length}.${JSON.stringify(edition ?? null)}`}
+            title={title}
+            pages={pages}
+            totalPages={pages.length}
+            disabled={!allImagesReady}
+            format="flipbook"
+            edition={edition}
+            dedication={dedication}
+            en={en}
+            tone="library"
+          />
+        </StudioDialog>
+      ) : null}
+
+      {longImageDialogOpen && longImageUrl ? (
+        <div
+          className="share-dialog-backdrop"
+          role="presentation"
+          onClick={(event) => {
+            if (event.target === event.currentTarget) {
+              setLongImageDialogOpen(false);
+            }
+          }}
+        >
+          <div
+            className="share-dialog"
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="library-long-share-title"
+          >
+            <div className="share-dialog-header">
+              <div>
+                <h3 id="library-long-share-title">
+                  {t("绘本分享长图", "Story share image")}
+                </h3>
+                <p>
+                  {t(
+                    "保存高清长图，发朋友圈或保存留念。",
+                    "Save this high-resolution image to share or keep.",
+                  )}
+                </p>
+              </div>
+              <button
+                type="button"
+                className="share-dialog-close"
+                aria-label={t("关闭分享长图预览", "Close share image preview")}
+                onClick={() => setLongImageDialogOpen(false)}
+              >
+                ×
+              </button>
+            </div>
+            <div className="share-dialog-body">
+              <img
+                src={longImageUrl}
+                alt={t(`《${title}》分享长图`, `Share image for ${title}`)}
+              />
+            </div>
+            <div className="share-dialog-actions">
+              <button
+                type="button"
+                className="secondary-btn"
+                onClick={() => setLongImageDialogOpen(false)}
+              >
+                {t("关闭", "Close")}
+              </button>
+              <button
+                type="button"
+                className="cta-btn"
+                onClick={handleDownloadLongImage}
+              >
+                {t("下载 PNG", "Download PNG")}
+              </button>
+            </div>
+          </div>
+        </div>
+      ) : null}
 
       <SocialShareDialog
         open={socialShareDialogOpen}

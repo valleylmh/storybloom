@@ -5,8 +5,8 @@ import { createPortal } from "react-dom";
 import { X } from "@phosphor-icons/react";
 import styles from "./StoryWorkbench.module.css";
 
-export default function StudioDialog({ title, children, onClose, wide = false, locked = false, en = false }: {
-  title: string; children: ReactNode; onClose: () => void; wide?: boolean; locked?: boolean; en?: boolean;
+export default function StudioDialog({ title, children, onClose, wide = false, locked = false, en = false, tone = "studio" }: {
+  title: string; children: ReactNode; onClose: () => void; wide?: boolean; locked?: boolean; en?: boolean; tone?: "studio" | "library";
 }) {
   const label = useId();
   const panel = useRef<HTMLDivElement>(null);
@@ -44,7 +44,7 @@ export default function StudioDialog({ title, children, onClose, wide = false, l
   return createPortal(
     <div className={styles.backdrop} onClick={e => { if (e.target === e.currentTarget && !locked) onClose(); }}>
       <div ref={panel} role="dialog" aria-modal="true" aria-labelledby={label} tabIndex={-1}
-        className={styles.dialog} data-wide={wide}>
+        className={styles.dialog} data-wide={wide} data-tone={tone}>
         <header className={styles.dialogTitle}>
           <h3 id={label}>{title}</h3>
           <button type="button" className={styles.icon} disabled={locked} aria-label={en ? "Close" : "关闭"} onClick={onClose}><X /></button>

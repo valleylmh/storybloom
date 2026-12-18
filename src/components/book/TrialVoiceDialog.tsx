@@ -47,12 +47,14 @@ function formatTimer(seconds: number) {
 
 export default function TrialVoiceDialog({
   en = false,
+  tone = "studio",
   defaultSaveMode,
   onClose,
   onReady,
   onFamilyVoiceReady,
 }: {
   en?: boolean;
+  tone?: "studio" | "library";
   defaultSaveMode?: "family" | "trial";
   onClose: () => void;
   onReady: (sample: StoredTrialVoice) => void;
@@ -349,6 +351,7 @@ export default function TrialVoiceDialog({
           : t("小米 MiMo 声音克隆（免费试用）", "MiMo Voice Clone (Free Trial)")
       }
       en={en}
+      tone={tone}
       locked={submitting || isRecording}
       onClose={onClose}
     >

@@ -365,3 +365,124 @@ export async function createSocialShareFiles(
     loadedImages.forEach((image) => image?.cleanupObjectUrl?.());
   }
 }
+
+/**
+ * Renders a 2-column 1080px PNG long-image overview of the storybook
+ * (matching the workbench "生成分享长图" export).
+ */
+export async function createStoryLongShareImage(
+  title: string,
+  pages: StoryPage[],
+  options?: { subtitle?: string; badge?: string },
+): Promise<string> {
+  const canvas = document.createElement("canvas");
+  const ctx = canvas.getContext("2d");
+  if (!ctx) {
+    throw new Error("当前浏览器不支持 Canvas。");
+  }
+
+  const width = 1080;
+  const padding = 48;
+  const gap = 24;
+  const columns = 2;
+  const cardWidth = (width - padding * 2 - gap) / columns;
+  const imageSize = cardWidth;
+  const cardPadding = 24;
+  const textWidth = cardWidth - cardPadding * 2;
+  const loadedImages = await Promise.all(
+    pages.map((page) => (page.imageUrl ? createImage(page.imageUrl) : null)),
+  );
+
+  try {
+    const layouts = pages.map((page) => {
+      ctx.font = "700 28px Microsoft YaHei, sans-serif";
+      const zhLines = page.zhText ? wrapText(ctx, page.zhText, textWidth) : [];
+      ctx.font = "400 23px Arial, sans-serif";
+      const enLines = page.enText ? wrapText(ctx, page.enText, textWidth) : [];
+      const textHeight =
+        cardPadding * 2 +
+        zhLines.slice(0, 2).length * 38 +
+        enLines.slice(0, 3).length * 32 +
+        16;
+      return {
+        zhLines,
+        enLines,
+        height: imageSize + Math.max(150, textHeight),
+      };
+    });
+
+    const headerHeight = 210;
+    const rowHeights = Array.from(
+      { length: Math.ceil(pages.length / columns) },
+      (_, rowIndex) => {
+        const first = layouts[rowIndex * columns]?.height || 0;
+        const second = layouts[rowIndex * columns + 1]?.height || 0;
+        return Math.max(first, second);
+      },
+    );
+    const height =
+      headerHeight +
+      rowHeights.reduce((sum, rowHeight) => sum + rowHeight + gap, 0) +
+      padding;
+
+    canvas.width = width;
+    canvas.height = height;
+
+    ctx.fillStyle = "#f7efe6";
+    ctx.fillRect(0, 0, width, height);
+    ctx.fillStyle = "#2f241d";
+    ctx.font = "800 54px Microsoft YaHei, sans-serif";
+    ctx.fillText(title, padding, 86);
+    ctx.fillStyle = "#736156";
+    ctx.font = "400 28px Microsoft YaHei, sans-serif";
+    ctx.fillText(options?.subtitle ?? "StoryBloom · 双语绘本", padding, 132);
+    ctx.fillText(options?.badge ?? `${pages.length} 页完整绘本`, padding, 172);
+
+    pages.forEach((page, index) => {
+      const layout = layouts[index];
+      const image = loadedImages[index];
+      const row = Math.floor(index / columns);
+      const column = index % columns;
+      const cardX = padding + column * (cardWidth + gap);
+      const cardY =
+        headerHeight +
+        rowHeights
+          .slice(0, row)
+          .reduce((sum, rowHeight) => sum + rowHeight + gap, 0);
+
+      roundedRect(ctx, cardX, cardY, cardWidth, rowHeights[row], 24);
+      ctx.fillStyle = "rgba(255, 255, 255, 0.92)";
+      ctx.fill();
+
+      if (image) {
+        roundedRect(ctx, cardX, cardY, imageSize, imageSize, 24);
+        ctx.save();
+        ctx.clip();
+        ctx.drawImage(image, cardX, cardY, imageSize, imageSize);
+        ctx.restore();
+      }
+
+      let textY = cardY + imageSize + cardPadding + 10;
+      const textX = cardX + cardPadding;
+      if (layout.zhLines.length > 0) {
+        ctx.fillStyle = "#2f241d";
+        ctx.font = "700 28px Microsoft YaHei, sans-serif";
+        textY = drawWrappedText(ctx, layout.zhLines, textX, textY, 38, 2) + 18;
+      }
+
+      if (layout.enLines.length > 0) {
+        ctx.fillStyle = "#736156";
+        ctx.font = "400 23px Arial, sans-serif";
+        drawWrappedText(ctx, layout.enLines, textX, textY, 32, 3);
+      }
+    });
+
+    const dataUrl = canvas.toDataURL("image/png");
+    if (!dataUrl || dataUrl === "data:,") {
+      throw new Error("分享长图生成失败。");
+    }
+    return dataUrl;
+  } finally {
+    loadedImages.forEach((image) => image?.cleanupObjectUrl?.());
+  }
+}
