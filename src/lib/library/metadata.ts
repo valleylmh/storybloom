@@ -64,13 +64,32 @@ export const LIBRARY_CATEGORY_LABELS: Record<LibraryCategory, string> = {
   "family-growth": "家庭成长",
 };
 
-export function getLibraryBookCategoryLabel(metadata: LibraryBookMetadata) {
+export const LIBRARY_CATEGORY_EN_LABELS: Record<LibraryCategory, string> = {
+  idiom: "Idiom Story",
+  proverb: "Proverb",
+  classic: "Classic Tale",
+  science: "Science",
+  poetry: "Tang Poem",
+  bedtime: "Bedtime",
+  "family-growth": "Family & Growth",
+};
+
+export function getLibraryBookCategoryLabel(
+  metadata: LibraryBookMetadata,
+  locale: "zh" | "en" = "zh",
+) {
   if (metadata.category === "idiom") {
-    if (metadata.tags.includes("谚语故事")) return "谚语故事";
-    if (metadata.tags.includes("八字成语")) return "八字成语";
-    return "成语故事";
+    if (metadata.tags.includes("谚语故事")) {
+      return locale === "en" ? "Proverb" : "谚语故事";
+    }
+    if (metadata.tags.includes("八字成语")) {
+      return locale === "en" ? "Proverb Idiom" : "八字成语";
+    }
+    return locale === "en" ? "Idiom Story" : "成语故事";
   }
-  return LIBRARY_CATEGORY_LABELS[metadata.category];
+  return locale === "en"
+    ? LIBRARY_CATEGORY_EN_LABELS[metadata.category]
+    : LIBRARY_CATEGORY_LABELS[metadata.category];
 }
 
 function parseAgeRange(ageLabel: string) {
@@ -112,8 +131,11 @@ export function resolveLibraryBookMetadata(
 
 export function formatLibraryLanguages(
   languages: LibraryBookMetadata["languages"],
+  locale: "zh" | "en" = "zh",
 ) {
-  if (languages.includes("zh") && languages.includes("en")) return "中英双语";
+  if (languages.includes("zh") && languages.includes("en")) {
+    return locale === "en" ? "ZH / EN" : "中英双语";
+  }
   if (languages.includes("en")) return "English";
-  return "中文";
+  return locale === "en" ? "Chinese" : "中文";
 }

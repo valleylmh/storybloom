@@ -2,9 +2,13 @@
 
 import { useEffect, useRef, useState } from "react";
 import { Check, Timer } from "@phosphor-icons/react";
+import { useLocale } from "@/components/i18n/LocaleProvider";
 import {
-  formatSleepTimerCompact,
-  formatSleepTimerStatusText,
+  formatLocalizedSleepTimerCompact,
+  formatLocalizedSleepTimerStatus,
+  getLocalizedSleepTimerOptionLabel,
+} from "@/lib/i18n/locale";
+import {
   SLEEP_TIMER_OPTIONS,
   sleepTimer,
   type SleepTimerPresetId,
@@ -18,6 +22,7 @@ export default function LibrarySleepTimer({
   allowMultiBook?: boolean;
   variant?: "toolbar" | "panel" | "mini";
 }) {
+  const { locale, isEn, t } = useLocale();
   const detailsRef = useRef<HTMLDetailsElement>(null);
   const [timerState, setTimerState] = useState<SleepTimerState>(() =>
     sleepTimer.getState(),
@@ -46,8 +51,8 @@ export default function LibrarySleepTimer({
     (option) => allowMultiBook || !option.requiresMultiBook,
   );
   const active = timerState.mode !== "off";
-  const compactBadge = formatSleepTimerCompact(timerState);
-  const statusText = formatSleepTimerStatusText(timerState);
+  const compactBadge = formatLocalizedSleepTimerCompact(timerState, locale);
+  const statusText = formatLocalizedSleepTimerStatus(timerState, locale);
 
   const handleSelect = (presetId: SleepTimerPresetId) => {
     sleepTimer.setPreset(presetId);
@@ -57,8 +62,10 @@ export default function LibrarySleepTimer({
   };
 
   const summaryLabel = active
-    ? `定时关闭：${statusText}`
-    : "定时关闭";
+    ? isEn
+      ? `Sleep timer: ${statusText}`
+      : `定时关闭：${statusText}`
+    : t("定时关闭", "Sleep timer");
 
   const triggerClass =
     variant === "mini"
@@ -96,11 +103,11 @@ export default function LibrarySleepTimer({
       <div
         className="library-sleep-timer-popover"
         role="group"
-        aria-label="定时关闭选项"
+        aria-label={t("定时关闭选项", "Sleep timer options")}
       >
         <div className="library-sleep-timer-head">
           <div className="library-sleep-timer-head-copy">
-            <strong>定时关闭</strong>
+            <strong>{t("定时关闭", "Sleep timer")}</strong>
             <span className="library-sleep-timer-status" aria-live="polite">
               {statusText}
             </span>
@@ -109,7 +116,11 @@ export default function LibrarySleepTimer({
             type="button"
             role="switch"
             aria-checked={active}
-            aria-label={active ? "关闭定时" : "开启定时"}
+            aria-label={
+              active
+                ? t("关闭定时", "Turn off sleep timer")
+                : t("开启定时", "Turn on sleep timer")
+            }
             className={`library-sleep-timer-switch${active ? " is-on" : ""}`}
             onClick={() => sleepTimer.toggle(allowMultiBook)}
           >
@@ -130,7 +141,7 @@ export default function LibrarySleepTimer({
                 aria-pressed={selected}
                 onClick={() => handleSelect(selected ? "off" : option.id)}
               >
-                <span>{option.label}</span>
+                <span>{getLocalizedSleepTimerOptionLabel(option, locale)}</span>
                 {selected ? <Check aria-hidden="true" weight="bold" /> : null}
               </button>
             );
@@ -138,7 +149,10 @@ export default function LibrarySleepTimer({
         </div>
 
         <p className="library-sleep-timer-hint">
-          按分钟定时到期前，音量会温和淡出 3 秒后暂停。
+          {t(
+            "按分钟定时到期前，音量会温和淡出 3 秒后暂停。",
+            "Timed sessions fade out gently over 3 seconds before pausing.",
+          )}
         </p>
       </div>
     </details>

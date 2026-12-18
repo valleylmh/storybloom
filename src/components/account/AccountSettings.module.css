@@ -1,10 +1,18 @@
 .panel {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  min-width: 0;
+  max-width: 100%;
+  box-sizing: border-box;
   gap: 18px;
 }
 
 .card {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  min-width: 0;
+  max-width: 100%;
+  box-sizing: border-box;
   gap: 16px;
   padding: clamp(20px, 3vw, 30px);
   border: 1px solid rgba(79, 57, 43, 0.11);
@@ -62,6 +70,82 @@
   align-items: center;
   justify-content: space-between;
   gap: 14px;
+}
+
+.accountStatusBox {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 16px 18px;
+  border: 1px solid rgba(172, 75, 46, 0.14);
+  border-radius: 18px;
+  background: linear-gradient(135deg, #fff8f0 0%, #fffdf9 100%);
+}
+
+.accountStatusMain {
+  display: flex;
+  min-width: 0;
+  flex: 1 1 auto;
+  align-items: flex-start;
+  gap: 13px;
+}
+
+.accountStatusBadge {
+  display: grid;
+  width: 42px;
+  height: 42px;
+  flex: 0 0 auto;
+  place-items: center;
+  border-radius: 13px;
+  background: #f5e6d8;
+  color: #a8492d;
+}
+
+.accountStatusBadgeSignedIn {
+  background: #e7f3ec;
+  color: #2f6c55;
+}
+
+.accountStatusCopy {
+  display: grid;
+  min-width: 0;
+  gap: 3px;
+}
+
+.accountStatusSub {
+  margin-top: 2px;
+  color: #7c6b5f;
+  font-size: 0.75rem;
+  line-height: 1.55;
+}
+
+.accountStatusCta {
+  display: inline-flex;
+  flex: 0 0 auto;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  min-height: 40px;
+  padding: 0 18px;
+  border-radius: 999px;
+  background: linear-gradient(135deg, #c95833 0%, #ad4424 100%);
+  color: #fffaf5;
+  font-size: 0.8rem;
+  font-weight: 700;
+  text-decoration: none;
+  white-space: nowrap;
+  box-shadow: 0 6px 16px rgba(173, 68, 36, 0.22);
+  transition: transform 150ms ease, box-shadow 150ms ease;
+}
+
+.accountStatusCta:hover {
+  transform: translateY(-1px);
+  box-shadow: 0 9px 20px rgba(173, 68, 36, 0.28);
+}
+
+.mobileFooterMeta {
+  display: none;
 }
 
 .identityRow {
@@ -306,12 +390,17 @@
 .subscribeForm {
   display: flex;
   flex-wrap: wrap;
+  min-width: 0;
+  max-width: 100%;
   gap: 8px;
 }
 
 .subscribeForm input {
-  min-width: min(100%, 280px);
-  flex: 1 1 240px;
+  box-sizing: border-box;
+  width: 100%;
+  min-width: 0;
+  max-width: 100%;
+  flex: 1 1 200px;
   min-height: 40px;
   padding: 9px 13px;
   border: 1px solid rgba(79, 57, 43, 0.16);
@@ -361,6 +450,94 @@
   font-weight: 800;
 }
 
+@media (max-width: 680px) {
+  .panel {
+    gap: 14px;
+  }
+
+  .card {
+    gap: 12px;
+    padding: 16px;
+    border-radius: 18px;
+    box-shadow: 0 6px 20px rgba(88, 58, 36, 0.04);
+  }
+
+  .eyebrow {
+    display: none;
+  }
+
+  .card h2 {
+    font-family: inherit;
+    font-size: 0.98rem;
+    font-weight: 700;
+    letter-spacing: -0.01em;
+  }
+
+  .lead,
+  .hint {
+    font-size: 0.78rem;
+    line-height: 1.55;
+  }
+
+  .stats {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 6px;
+  }
+
+  .stat {
+    min-height: 58px;
+    justify-items: center;
+    align-content: center;
+    gap: 4px;
+    padding: 10px 4px;
+    border-radius: 13px;
+    text-align: center;
+  }
+
+  .stat span {
+    order: 2;
+    font-size: 0.68rem;
+    white-space: nowrap;
+  }
+
+  .stat strong {
+    order: 1;
+    font-size: 1.02rem;
+    line-height: 1.2;
+  }
+
+  .accountStatusBox {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 12px;
+    padding: 14px;
+    border-radius: 15px;
+  }
+
+  .accountStatusCta {
+    width: 100%;
+    min-height: 40px;
+  }
+
+  .subscribeForm {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 10px;
+  }
+
+  .subscribeForm input {
+    flex: none;
+    width: 100%;
+    min-height: 42px;
+    font-size: 16px;
+  }
+
+  .smallNote {
+    padding: 0 4px;
+    font-size: 0.72rem;
+  }
+}
+
 @media (max-width: 620px) {
   .identityRow,
   .toggleRow,
@@ -377,6 +554,8 @@
   .button,
   .buttonSecondary,
   .buttonDanger {
+    box-sizing: border-box;
     width: 100%;
+    max-width: 100%;
   }
 }

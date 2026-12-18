@@ -2,6 +2,7 @@
   display: grid;
   min-height: 100vh;
   grid-template-columns: 248px minmax(0, 1fr);
+  overflow-x: clip;
   background:
     radial-gradient(circle at 100% 0, rgba(241, 174, 118, 0.16), transparent 28%),
     linear-gradient(180deg, #fffaf5 0%, #f4ece3 100%);
@@ -88,10 +89,14 @@
 
 .workspace {
   min-width: 0;
+  max-width: 100%;
+  overflow-x: clip;
 }
 
 .header {
   display: flex;
+  box-sizing: border-box;
+  max-width: 100%;
   min-height: 104px;
   align-items: center;
   justify-content: space-between;
@@ -102,8 +107,17 @@
   backdrop-filter: blur(18px);
 }
 
+.header > div {
+  min-width: 0;
+  max-width: 100%;
+}
+
 .headerCopy {
   min-width: 0;
+}
+
+.mobileBackLink {
+  display: none;
 }
 
 .headerCopy p {
@@ -316,7 +330,9 @@
 }
 
 .content {
+  box-sizing: border-box;
   width: min(1120px, calc(100% - 48px));
+  max-width: 100%;
   margin: 0 auto;
   padding: 42px 0 76px;
 }
@@ -324,6 +340,8 @@
 .overview,
 .settingsPage {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  min-width: 0;
   gap: 26px;
 }
 
@@ -1094,12 +1112,18 @@
 @media (max-width: 860px) {
   .page {
     display: block;
+    width: 100%;
+    max-width: 100%;
+    overflow-x: clip;
   }
 
   .sidebar {
     position: sticky;
     z-index: 20;
     top: 0;
+    width: 100%;
+    max-width: 100%;
+    box-sizing: border-box;
     height: auto;
     padding: 12px 14px 10px;
     border-right: 0;
@@ -1116,23 +1140,20 @@
 
   .nav {
     display: flex;
-    overflow-x: auto;
-    gap: 4px;
+    flex-wrap: wrap;
+    max-width: 100%;
+    gap: 6px;
     padding-bottom: 2px;
-    scrollbar-width: none;
-  }
-
-  .nav::-webkit-scrollbar {
-    display: none;
   }
 
   .navItem {
-    min-height: 38px;
-    flex: 0 0 auto;
-    gap: 7px;
-    padding: 7px 10px;
+    min-height: 36px;
+    flex: 0 1 auto;
+    gap: 6px;
+    padding: 6px 10px;
     border-radius: 999px;
-    font-size: 0.76rem;
+    font-size: 0.74rem;
+    white-space: nowrap;
   }
 
   .navItem:hover {
@@ -1150,7 +1171,101 @@
 
   .content {
     width: min(100% - 32px, 1120px);
-    padding: 30px 0 56px;
+    padding: 30px 0 calc(108px + env(safe-area-inset-bottom));
+  }
+}
+
+@media (max-width: 680px) {
+  .sidebar {
+    display: none;
+  }
+
+  .headerHideOnMobileSettings {
+    display: none;
+  }
+
+  .header {
+    position: sticky;
+    top: 0;
+    z-index: 30;
+    flex-direction: row;
+    align-items: center;
+    justify-content: space-between;
+    min-height: 52px;
+    gap: 10px;
+    padding: max(8px, env(safe-area-inset-top)) 14px 8px;
+    border-bottom: 1px solid rgba(79, 57, 43, 0.08);
+    background: rgba(255, 250, 244, 0.92);
+    backdrop-filter: blur(18px);
+  }
+
+  .headerCopy {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex: 1 1 auto;
+    min-width: 0;
+  }
+
+  .headerEyebrow,
+  .identity {
+    display: none;
+  }
+
+  .headerCopy h1 {
+    overflow: hidden;
+    font-family: inherit;
+    font-size: 1.04rem;
+    font-weight: 700;
+    letter-spacing: -0.01em;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .headerRight {
+    width: auto;
+    flex: 0 0 auto;
+  }
+
+  .headerActions {
+    width: auto;
+    justify-content: flex-end;
+    gap: 8px;
+  }
+
+  .headerButton {
+    min-height: 32px;
+    padding: 0 12px;
+    font-size: 0.76rem;
+  }
+
+  .mobileBackLink {
+    display: grid;
+    width: 34px;
+    height: 34px;
+    flex: 0 0 auto;
+    place-items: center;
+    margin: 0 0 0 -6px;
+    border-radius: 999px;
+    color: #3d332d;
+    text-decoration: none;
+  }
+
+  .mobileBackLink:active {
+    background: rgba(79, 57, 43, 0.08);
+  }
+
+  .content {
+    width: calc(100% - 28px);
+    padding: 14px 0 calc(108px + env(safe-area-inset-bottom));
+  }
+
+  .page:has(.headerHideOnMobileSettings) .content {
+    padding-top: max(14px, env(safe-area-inset-top));
+  }
+
+  .authGate {
+    margin: 0;
   }
 }
 
@@ -1167,18 +1282,11 @@
   }
 
   .header {
-    align-items: flex-start;
-    flex-direction: column;
-    gap: 14px;
-  }
-
-  .headerActions {
-    width: 100%;
-    justify-content: space-between;
+    padding: max(8px, env(safe-area-inset-top)) 14px 8px;
   }
 
   .headerError {
-    text-align: left;
+    text-align: right;
   }
 
   .summaryGrid,
@@ -1243,7 +1351,7 @@
   }
 
   .authGate {
-    margin: 0 -8px;
+    margin: 0;
   }
 
   .authGate :global(.family-login-shell) {

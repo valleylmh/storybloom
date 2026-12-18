@@ -6,12 +6,14 @@ import {
   DeviceMobile,
   DownloadSimple,
   EnvelopeSimple,
+  SignIn,
   SignOut,
   Trash,
   UserCircle,
   WarningCircle,
 } from "@phosphor-icons/react";
 import { useCallback, useEffect, useState, type FormEvent } from "react";
+import { useLocale } from "@/components/i18n/LocaleProvider";
 import { useAccountSync } from "@/components/sync/AccountSyncProvider";
 import { openLoginModalFromLink } from "@/components/auth/AuthProvider";
 import { useAuth } from "@/hooks/useAuth";
@@ -162,9 +164,16 @@ async function deleteRememberedShares() {
 }
 
 export default function AccountSettingsPanel() {
+  const { isEn, t } = useLocale();
   const { supabase, session, loading, signOut, openLoginModal } = useAuth();
   const sync = useAccountSync();
-  const runAccountChange = (operation: () => Promise<void>) => sync.mutate(operation).catch(() => setNotice({ tone: "error", message: "请联网后重试账号操作。" }));
+  const runAccountChange = (operation: () => Promise<void>) =>
+    sync.mutate(operation).catch(() =>
+      setNotice({
+        tone: "error",
+        message: t("请联网后重试账号操作。", "Connect to the internet and try again."),
+      }),
+    );
   const [localCounts, setLocalCounts] = useState<LocalCounts>();
   const [cloudSummary, setCloudSummary] = useState<CloudAccountSummary>();
   const [cloudLoading, setCloudLoading] = useState(false);
@@ -213,7 +222,9 @@ export default function AccountSettingsPanel() {
     } catch (cause) {
       setCloudSummary(undefined);
       setCloudError(
-        cause instanceof Error ? cause.message : "暂时无法读取云端数据。",
+        cause instanceof Error
+          ? cause.message
+          : t("暂时无法读取云端数据。", "Couldn't load cloud archive right now."),
       );
     } finally {
       setCloudLoading(false);
@@ -249,23 +260,34 @@ export default function AccountSettingsPanel() {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           email,
-          locale: "zh-CN",
+          locale: isEn ? "en" : "zh-CN",
           source: "account-settings",
           marketingConsent: true,
         }),
       });
       const body = await response.json().catch(() => null);
       if (!response.ok) {
-        throw new Error(getResponseError(body, "暂时无法订阅，请稍后再试。"));
+        throw new Error(
+          getResponseError(
+            body,
+            t("暂时无法订阅，请稍后再试。", "Couldn't subscribe right now. Please try again."),
+          ),
+        );
       }
       setNewsletterNotice({
         tone: "success",
-        message: "确认邮件已发送。只有完成邮箱确认后，才会收到每日灵感。",
+        message: t(
+          "确认邮件已发送。只有完成邮箱确认后，才会收到每日灵感。",
+          "Confirmation email sent. You'll only receive Daily Ideas after confirming your inbox.",
+        ),
       });
     } catch (cause) {
       setNewsletterNotice({
         tone: "error",
-        message: cause instanceof Error ? cause.message : "暂时无法订阅。",
+        message:
+          cause instanceof Error
+            ? cause.message
+            : t("暂时无法订阅。", "Couldn't subscribe."),
       });
     } finally {
       setNewsletterBusy(false);
@@ -294,11 +316,17 @@ export default function AccountSettingsPanel() {
       anchor.click();
       anchor.remove();
       URL.revokeObjectURL(url);
-      setNotice({ tone: "success", message: "数据导出已开始下载。" });
+      setNotice({
+        tone: "success",
+        message: t("数据导出已开始下载。", "Your data export download has started."),
+      });
     } catch (cause) {
       setNotice({
         tone: "error",
-        message: cause instanceof Error ? cause.message : "导出失败。",
+        message:
+          cause instanceof Error
+            ? cause.message
+            : t("导出失败。", "Export failed."),
       });
     } finally {
       setExportBusy(false);
@@ -404,13 +432,22 @@ export default function AccountSettingsPanel() {
       setNotice({
         tone: report.errors.length ? "status" : "success",
         message: report.errors.length
-          ? "本地内容已尽量清理，个别浏览器数据库仍被其他页面占用，请关闭其他 StoryBloom 页面后重试。"
-          : "当前设备上的绘本、成长记录、照片缓存和分享凭据已清除。",
+          ? t(
+              "本地内容已尽量清理，个别浏览器数据库仍被其他页面占用，请关闭其他 StoryBloom 页面后重试。",
+              "Cleared most local data, though another open StoryBloom tab held a browser database lock. Close other tabs and retry.",
+            )
+          : t(
+              "当前设备上的绘本、成长记录、照片缓存和分享凭据已清除。",
+              "Local books, growth records, photo caches, and share tokens on this device were cleared.",
+            ),
       });
     } catch (cause) {
       setNotice({
         tone: "error",
-        message: cause instanceof Error ? cause.message : "本地数据清理失败。",
+        message:
+          cause instanceof Error
+            ? cause.message
+            : t("本地数据清理失败。", "Couldn't clear local device data."),
       });
     } finally {
       setDeletionBusy(false);
@@ -422,11 +459,20 @@ export default function AccountSettingsPanel() {
     setNotice(undefined);
     try {
       await signOut();
-      setNotice({ tone: "success", message: "已退出登录，本地内容仍保留在当前设备。" });
+      setNotice({
+        tone: "success",
+        message: t(
+          "已退出登录，本地内容仍保留在当前设备。",
+          "Signed out. Local content remains on this device.",
+        ),
+      });
     } catch (cause) {
       setNotice({
         tone: "error",
-        message: cause instanceof Error ? cause.message : "退出失败。",
+        message:
+          cause instanceof Error
+            ? cause.message
+            : t("退出失败。", "Sign-out failed."),
       });
     } finally {
       setSignOutBusy(false);
@@ -434,70 +480,126 @@ export default function AccountSettingsPanel() {
   }
 
   const cloudCounts = cloudSummary?.counts;
+  const formatCount = (value: number | undefined, zhUnit: string, enSingular: string, enPlural: string) => {
+    if (typeof value !== "number") return "—";
+    if (!isEn) return countLabel(value, zhUnit);
+    return `${value} ${value === 1 ? enSingular : enPlural}`;
+  };
 
   return (
     <main className={styles.panel}>
       <section className={styles.card}>
         <p className={styles.eyebrow}>DATA & PRIVACY</p>
-        <h2>知道资料保存在哪里，也能随时带走或删除</h2>
+        <h2>
+          {t(
+            "知道资料保存在哪里，也能随时带走或删除",
+            "Know where your family data lives, and export or delete anytime",
+          )}
+        </h2>
         <p className={styles.lead}>
-          登录后绘本和成长记录自动同步到账号；本地清理用于移除设备缓存。每日灵感邮件仍需单独订阅。
+          {t(
+            "登录后绘本和成长记录自动同步到账号；本地清理用于移除设备缓存。每日灵感邮件仍需单独订阅。",
+            "Signed-in books and moments sync automatically to your account; clearing device data only removes local browser caches. Daily Ideas emails stay opt-in.",
+          )}
         </p>
-        <div className={styles.identityRow}>
-          <span>
-            <span className={styles.identityLabel}>
-              {session ? "账户邮箱" : "账户状态"}
+        <div className={styles.accountStatusBox}>
+          <div className={styles.accountStatusMain}>
+            <span
+              className={`${styles.accountStatusBadge} ${
+                session ? styles.accountStatusBadgeSignedIn : ""
+              }`}
+              aria-hidden="true"
+            >
+              {session ? (
+                <UserCircle size={22} weight="duotone" />
+              ) : (
+                <DeviceMobile size={22} weight="duotone" />
+              )}
             </span>
-            <strong className={styles.identityValue}>
-              {loading
-                ? "正在读取账户状态"
-                : session?.user.email || "未登录，仅使用当前设备"}
-            </strong>
-          </span>
-          {session ? <UserCircle size={28} /> : <DeviceMobile size={27} />}
-        </div>
-        {!loading && !session ? (
-          <div className={styles.loginPrompt}>
-            <span>登录后可查看、导出或删除自己的云端档案。</span>
+            <div className={styles.accountStatusCopy}>
+              <span className={styles.identityLabel}>
+                {session
+                  ? t("已登录 · 自动云同步", "Signed in · Auto cloud sync")
+                  : t("账户状态 · 仅当前设备", "Account status · This device only")}
+              </span>
+              <strong className={styles.identityValue}>
+                {loading
+                  ? t("正在读取账户状态", "Checking account status…")
+                  : session?.user.email ||
+                    t("未登录，暂存本地浏览器", "Not signed in · stored locally")}
+              </strong>
+              {!loading && !session ? (
+                <span className={styles.accountStatusSub}>
+                  {t(
+                    "登录后自动跨设备同步绘本与成长记录，并可随时导出或删除云端档案。",
+                    "Sign in to sync books and moments across devices, and export or delete your cloud archive anytime.",
+                  )}
+                </span>
+              ) : null}
+            </div>
+          </div>
+          {!loading && !session ? (
             <Link
               href={buildLoginPath("/me/settings")}
+              className={styles.accountStatusCta}
               onClick={(event) => openLoginModalFromLink(event, openLoginModal)}
             >
-              登录账户
+              <SignIn size={16} weight="bold" aria-hidden="true" />
+              <span>{t("登录并开启云同步", "Sign in & sync")}</span>
             </Link>
-          </div>
-        ) : null}
+          ) : null}
+        </div>
       </section>
 
       {session?.user.email && <AccountPasswordSettings key={session.user.id} email={session.user.email} />}
 
       <section className={styles.card}>
         <p className={styles.eyebrow}>CURRENT DEVICE</p>
-        <h2>当前设备数据</h2>
+        <h2>{t("当前设备数据", "This Device's Data")}</h2>
         <div className={styles.stats}>
-          <div className={styles.stat}><span>最近绘本</span><strong>{countLabel(localCounts?.stories, "本")}</strong></div>
-          <div className={styles.stat}><span>成长记录</span><strong>{countLabel(localCounts?.growthRecords, "条")}</strong></div>
-          <div className={styles.stat}><span>孩子档案</span><strong>{countLabel(localCounts?.children, "个")}</strong></div>
-          <div className={styles.stat}><span>成长照片</span><strong>{countLabel(localCounts?.photos, "张")}</strong></div>
+          <div className={styles.stat}>
+            <span>{t("最近绘本", "Recent books")}</span>
+            <strong>{formatCount(localCounts?.stories, "本", "book", "books")}</strong>
+          </div>
+          <div className={styles.stat}>
+            <span>{t("成长记录", "Moments")}</span>
+            <strong>{formatCount(localCounts?.growthRecords, "条", "entry", "entries")}</strong>
+          </div>
+          <div className={styles.stat}>
+            <span>{t("孩子档案", "Child profiles")}</span>
+            <strong>{formatCount(localCounts?.children, "个", "child", "children")}</strong>
+          </div>
+          <div className={styles.stat}>
+            <span>{t("成长照片", "Photos")}</span>
+            <strong>{formatCount(localCounts?.photos, "张", "photo", "photos")}</strong>
+          </div>
         </div>
         <p className={styles.hint}>
-          本地清理不会退出登录，也不会重置语言偏好、设备标识或免费生成次数。已公开的分享链接不会因此下线，但本机保存的删除凭据会被移除。
+          {t(
+            "本地清理不会退出登录，也不会重置语言偏好、设备标识或免费生成次数。已公开的分享链接不会因此下线，但本机保存的删除凭据会被移除。",
+            "Clearing local data won't sign you out or reset your language preference. Public share links stay live, though local revoke tokens saved in this browser are removed.",
+          )}
         </p>
         {!confirmLocalClear ? (
           <div className={styles.actionRow}>
             <button className={styles.buttonSecondary} onClick={() => setConfirmLocalClear(true)} type="button">
-              <Trash /> 清除当前设备数据
+              <Trash /> {t("清除当前设备数据", "Clear this device's data")}
             </button>
           </div>
         ) : (
           <div className={styles.confirmBox}>
-            <p>确认清除当前浏览器中的绘本、成长记录、照片缓存、朗读缓存和分享凭据？此操作不可恢复。</p>
+            <p>
+              {t(
+                "确认清除当前浏览器中的绘本、成长记录、照片缓存、朗读缓存和分享凭据？此操作不可恢复。",
+                "Clear all local books, growth records, photo caches, audio caches, and share tokens in this browser? This cannot be undone.",
+              )}
+            </p>
             <div className={styles.confirmActions}>
               <button className={styles.buttonDanger} disabled={deletionBusy} onClick={() => void handleClearLocalData()} type="button">
-                确认清除
+                {t("确认清除", "Confirm clear")}
               </button>
               <button className={styles.buttonText} disabled={deletionBusy} onClick={() => setConfirmLocalClear(false)} type="button">
-                取消
+                {t("取消", "Cancel")}
               </button>
             </div>
           </div>
@@ -506,25 +608,31 @@ export default function AccountSettingsPanel() {
 
       <section className={styles.card}>
         <p className={styles.eyebrow}>DAILY INSPIRATION EMAIL</p>
-        <h2>每日灵感邮件</h2>
+        <h2>{t("每日灵感邮件", "Daily Story Ideas Email")}</h2>
         <p className={styles.lead}>
-          登录邮箱只用于预填。点击订阅并完成确认邮件之前，我们不会把它加入每日灵感邮件。
+          {t(
+            "登录邮箱只用于预填。点击订阅并完成确认邮件之前，我们不会把它加入每日灵感邮件。",
+            "Your login email is only prefilled for convenience. You will only receive Daily Ideas after subscribing and confirming your email.",
+          )}
         </p>
         <form className={styles.subscribeForm} onSubmit={handleNewsletterSubscribe}>
           <input
-            aria-label="每日灵感订阅邮箱"
+            aria-label={t("每日灵感订阅邮箱", "Daily Ideas subscription email")}
             autoComplete="email"
             onChange={(event) => {
               setNewsletterTouched(true);
               setNewsletterEmail(event.target.value);
             }}
-            placeholder="你的邮箱"
+            placeholder={t("你的邮箱", "you@example.com")}
             required
             type="email"
             value={newsletterEmail}
           />
           <button className={styles.button} disabled={newsletterBusy} type="submit">
-            <EnvelopeSimple /> {newsletterBusy ? "发送中" : "主动订阅并发送确认邮件"}
+            <EnvelopeSimple />{" "}
+            {newsletterBusy
+              ? t("发送中", "Sending…")
+              : t("主动订阅并发送确认邮件", "Subscribe & send confirmation")}
           </button>
         </form>
         {newsletterNotice ? (
@@ -532,41 +640,74 @@ export default function AccountSettingsPanel() {
         ) : null}
       </section>
 
-      <section className={styles.card}>
-        <p className={styles.eyebrow}>CLOUD ARCHIVE</p>
-        <h2>云端数据</h2>
-        {!session ? (
-          <p className={styles.empty}>未登录时不会读取任何云端家庭资料。</p>
-        ) : cloudLoading ? (
-          <p className={styles.status}>正在读取云端数据数量…</p>
-        ) : cloudError ? (
-          <p className={styles.error}>{cloudError}</p>
-        ) : cloudSummary ? (
-          <>
-            <p>绘本和成长记录登录后自动同步，首次上传现场照片需要监护人授权。</p>
-            <div className={styles.stats}>
-              <div className={styles.stat}><span>孩子档案</span><strong>{countLabel(cloudCounts?.children, "个")}</strong></div>
-              <div className={styles.stat}><span>家庭角色</span><strong>{countLabel(cloudCounts?.characters, "个")}</strong></div>
-              <div className={styles.stat}><span>保存绘本</span><strong>{countLabel(cloudCounts?.stories, "本")}</strong></div>
-              <div className={styles.stat}><span>成长记录</span><strong>{countLabel(cloudCounts?.growthRecords, "条")}</strong></div>
-              <div className={styles.stat}><span>成长照片</span><strong>{countLabel(cloudCounts?.photos, "张")}</strong></div>
-            </div>
-            <div className={styles.actionRow}>
-              <button className={styles.button} disabled={exportBusy} onClick={() => void handleExport()} type="button">
-                <DownloadSimple /> {exportBusy ? "正在打包" : "导出全部数据（ZIP）"}
-              </button>
-            </div>
-            <p className={styles.smallNote}>导出文件包含账户资料、孩子、家庭角色、绘本、成长记录和可读取的照片；不会包含登录令牌或邮件确认令牌。</p>
-          </>
-        ) : null}
-      </section>
+      {session ? (
+        <section className={styles.card}>
+          <p className={styles.eyebrow}>CLOUD ARCHIVE</p>
+          <h2>{t("云端数据", "Cloud Archive")}</h2>
+          {cloudLoading ? (
+            <p className={styles.status}>
+              {t("正在读取云端数据数量…", "Loading cloud archive summary…")}
+            </p>
+          ) : cloudError ? (
+            <p className={styles.error}>{cloudError}</p>
+          ) : cloudSummary ? (
+            <>
+              <p>
+                {t(
+                  "绘本和成长记录登录后自动同步，首次上传现场照片需要监护人授权。",
+                  "Books and moments sync automatically when signed in. First-time photo uploads require guardian consent.",
+                )}
+              </p>
+              <div className={styles.stats}>
+                <div className={styles.stat}>
+                  <span>{t("孩子档案", "Children")}</span>
+                  <strong>{formatCount(cloudCounts?.children, "个", "child", "children")}</strong>
+                </div>
+                <div className={styles.stat}>
+                  <span>{t("家庭角色", "Characters")}</span>
+                  <strong>{formatCount(cloudCounts?.characters, "个", "item", "items")}</strong>
+                </div>
+                <div className={styles.stat}>
+                  <span>{t("保存绘本", "Saved books")}</span>
+                  <strong>{formatCount(cloudCounts?.stories, "本", "book", "books")}</strong>
+                </div>
+                <div className={styles.stat}>
+                  <span>{t("成长记录", "Moments")}</span>
+                  <strong>{formatCount(cloudCounts?.growthRecords, "条", "entry", "entries")}</strong>
+                </div>
+                <div className={styles.stat}>
+                  <span>{t("成长照片", "Photos")}</span>
+                  <strong>{formatCount(cloudCounts?.photos, "张", "photo", "photos")}</strong>
+                </div>
+              </div>
+              <div className={styles.actionRow}>
+                <button className={styles.button} disabled={exportBusy} onClick={() => void handleExport()} type="button">
+                  <DownloadSimple />{" "}
+                  {exportBusy
+                    ? t("正在打包", "Preparing ZIP…")
+                    : t("导出全部数据（ZIP）", "Export all data (ZIP)")}
+                </button>
+              </div>
+              <p className={styles.smallNote}>
+                {t(
+                  "导出文件包含账户资料、孩子、家庭角色、绘本、成长记录和可读取的照片；不会包含登录令牌或邮件确认令牌。",
+                  "Exports include your profile, children, characters, books, moments, and readable photos—never login or email confirmation tokens.",
+                )}
+              </p>
+            </>
+          ) : null}
+        </section>
+      ) : null}
 
       {session && cloudSummary ? (
         <section className={styles.card}>
           <p className={styles.eyebrow}>CHILD PROFILES</p>
-          <h2>删除某个孩子档案</h2>
+          <h2>{t("删除某个孩子档案", "Delete a Child Profile")}</h2>
           <p className={styles.lead}>
-            会同时删除该孩子关联的云端成长记录、成长照片和保存绘本；家庭角色会保留，方便你单独检查和处理照片。
+            {t(
+              "会同时删除该孩子关联的云端成长记录、成长照片和保存绘本；家庭角色会保留，方便你单独检查和处理照片。",
+              "Deletes cloud moments, photos, and saved books linked to this child. Family characters stay so you can review them separately.",
+            )}
           </p>
           <div className={styles.children}>
             {cloudSummary.children.length ? cloudSummary.children.map((child) => (
@@ -574,80 +715,120 @@ export default function AccountSettingsPanel() {
                 <span className={styles.childName}>{child.displayName}</span>
                 {pendingChildId === child.id ? (
                   <div className={styles.confirmActions}>
-                    <button className={styles.buttonDanger} disabled={deletionBusy} onClick={() => void runAccountChange(() => handleDeleteChild(child.id))} type="button">确认删除</button>
-                    <button className={styles.buttonText} disabled={deletionBusy} onClick={() => setPendingChildId(undefined)} type="button">取消</button>
+                    <button className={styles.buttonDanger} disabled={deletionBusy} onClick={() => void runAccountChange(() => handleDeleteChild(child.id))} type="button">
+                      {t("确认删除", "Confirm delete")}
+                    </button>
+                    <button className={styles.buttonText} disabled={deletionBusy} onClick={() => setPendingChildId(undefined)} type="button">
+                      {t("取消", "Cancel")}
+                    </button>
                   </div>
                 ) : (
-                  <button className={styles.buttonText} onClick={() => setPendingChildId(child.id)} type="button">删除档案</button>
+                  <button className={styles.buttonText} onClick={() => setPendingChildId(child.id)} type="button">
+                    {t("删除档案", "Delete profile")}
+                  </button>
                 )}
               </div>
-            )) : <p className={styles.empty}>目前没有云端孩子档案。</p>}
+            )) : (
+              <p className={styles.empty}>
+                {t("目前没有云端孩子档案。", "No cloud child profiles yet.")}
+              </p>
+            )}
           </div>
         </section>
       ) : null}
 
-      <section className={`${styles.card} ${styles.danger}`}>
-        <div className={styles.dangerHeader}>
-          <span>
-            <p className={styles.eyebrow}>DANGER ZONE</p>
-            <h2>删除全部云端档案</h2>
-          </span>
-          <WarningCircle size={28} />
-        </div>
-        <p className={styles.lead}>
-          会显式清理私有绘本图片、成长照片、记录、绘本、孩子档案、家庭角色照片与账户设置。数据库级联不会被当作 Storage 清理的替代。
-        </p>
-        <p className={styles.smallNote}>
-          当前设备记住的早期匿名分享链接也会先按删除凭据清理；账户绑定的分享链接由服务器一并删除。
-        </p>
-        {!session ? (
-          <p className={styles.empty}>需要登录后才能删除云端档案。</p>
-        ) : !confirmCloudDelete ? (
-          <div className={styles.actionRow}>
-            <button className={styles.buttonDanger} onClick={() => setConfirmCloudDelete(true)} type="button">
-              删除全部云端档案
-            </button>
+      {session ? (
+        <section className={`${styles.card} ${styles.danger}`}>
+          <div className={styles.dangerHeader}>
+            <span>
+              <p className={styles.eyebrow}>DANGER ZONE</p>
+              <h2>{t("删除全部云端档案", "Delete All Cloud Data")}</h2>
+            </span>
+            <WarningCircle size={24} />
           </div>
-        ) : (
-          <div className={styles.confirmBox}>
-            <p>此操作不可恢复。邮件订阅授权与登录身份分开管理，不会因为保留账户而自动新增或取消订阅。</p>
-            <label className={styles.checkboxRow}>
-              <input checked={deleteAuthUser} onChange={(event) => setDeleteAuthUser(event.target.checked)} type="checkbox" />
-              <span>同时永久删除 StoryBloom 登录账户。勾选后完成删除会退出登录。</span>
-            </label>
-            <div className={styles.confirmActions}>
-              <button className={styles.buttonDanger} disabled={deletionBusy} onClick={() => void runAccountChange(handleDeleteAllCloudData)} type="button">
-                {deleteAuthUser ? "确认删除档案和账户" : "确认删除全部云端档案"}
+          <p className={styles.lead}>
+            {t(
+              "会显式清理私有绘本图片、成长照片、记录、绘本、孩子档案、家庭角色照片与账户设置。数据库级联不会被当作 Storage 清理的替代。",
+              "Explicitly removes private book illustrations, growth photos, moments, saved books, child profiles, character photos, and account settings from both database and storage.",
+            )}
+          </p>
+          <p className={styles.smallNote}>
+            {t(
+              "当前设备记住的早期匿名分享链接也会先按删除凭据清理；账户绑定的分享链接由服务器一并删除。",
+              "Remembered anonymous share links on this device and account-bound share links are revoked as part of deletion.",
+            )}
+          </p>
+          {!confirmCloudDelete ? (
+            <div className={styles.actionRow}>
+              <button className={styles.buttonDanger} onClick={() => setConfirmCloudDelete(true)} type="button">
+                {t("删除全部云端档案", "Delete all cloud data")}
               </button>
-              <button className={styles.buttonText} disabled={deletionBusy} onClick={() => { setConfirmCloudDelete(false); setDeleteAuthUser(false); }} type="button">取消</button>
             </div>
-          </div>
-        )}
-      </section>
-
-      <section className={styles.card}>
-        <p className={styles.eyebrow}>SESSION</p>
-        <h2>退出登录</h2>
-        <p className={styles.lead}>退出不会删除当前设备或云端资料，也不会改变每日灵感邮件授权。</p>
-        <div className={styles.actionRow}>
-          {session ? (
-            <button className={styles.buttonSecondary} disabled={signOutBusy} onClick={() => void handleSignOut()} type="button">
-              <SignOut /> {signOutBusy ? "退出中" : "退出登录"}
-            </button>
           ) : (
-            <Link
-              href={buildLoginPath("/me/settings")}
-              onClick={(event) => openLoginModalFromLink(event, openLoginModal)}
-            >
-              登录账户
-            </Link>
+            <div className={styles.confirmBox}>
+              <p>
+                {t(
+                  "此操作不可恢复。邮件订阅授权与登录身份分开管理，不会因为保留账户而自动新增或取消订阅。",
+                  "This cannot be undone. Newsletter consent is managed separately from your login account.",
+                )}
+              </p>
+              <label className={styles.checkboxRow}>
+                <input checked={deleteAuthUser} onChange={(event) => setDeleteAuthUser(event.target.checked)} type="checkbox" />
+                <span>
+                  {t(
+                    "同时永久删除 StoryBloom 登录账户。勾选后完成删除会退出登录。",
+                    "Also permanently delete my StoryBloom login account (signs you out when finished).",
+                  )}
+                </span>
+              </label>
+              <div className={styles.confirmActions}>
+                <button className={styles.buttonDanger} disabled={deletionBusy} onClick={() => void runAccountChange(handleDeleteAllCloudData)} type="button">
+                  {deleteAuthUser
+                    ? t("确认删除档案和账户", "Delete data & account")
+                    : t("确认删除全部云端档案", "Confirm delete cloud data")}
+                </button>
+                <button className={styles.buttonText} disabled={deletionBusy} onClick={() => { setConfirmCloudDelete(false); setDeleteAuthUser(false); }} type="button">
+                  {t("取消", "Cancel")}
+                </button>
+              </div>
+            </div>
           )}
-        </div>
-      </section>
+        </section>
+      ) : null}
+
+      {session ? (
+        <section className={styles.card}>
+          <p className={styles.eyebrow}>SESSION</p>
+          <h2>{t("退出登录", "Session")}</h2>
+          <p className={styles.lead}>
+            {t(
+              "退出不会删除当前设备或云端资料，也不会改变每日灵感邮件授权。",
+              "Signing out keeps your local device and cloud data intact, and doesn't change newsletter settings.",
+            )}
+          </p>
+          <div className={styles.actionRow}>
+            <button
+              className={styles.buttonSecondary}
+              disabled={signOutBusy}
+              onClick={() => void handleSignOut()}
+              type="button"
+            >
+              <SignOut />{" "}
+              {signOutBusy
+                ? t("退出中", "Signing out…")
+                : t("退出登录", "Sign out")}
+            </button>
+          </div>
+        </section>
+      ) : null}
 
       {notice ? <p className={styles[notice.tone]}>{notice.message}</p> : null}
       <p className={styles.smallNote}>
-        <CloudArrowUp /> 登录、云端档案与营销邮件授权是三个独立状态；任何一个都不会自动开启另一个。
+        <CloudArrowUp />{" "}
+        {t(
+          "登录、云端档案与营销邮件授权是三个独立状态；任何一个都不会自动开启另一个。",
+          "Sign-in, cloud archive, and newsletter consent are independent—enabling one never enables another automatically.",
+        )}
       </p>
     </main>
   );

@@ -726,7 +726,7 @@
   }
 
   :global(body:has(.family-platform-nav)) .dockWrap {
-    bottom: calc(86px + env(safe-area-inset-bottom));
+    bottom: calc(98px + env(safe-area-inset-bottom));
   }
 
   .bubbleWrap {
@@ -735,7 +735,7 @@
   }
 
   :global(body:has(.family-platform-nav)) .bubbleWrap {
-    bottom: calc(88px + env(safe-area-inset-bottom));
+    bottom: calc(100px + env(safe-area-inset-bottom));
   }
 }
 

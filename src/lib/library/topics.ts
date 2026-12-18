@@ -787,6 +787,34 @@ const TOPICS: LibraryTopic[] = [
   },
 ];
 
+export const TOPIC_EN_NAMES: Record<string, string> = {
+  "ru-yuan-shi-ying": "Preschool Transition",
+  "you-xiao-xian-jie": "Ready for School",
+  "pa-hei-dan-xiao": "Afraid of the Dark & Shyness",
+  "qing-xu-guan-li": "Big Feelings & Tantrums",
+  "er-bao-bi-jiao": "New Siblings & Comparing",
+  "jiao-peng-you": "Making Friends",
+  "cheng-shi-ren-cuo": "Honesty & Saying Sorry",
+  "ping-mu-yu-yue-ding": "Screen Time & Agreements",
+  "shu-bu-qi": "Losing & Trying Again",
+  "xue-xin-ben-ling": "Learning New Skills",
+  "qin-zi-gou-tong": "Parent-Child Talks",
+  "shou-shi-yu-bian-jie": "Tidying Up & Boundaries",
+  "qin-zi-yun-dong-hui": "Family Sports Day",
+  "shui-qian-gu-shi": "Bedtime Stories",
+  "jiao-tong-an-quan": "Cars & Road Safety",
+  "tian-qi-yu-zi-ran": "Weather & Nature Science",
+  "tang-shi-qi-meng": "Tang Poems for Kids",
+  "cheng-yu-pin-ge": "Idioms & Character",
+  "xi-you-ji-ru-men": "Journey to the West",
+  "chuan-tong-jie-ri": "Traditional Festivals",
+  "gong-cheng-che": "Construction Vehicles",
+};
+
+export function getTopicEnglishName(topicId: string, fallback: string): string {
+  return TOPIC_EN_NAMES[topicId] ?? fallback;
+}
+
 export function getAllTopics(): LibraryTopic[] {
   return TOPICS;
 }

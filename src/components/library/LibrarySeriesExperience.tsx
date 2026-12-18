@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
+import { useLocale } from "@/components/i18n/LocaleProvider";
 import { useFavorites } from "@/hooks/useFavorites";
 import { createFavoriteKey } from "@/lib/favorites";
 import type { LibraryBookSummary } from "@/lib/library/catalog";
@@ -18,6 +19,7 @@ export default function LibrarySeriesExperience({
 }: {
   books: LibraryBookSummary[];
 }) {
+  const { isEn, t } = useLocale();
   const [progressRecords, setProgressRecords] = useState<
     ReadingProgressRecord[]
   >([]);
@@ -66,19 +68,29 @@ export default function LibrarySeriesExperience({
   return (
     <>
       <LibraryScrollRestorer />
-      <section className="library-series-progress" aria-label="系列阅读进度">
+      <section
+        className="library-series-progress"
+        aria-label={t("系列阅读进度", "Series reading progress")}
+      >
         <div>
           <strong>
-            {completedCount} / {publishedBooks.length} 本已读完
+            {isEn
+              ? `${completedCount} / ${publishedBooks.length} finished`
+              : `${completedCount} / ${publishedBooks.length} 本已读完`}
           </strong>
-          <span>默认开启同系列连续播放，切换下一本前会语音提示，也可在播放设置中关闭。</span>
+          <span>
+            {t(
+              "默认开启同系列连续播放，切换下一本前会语音提示，也可在播放设置中关闭。",
+              "Series autoplay is on by default—announces the next book before playing, or turn it off in player settings.",
+            )}
+          </span>
         </div>
         <div className="library-series-progress-track" aria-hidden="true">
           <span style={{ width: `${reachedPercent}%` }} />
         </div>
       </section>
 
-      <section aria-label="系列书目">
+      <section aria-label={t("系列书目", "Books in this series")}>
         <LibraryBookGroups
           books={publishedBooks}
           renderBook={(book) => (

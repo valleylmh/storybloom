@@ -25,8 +25,6 @@ import {
   type SeriesPlayerState,
 } from "@/lib/reader/series-audio-player";
 import {
-  formatSleepTimerCompact,
-  formatSleepTimerStatusText,
   SLEEP_TIMER_BOOKS_DONE_MESSAGE,
   SLEEP_TIMER_OPTIONS,
   SLEEP_TIMER_TRIGGERED_MESSAGE,
@@ -34,6 +32,12 @@ import {
   type SleepTimerPresetId,
   type SleepTimerState,
 } from "@/lib/reader/sleep-timer";
+import { useLocale } from "@/components/i18n/LocaleProvider";
+import {
+  formatLocalizedSleepTimerCompact,
+  formatLocalizedSleepTimerStatus,
+  getLocalizedSleepTimerOptionLabel,
+} from "@/lib/i18n/locale";
 import styles from "./GlobalMiniAudioPlayer.module.css";
 
 type DisplayMode = "bar" | "bubble";
@@ -44,6 +48,7 @@ const BUBBLE_RING_CIRCUMFERENCE = 2 * Math.PI * BUBBLE_RING_RADIUS;
 export default function GlobalMiniAudioPlayer() {
   const pathname = usePathname() || "/";
   const router = useRouter();
+  const { locale, isEn, t } = useLocale();
   const [playerState, setPlayerState] = useState<SeriesPlayerState | null>(null);
   const [displayMode, setDisplayMode] = useState<DisplayMode>("bar");
   const [playlistOpen, setPlaylistOpen] = useState(false);
@@ -107,7 +112,9 @@ export default function GlobalMiniAudioPlayer() {
   const isAnnouncing =
     playerState.phase === "announcing" && Boolean(playerState.pendingTarget);
   const displayTitle = isAnnouncing
-    ? `即将播放：${playerState.pendingTarget!.title}`
+    ? isEn
+      ? `Up next: ${playerState.pendingTarget!.title}`
+      : `即将播放：${playerState.pendingTarget!.title}`
     : playerState.bookTitle;
   const displayCover =
     (isAnnouncing ? playerState.pendingTarget?.cover : undefined) ??
@@ -118,26 +125,42 @@ export default function GlobalMiniAudioPlayer() {
 
   const pageLabel =
     playerState.totalPages > 0
-      ? `第 ${playerState.pageIndex + 1}/${playerState.totalPages} 页`
+      ? isEn
+        ? `Page ${playerState.pageIndex + 1}/${playerState.totalPages}`
+        : `第 ${playerState.pageIndex + 1}/${playerState.totalPages} 页`
       : "";
 
+  const localizedSleepTriggeredMessage = t(
+    SLEEP_TIMER_TRIGGERED_MESSAGE,
+    "Sleep timer ended · playback paused",
+  );
+  const localizedSleepBooksDoneMessage = t(
+    SLEEP_TIMER_BOOKS_DONE_MESSAGE,
+    "Sleep timer finished · goodnight",
+  );
+
   const subtitle = isAnnouncing
-    ? "正在语音提示，播报完自动播放"
+    ? t("正在语音提示，播报完自动播放", "Announcing next story…")
     : playerState.phase === "loading"
-      ? `正在准备${pageLabel ? ` ${pageLabel}` : ""}…`
+      ? isEn
+        ? `Preparing${pageLabel ? ` ${pageLabel}` : ""}…`
+        : `正在准备${pageLabel ? ` ${pageLabel}` : ""}…`
       : playerState.phase === "paused"
         ? playerState.message === SLEEP_TIMER_TRIGGERED_MESSAGE
-          ? SLEEP_TIMER_TRIGGERED_MESSAGE
-          : `已暂停${pageLabel ? ` · ${pageLabel}` : ""}`
+          ? localizedSleepTriggeredMessage
+          : isEn
+            ? `Paused${pageLabel ? ` · ${pageLabel}` : ""}`
+            : `已暂停${pageLabel ? ` · ${pageLabel}` : ""}`
         : playerState.phase === "ended"
-          ? playerState.message === SLEEP_TIMER_BOOKS_DONE_MESSAGE ||
-            playerState.message === SLEEP_TIMER_TRIGGERED_MESSAGE
-            ? playerState.message
-            : "已播完 · 点击重新播放"
+          ? playerState.message === SLEEP_TIMER_BOOKS_DONE_MESSAGE
+            ? localizedSleepBooksDoneMessage
+            : playerState.message === SLEEP_TIMER_TRIGGERED_MESSAGE
+              ? localizedSleepTriggeredMessage
+              : t("已播完 · 点击重新播放", "Finished · Tap to replay")
           : playerState.phase === "error"
-            ? "播放中断 · 点击重试"
+            ? t("播放中断 · 点击重试", "Playback paused · Tap to retry")
             : [playerState.seriesTitle, pageLabel].filter(Boolean).join(" · ") ||
-              "正在朗读";
+              t("正在朗读", "Playing story");
 
   const isPlaying =
     playerState.phase === "playing" || playerState.phase === "announcing";
@@ -200,8 +223,8 @@ export default function GlobalMiniAudioPlayer() {
     (option) => allowMultiBookTimer || !option.requiresMultiBook,
   );
   const sleepTimerActive = sleepTimerState.mode !== "off";
-  const sleepTimerBadge = formatSleepTimerCompact(sleepTimerState);
-  const sleepTimerStatusText = formatSleepTimerStatusText(sleepTimerState);
+  const sleepTimerBadge = formatLocalizedSleepTimerCompact(sleepTimerState, locale);
+  const sleepTimerStatusText = formatLocalizedSleepTimerStatus(sleepTimerState, locale);
 
   const handleSelectSleepTimer = (presetId: SleepTimerPresetId) => {
     sleepTimer.setPreset(presetId);
@@ -217,24 +240,26 @@ export default function GlobalMiniAudioPlayer() {
     playerState.languageMode === "zh";
 
   const primaryLabel = isLoading
-    ? "正在准备音频"
+    ? t("正在准备音频", "Preparing audio")
     : isPlaying
-      ? "暂停播放"
+      ? t("暂停播放", "Pause")
       : playerState.phase === "paused"
-        ? "继续播放"
-        : "重新播放";
+        ? t("继续播放", "Resume")
+        : t("重新播放", "Replay");
 
   if (displayMode === "bubble") {
     const ringOffset = BUBBLE_RING_CIRCUMFERENCE * (1 - progressRatio);
     const bubbleStatusText = isAnnouncing
-      ? "正在语音提示下一本"
+      ? t("正在语音提示下一本", "Announcing next book")
       : playerState.phase === "playing"
-        ? `正在播放 ${pageLabel}`
+        ? isEn
+          ? `Playing ${pageLabel}`.trim()
+          : `正在播放 ${pageLabel}`
         : playerState.phase === "paused"
-          ? "已暂停"
+          ? t("已暂停", "Paused")
           : playerState.phase === "ended"
-            ? "已播完"
-            : "音频播放器";
+            ? t("已播完", "Finished")
+            : t("音频播放器", "Audio player");
 
     return (
       <div
@@ -244,8 +269,12 @@ export default function GlobalMiniAudioPlayer() {
         <button
           type="button"
           className={styles.bubbleBtn}
-          aria-label={`展开迷你播放器：${displayTitle}（${bubbleStatusText}）`}
-          title={`展开播放器：${displayTitle}`}
+          aria-label={
+            isEn
+              ? `Expand mini player: ${displayTitle} (${bubbleStatusText})`
+              : `展开迷你播放器：${displayTitle}（${bubbleStatusText}）`
+          }
+          title={isEn ? `Expand player: ${displayTitle}` : `展开播放器：${displayTitle}`}
           onClick={() => setDisplayMode("bar")}
         >
           <svg
@@ -323,18 +352,18 @@ export default function GlobalMiniAudioPlayer() {
 
       <aside
         className={`global-mini-audio-player global-mini-audio-player-bar ${styles.dockWrap}`}
-        aria-label="迷你绘本播放器"
+        aria-label={t("迷你绘本播放器", "Mini story audio player")}
         data-playback-phase={playerState.phase}
       >
         {sleepTimerOpen ? (
           <section
             className={styles.sheet}
             role="dialog"
-            aria-label="定时关闭"
+            aria-label={t("定时关闭", "Sleep timer")}
           >
             <header className={styles.sheetHeader}>
               <div className={styles.sheetHeading}>
-                <strong>定时关闭</strong>
+                <strong>{t("定时关闭", "Sleep timer")}</strong>
                 <small>{sleepTimerStatusText}</small>
               </div>
               <div className={styles.sheetHeaderActions}>
@@ -342,7 +371,11 @@ export default function GlobalMiniAudioPlayer() {
                   type="button"
                   role="switch"
                   aria-checked={sleepTimerActive}
-                  aria-label={sleepTimerActive ? "关闭定时" : "开启定时"}
+                  aria-label={
+                    sleepTimerActive
+                      ? t("关闭定时", "Turn off sleep timer")
+                      : t("开启定时", "Turn on sleep timer")
+                  }
                   className={`${styles.sleepTimerSwitch} ${
                     sleepTimerActive ? styles.sleepTimerSwitchOn : ""
                   }`}
@@ -353,7 +386,7 @@ export default function GlobalMiniAudioPlayer() {
                 <button
                   type="button"
                   className={styles.sheetCloseBtn}
-                  aria-label="收起定时关闭"
+                  aria-label={t("收起定时关闭", "Close sleep timer")}
                   onClick={() => setSleepTimerOpen(false)}
                 >
                   <X size={16} aria-hidden="true" />
@@ -361,7 +394,11 @@ export default function GlobalMiniAudioPlayer() {
               </div>
             </header>
             <div className={styles.sleepTimerSheetBody}>
-              <div className={styles.sleepTimerGrid} role="group" aria-label="定时关闭选项">
+              <div
+                className={styles.sleepTimerGrid}
+                role="group"
+                aria-label={t("定时关闭选项", "Sleep timer options")}
+              >
                 {sleepTimerOptions.map((option) => {
                   const selected =
                     sleepTimerActive && sleepTimerState.presetId === option.id;
@@ -377,14 +414,17 @@ export default function GlobalMiniAudioPlayer() {
                         handleSelectSleepTimer(selected ? "off" : option.id)
                       }
                     >
-                      <span>{option.label}</span>
+                      <span>{getLocalizedSleepTimerOptionLabel(option, locale)}</span>
                       {selected ? <Check size={14} weight="bold" aria-hidden="true" /> : null}
                     </button>
                   );
                 })}
               </div>
               <p className={styles.sleepTimerHint}>
-                按分钟定时到期前，音量会温和淡出 3 秒后暂停。
+                {t(
+                  "按分钟定时到期前，音量会温和淡出 3 秒后暂停。",
+                  "Timed sessions fade out gently over 3 seconds before pausing.",
+                )}
               </p>
             </div>
           </section>
@@ -394,12 +434,16 @@ export default function GlobalMiniAudioPlayer() {
           <section
             className={styles.sheet}
             role="dialog"
-            aria-label="绘本播放列表"
+            aria-label={t("绘本播放列表", "Story playlist")}
           >
             <header className={styles.sheetHeader}>
               <div className={styles.sheetHeading}>
-                <strong>{playerState.seriesTitle || "当前播放列表"}</strong>
-                <small>共 {playerState.playlist.length} 本</small>
+                <strong>{playerState.seriesTitle || t("当前播放列表", "Current playlist")}</strong>
+                <small>
+                  {isEn
+                    ? `${playerState.playlist.length} ${playerState.playlist.length === 1 ? "book" : "books"}`
+                    : `共 ${playerState.playlist.length} 本`}
+                </small>
               </div>
               <div className={styles.sheetHeaderActions}>
                 <button
@@ -407,12 +451,12 @@ export default function GlobalMiniAudioPlayer() {
                   className={styles.sheetStopBtn}
                   onClick={handleCloseAll}
                 >
-                  关闭播放器
+                  {t("关闭播放器", "Stop player")}
                 </button>
                 <button
                   type="button"
                   className={styles.sheetCloseBtn}
-                  aria-label="收起播放列表"
+                  aria-label={t("收起播放列表", "Close playlist")}
                   onClick={() => setPlaylistOpen(false)}
                 >
                   <X size={16} aria-hidden="true" />
@@ -426,7 +470,12 @@ export default function GlobalMiniAudioPlayer() {
                 checked={playerState.continuousPlayback}
                 onChange={(event) => handleToggleContinuous(event.target.checked)}
               />
-              <span>连续播放：听完后语音提示并播放同系列下一本</span>
+              <span>
+                {t(
+                  "连续播放：听完后语音提示并播放同系列下一本",
+                  "Autoplay next: announce and play the next book in this series",
+                )}
+              </span>
             </label>
 
             <ol className={styles.sheetList}>
@@ -435,17 +484,17 @@ export default function GlobalMiniAudioPlayer() {
                 const isPendingNext =
                   isAnnouncing && playerState.pendingTarget?.id === item.id;
                 const itemStatus = isPendingNext
-                  ? "即将播放"
+                  ? t("即将播放", "Up next")
                   : isCurrent
                     ? playerState.phase === "playing"
-                      ? "正在播放"
+                      ? t("正在播放", "Playing")
                       : playerState.phase === "paused"
-                        ? "已暂停"
+                        ? t("已暂停", "Paused")
                         : playerState.phase === "ended"
-                          ? "已播完"
+                          ? t("已播完", "Finished")
                           : playerState.phase === "loading"
-                            ? "准备中…"
-                            : "当前绘本"
+                            ? t("准备中…", "Preparing…")
+                            : t("当前绘本", "Current book")
                     : null;
 
                 return (
@@ -499,8 +548,12 @@ export default function GlobalMiniAudioPlayer() {
                       href={item.href}
                       prefetch={false}
                       className={styles.sheetOpenLink}
-                      aria-label={`查看《${item.title}》绘本页`}
-                      title="查看绘本页"
+                      aria-label={
+                        isEn
+                          ? `Open book page for "${item.title}"`
+                          : `查看《${item.title}》绘本页`
+                      }
+                      title={t("查看绘本页", "Open book page")}
                       onClick={() => setPlaylistOpen(false)}
                     >
                       <BookOpenText size={17} aria-hidden="true" />
@@ -524,7 +577,11 @@ export default function GlobalMiniAudioPlayer() {
             <Link
               href={targetHref}
               className={styles.bookLink}
-              aria-label={`回到正在播放的绘本：${playerState.bookTitle}`}
+              aria-label={
+                isEn
+                  ? `Return to playing book: ${playerState.bookTitle}`
+                  : `回到正在播放的绘本：${playerState.bookTitle}`
+              }
             >
               <span className={styles.cover} aria-hidden="true">
                 {displayCover ? (
@@ -561,8 +618,8 @@ export default function GlobalMiniAudioPlayer() {
                 <button
                   type="button"
                   className={`${styles.controlBtn} ${styles.prevBtn}`}
-                  aria-label="播放上一本"
-                  title="播放上一本"
+                  aria-label={t("播放上一本", "Previous book")}
+                  title={t("播放上一本", "Previous book")}
                   onClick={() => seriesAudioPlayer.skipToAdjacentBook(-1)}
                 >
                   <SkipBack size={17} weight="fill" aria-hidden="true" />
@@ -594,8 +651,16 @@ export default function GlobalMiniAudioPlayer() {
                   className={`${styles.controlBtn} ${
                     isInactivePhase ? styles.mobileHideNextWhenIdle : ""
                   }`}
-                  aria-label={isAnnouncing ? "立即播放下一本" : "播放下一本"}
-                  title={isAnnouncing ? "立即播放下一本" : "播放下一本"}
+                  aria-label={
+                    isAnnouncing
+                      ? t("立即播放下一本", "Play next book now")
+                      : t("播放下一本", "Next book")
+                  }
+                  title={
+                    isAnnouncing
+                      ? t("立即播放下一本", "Play next book now")
+                      : t("播放下一本", "Next book")
+                  }
                   onClick={handleNextClick}
                 >
                   <SkipForward size={17} weight="fill" aria-hidden="true" />
@@ -608,8 +673,8 @@ export default function GlobalMiniAudioPlayer() {
                   className={`${styles.controlBtn} ${
                     playlistOpen ? styles.controlBtnActive : ""
                   }`}
-                  aria-label="打开播放列表"
-                  title="播放列表"
+                  aria-label={t("打开播放列表", "Open playlist")}
+                  title={t("播放列表", "Playlist")}
                   aria-expanded={playlistOpen}
                   aria-haspopup="dialog"
                   onClick={() => {
@@ -627,10 +692,18 @@ export default function GlobalMiniAudioPlayer() {
                   sleepTimerActive ? styles.timerBtnActive : ""
                 } ${sleepTimerOpen ? styles.controlBtnActive : ""}`}
                 aria-label={
-                  sleepTimerActive ? `定时关闭：${sleepTimerStatusText}` : "定时关闭"
+                  sleepTimerActive
+                    ? isEn
+                      ? `Sleep timer: ${sleepTimerStatusText}`
+                      : `定时关闭：${sleepTimerStatusText}`
+                    : t("定时关闭", "Sleep timer")
                 }
                 title={
-                  sleepTimerActive ? `定时关闭：${sleepTimerStatusText}` : "定时关闭"
+                  sleepTimerActive
+                    ? isEn
+                      ? `Sleep timer: ${sleepTimerStatusText}`
+                      : `定时关闭：${sleepTimerStatusText}`
+                    : t("定时关闭", "Sleep timer")
                 }
                 aria-expanded={sleepTimerOpen}
                 aria-haspopup="dialog"
@@ -652,8 +725,8 @@ export default function GlobalMiniAudioPlayer() {
               <button
                 type="button"
                 className={styles.controlBtn}
-                aria-label="收起为悬浮气泡"
-                title="收起为悬浮气泡"
+                aria-label={t("收起为悬浮气泡", "Minimize to floating bubble")}
+                title={t("收起为悬浮气泡", "Minimize to floating bubble")}
                 onClick={() => {
                   setPlaylistOpen(false);
                   setDisplayMode("bubble");
@@ -667,8 +740,8 @@ export default function GlobalMiniAudioPlayer() {
                 className={`${styles.closeBtn} ${
                   isInactivePhase ? "" : styles.desktopOnlyClose
                 }`}
-                aria-label="关闭播放器并停止播放"
-                title="关闭播放器"
+                aria-label={t("关闭播放器并停止播放", "Close player and stop playback")}
+                title={t("关闭播放器", "Close player")}
                 onClick={handleCloseAll}
               >
                 <X size={16} aria-hidden="true" />

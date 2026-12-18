@@ -1,14 +1,23 @@
 import JsonLd from "@/components/seo/JsonLd";
 import { bookMetadata as createBookMetadata, bookStructuredData } from "@/lib/library/seo";
+import {
+  getBookEnglishSubtitle,
+  getSeriesEnglishTitle,
+  getSubseriesEnglishTitle,
+} from "@/lib/library/catalog";
 import { getLibraryContentId } from "@/lib/library/content-id";
 import { bookEnglishTitle } from "@/lib/library/english-titles";
 import { bookReadingCopy } from "@/lib/library/reading-copy";
 import { libraryBookPath } from "@/lib/library/paths";
-import { getLibraryChineseAudio } from "@/lib/library-book-audio";
+import { getLibraryBookAudio } from "@/lib/library-book-audio";
 import { getLibraryFeedbackConfig } from "@/lib/email/library-feedback";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound, permanentRedirect } from "next/navigation";
+import {
+  LocaleSwitchLink,
+  LocalizedText,
+} from "@/components/i18n/LocalizedText";
 import LibraryBookExperience from "@/components/library/LibraryBookExperience";
 import LibraryFavoriteButton from "@/components/library/LibraryFavoriteButton";
 import LibraryBookTools from "@/components/library/LibraryBookTools";
@@ -93,7 +102,13 @@ export default async function LibraryBookPage({
     );
   const bookMetadata = resolveLibraryBookMetadata(book);
   const readingCopy = bookReadingCopy(book);
+  const enTitle = bookEnglishTitle(book);
+  const enSubtitle = getBookEnglishSubtitle(book);
+  const enSeriesTitle = getSeriesEnglishTitle(series.id, series.title);
+  const enSubseriesTitle = getSubseriesEnglishTitle(book.subseries);
+  const enAgeLabel = book.ageLabel.replace(/岁/g, " yrs");
   const personalizeHref = storyCreationHref({ personalize: `${series.id}/${book.id}` });
+  const currentBookAudio = getLibraryBookAudio(series.id, book.id, book.pages);
 
   return (
     <main className="library-page">
@@ -104,7 +119,16 @@ export default async function LibraryBookPage({
           fallbackHref={`/library/${series.id}`}
           fallbackLabel={series.title}
         />
-        {!book.comingSoon ? <Link href={libraryBookPath(book, "en")} hrefLang="en" className="library-back">English →</Link> : null}
+        {!book.comingSoon ? (
+          <LocaleSwitchLink
+            href={libraryBookPath(book, "en")}
+            hrefLang="en"
+            targetLocale="en"
+            className="library-back"
+          >
+            English →
+          </LocaleSwitchLink>
+        ) : null}
       </nav>
 
       <LibraryBookStickyTitle
@@ -125,32 +149,54 @@ export default async function LibraryBookPage({
 
       <header className="library-hero library-book-hero">
         <p className="library-kicker" style={{ color: series.accent }}>
-          {series.title}
-          {book.subseries ? ` · ${book.subseries.title}` : ""}
-          {book.episodeNumber ? ` · 第 ${book.episodeNumber} 回` : ""} ·{" "}
-          {book.ageLabel}
+          <LocalizedText
+            zh={`${series.title}${book.subseries ? ` · ${book.subseries.title}` : ""}${book.episodeNumber ? ` · 第 ${book.episodeNumber} 回` : ""} · ${book.ageLabel}`}
+            en={`${enSeriesTitle}${enSubseriesTitle ? ` · ${enSubseriesTitle}` : ""}${book.episodeNumber ? ` · Ep. ${book.episodeNumber}` : ""} · ${enAgeLabel}`}
+          />
         </p>
         <div className="library-book-title-row">
-          <h1 id="library-book-title">{book.title}</h1>
+          <h1 id="library-book-title">
+            <LocalizedText zh={book.title} en={enTitle} />
+          </h1>
           <LibraryFavoriteButton
             contentId={getLibraryContentId(book)}
             compact
           />
         </div>
-        <p className="library-lead">{book.subtitle}</p>
+        <p className="library-lead">
+          <LocalizedText zh={book.subtitle} en={enSubtitle} />
+        </p>
         <div className="library-book-detail-actions">
           <div className="library-book-facts" aria-label="绘本信息">
-            <span>{getLibraryBookCategoryLabel(bookMetadata)}</span>
+            <span>
+              <LocalizedText
+                zh={getLibraryBookCategoryLabel(bookMetadata, "zh")}
+                en={getLibraryBookCategoryLabel(bookMetadata, "en")}
+              />
+            </span>
             {book.poem ? (
               <span>
                 {book.poem.dynasty} · {book.poem.author}
               </span>
             ) : null}
-            <span>约 {bookMetadata.estimatedMinutes} 分钟</span>
             <span>
-              {bookMetadata.ageRange.min}-{bookMetadata.ageRange.max} 岁
+              <LocalizedText
+                zh={`约 ${bookMetadata.estimatedMinutes} 分钟`}
+                en={`~${bookMetadata.estimatedMinutes} min`}
+              />
             </span>
-            <span>{formatLibraryLanguages(bookMetadata.languages)}</span>
+            <span>
+              <LocalizedText
+                zh={`${bookMetadata.ageRange.min}-${bookMetadata.ageRange.max} 岁`}
+                en={`${bookMetadata.ageRange.min}-${bookMetadata.ageRange.max} yrs`}
+              />
+            </span>
+            <span>
+              <LocalizedText
+                zh={formatLibraryLanguages(bookMetadata.languages, "zh")}
+                en={formatLibraryLanguages(bookMetadata.languages, "en")}
+              />
+            </span>
           </div>
         </div>
       </header>
@@ -211,15 +257,22 @@ export default async function LibraryBookPage({
       <LibraryBookExperience
         key={`${series.id}/${book.id}`}
         seriesTitle={series.title}
-        playlist={seriesBooks.filter((item) => !item.comingSoon).map((item) => ({
-          id: getLibraryContentId(item),
-          title: item.title,
-          englishTitle: bookEnglishTitle(item),
-          cover: item.pages[0]?.imageStatus === "complete" ? item.pages[0].imageUrl : undefined,
-          href: `/library/${series.id}/${item.id}`,
-          chineseAudio: getLibraryChineseAudio(series.id, item.id, item.pages),
-        }))}
-        chineseAudio={getLibraryChineseAudio(series.id, book.id, book.pages)}
+        playlist={seriesBooks.filter((item) => !item.comingSoon).map((item) => {
+          const itemAudio = getLibraryBookAudio(series.id, item.id, item.pages);
+          return {
+            id: getLibraryContentId(item),
+            title: item.title,
+            englishTitle: bookEnglishTitle(item),
+            cover: item.pages[0]?.imageStatus === "complete" ? item.pages[0].imageUrl : undefined,
+            href: `/library/${series.id}/${item.id}`,
+            chineseAudio: itemAudio.chineseAudio,
+            englishAudio: itemAudio.englishAudio,
+            bilingualAudio: itemAudio.bilingualAudio,
+          };
+        })}
+        chineseAudio={currentBookAudio.chineseAudio}
+        englishAudio={currentBookAudio.englishAudio}
+        bilingualAudio={currentBookAudio.bilingualAudio}
         title={book.title}
         pages={book.pages}
         accent={series.accent}
@@ -333,7 +386,10 @@ export default async function LibraryBookPage({
             href={`/library/${series.id}/${previous.id}`}
             className="library-adjacent-link"
           >
-            ← {previous.title}
+            <LocalizedText
+              zh={`← ${previous.title}`}
+              en={`← ${bookEnglishTitle(previous)}`}
+            />
           </Link>
         ) : (
           <span />
@@ -343,15 +399,17 @@ export default async function LibraryBookPage({
             href={`/library/${series.id}/${next.id}`}
             className="library-adjacent-link"
           >
-            {next.episodeNumber ? `第 ${next.episodeNumber} 回 · ` : ""}
-            {next.title} →
+            <LocalizedText
+              zh={`${next.episodeNumber ? `第 ${next.episodeNumber} 回 · ` : ""}${next.title} →`}
+              en={`${next.episodeNumber ? `Ep. ${next.episodeNumber} · ` : ""}${bookEnglishTitle(next)} →`}
+            />
           </Link>
         ) : upcomingNext ? (
           <span className="library-adjacent-upcoming">
-            {upcomingNext.episodeNumber
-              ? `第 ${upcomingNext.episodeNumber} 回 · `
-              : ""}
-            {upcomingNext.title} · 即将更新
+            <LocalizedText
+              zh={`${upcomingNext.episodeNumber ? `第 ${upcomingNext.episodeNumber} 回 · ` : ""}${upcomingNext.title} · 即将更新`}
+              en={`${upcomingNext.episodeNumber ? `Ep. ${upcomingNext.episodeNumber} · ` : ""}${bookEnglishTitle(upcomingNext)} · Coming soon`}
+            />
           </span>
         ) : (
           <span />
@@ -368,13 +426,23 @@ export default async function LibraryBookPage({
 
       {bookMetadata.personalizationEnabled ? (
         <section className="library-cta" aria-label="生成专属绘本">
-          <h2>让孩子走进这个故事</h2>
+          <h2>
+            <LocalizedText
+              zh="让孩子走进这个故事"
+              en="Make your child the hero of this story"
+            />
+          </h2>
           <p>
-            生成一本以孩子为主角的「{book.title}」新编绘本，
-            或写下任何一个小心愿，几分钟做成专属中英双语绘本。
+            <LocalizedText
+              zh={`生成一本以孩子为主角的「${book.title}」新编绘本，或写下任何一个小心愿，几分钟做成专属中英双语绘本。`}
+              en={`Create a personalized retelling of "${enTitle}" starring your child, or start from any everyday wish in minutes.`}
+            />
           </p>
           <Link href={personalizeHref} className="library-cta-btn">
-            让孩子成为故事主角
+            <LocalizedText
+              zh="让孩子成为故事主角"
+              en="Personalize This Story"
+            />
           </Link>
         </section>
       ) : null}

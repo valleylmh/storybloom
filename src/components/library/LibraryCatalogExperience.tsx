@@ -7,9 +7,17 @@ import LibraryLink, { useCatalogEntryScroll } from "./LibraryLink";
 import Image from "next/image";
 import {
   ArrowRight, BookOpenText, CaretDown, CaretUp, CarProfile, ClockCounterClockwise, Feather, Heart, HouseLine,
-  MagnifyingGlass, Mountains, Planet, Plant, Scroll, SquaresFour, X,
+  MagnifyingGlass, Mountains, Planet, Plant, Scroll, Sparkle, SquaresFour, X,
 } from "@phosphor-icons/react";
+import { useLocale } from "@/components/i18n/LocaleProvider";
+import LocaleToggle from "@/components/i18n/LocaleToggle";
 import { useFavorites } from "@/hooks/useFavorites";
+import { useMySavedStories } from "@/hooks/useMySavedStories";
+import {
+  MY_BOOKS_SERIES_ID,
+  MY_BOOKS_SERIES_TITLE,
+} from "@/lib/library/my-books";
+import MyBooksLibraryShelf from "@/components/library/MyBooksLibraryShelf";
 import { createFavoriteKey, FAVORITES_CHANGED_EVENT } from "@/lib/favorites";
 import type { LibraryBookSummary } from "@/lib/library/catalog";
 import {
@@ -20,6 +28,7 @@ import {
 import { matchesSearchText } from "@/lib/library/discovery";
 import LibrarySpotlight, { type LibraryPick } from "./LibrarySpotlight";
 import styles from "./LibraryHome.module.css";
+import bookAgentStyles from "./LibraryBookAgent.module.css";
 import LibraryCatalogCard from "@/components/library/LibraryCatalogCard";
 import LibraryBookGroups from "@/components/library/LibraryBookGroups";
 import LibraryScrollRestorer from "@/components/library/LibraryScrollRestorer";
@@ -32,7 +41,49 @@ const seriesIcons: Record<string, typeof BookOpenText> = {
 const previewCount = 4;
 const mobileShortcuts = new Set(["chengyu", "xiyouji", "haoqi", "sanzijing"]);
 type Panel = "search" | "topics" | "favorites";
-const panelNames = { search: "搜索绘本", topics: "全部分类", favorites: "我的收藏" };
+
+const SERIES_EN_COPY: Record<string, { shortTitle: string; title: string; subtitle: string }> = {
+  chengyu: {
+    shortTitle: "Idioms",
+    title: "Chinese Idiom Stories for Kids",
+    subtitle: "Classic Chinese idioms retold as warm illustrated bilingual stories",
+  },
+  yanyu: {
+    shortTitle: "Proverbs",
+    title: "Chinese Proverb Stories for Kids",
+    subtitle: "Everyday wisdom shared through illustrated bilingual picture books",
+  },
+  xiyouji: {
+    shortTitle: "Journey",
+    title: "Journey to the West for Kids",
+    subtitle: "Follow the Monkey King and his friends in bilingual adventures",
+  },
+  haoqi: {
+    shortTitle: "Science",
+    title: "Science Stories for Curious Kids",
+    subtitle: "Nature and everyday science questions answered for young minds",
+  },
+  tangshi: {
+    shortTitle: "Poems",
+    title: "Tang Poems for Kids",
+    subtitle: "Classic Tang poetry with illustrated scenes and English translations",
+  },
+  sanzijing: {
+    shortTitle: "Family",
+    title: "Family & Growing-Up Stories",
+    subtitle: "Stories about feelings, habits, and growing up together",
+  },
+  qiche: {
+    shortTitle: "Vehicles",
+    title: "Cars & City Transport for Kids",
+    subtitle: "How cars, trains, and city vehicles work",
+  },
+  richang: {
+    shortTitle: "Everyday",
+    title: "Everyday Stories for Kids",
+    subtitle: "Warm moments of friendship, discovery, and family life",
+  },
+};
 
 type SeriesSummary = {
   id: string;
@@ -54,11 +105,26 @@ export default function LibraryCatalogExperience({
   topics,
 }: {
   highlights: LibraryPick[];
-  topics: { name: string; group: string; href: string }[];
+  topics: { name: string; enName?: string; group: string; href: string }[];
   books: LibraryBookSummary[];
   series: SeriesSummary[];
 }) {
+  const { isEn, t } = useLocale();
   useCatalogEntryScroll();
+  const panelNames: Record<Panel, string> = {
+    search: t("搜索绘本", "Search Books"),
+    topics: t("全部分类", "All Categories"),
+    favorites: t("我的收藏", "My Favorites"),
+  };
+  const getSeriesTabTitle = (item: SeriesSummary) => {
+    if (isEn) return SERIES_EN_COPY[item.id]?.shortTitle ?? item.title;
+    if (item.id === "haoqi") return "好奇科普";
+    return item.title;
+  };
+  const getSeriesHeading = (item: SeriesSummary) =>
+    isEn ? (SERIES_EN_COPY[item.id]?.title ?? item.title) : item.title;
+  const getSeriesSubtitle = (item: SeriesSummary) =>
+    isEn ? (SERIES_EN_COPY[item.id]?.subtitle ?? item.subtitle) : item.subtitle;
   const [panel, setPanel] = useState<Panel>("topics");
   const [query, setQuery] = useState("");
   const [limit, setLimit] = useState(12);
@@ -115,6 +181,8 @@ export default function LibraryCatalogExperience({
   }, []);
   const { records: favoriteRecords, keys: favoriteKeys, toggle } =
     useFavorites();
+  const { playableStories: myPlayableStories } = useMySavedStories();
+  const hasMyBooks = myPlayableStories.length > 0;
 
   useEffect(() => {
     let active = true;
@@ -140,11 +208,14 @@ export default function LibraryCatalogExperience({
     const updateActiveSeries = () => {
       frame = 0;
       const activationLine = 160;
-      let activeId = series[0]?.id ?? "";
-      series.forEach((item) => {
-        const section = document.getElementById(`library-series-${item.id}`);
+      let activeId = hasMyBooks ? MY_BOOKS_SERIES_ID : (series[0]?.id ?? "");
+      const sectionIds = hasMyBooks
+        ? [MY_BOOKS_SERIES_ID, ...series.map((item) => item.id)]
+        : series.map((item) => item.id);
+      sectionIds.forEach((id) => {
+        const section = document.getElementById(`library-series-${id}`);
         if (section && section.getBoundingClientRect().top <= activationLine) {
-          activeId = item.id;
+          activeId = id;
         }
       });
       setActiveSeriesId(activeId);
@@ -162,7 +233,7 @@ export default function LibraryCatalogExperience({
       window.removeEventListener("scroll", handleScroll);
       window.removeEventListener("resize", handleScroll);
     };
-  }, [series]);
+  }, [hasMyBooks, series]);
 
   useEffect(() => {
     const activeTab = document.querySelector<HTMLAnchorElement>(
@@ -185,9 +256,15 @@ export default function LibraryCatalogExperience({
     panel === "search" || expandedSeries.length > 0 || needsRecords,
   );
   const publishedBooks = catalog ?? books;
-  const catalogStatus = failed
-    ? <button className={styles.catalogStatus} type="button" onClick={retry}>书目加载失败，点击重试</button>
-    : <span className={styles.catalogStatus} role="status">正在加载书目…</span>;
+  const catalogStatus = failed ? (
+    <button className={styles.catalogStatus} type="button" onClick={retry}>
+      {t("书目加载失败，点击重试", "Failed to load catalog. Tap to retry")}
+    </button>
+  ) : (
+    <span className={styles.catalogStatus} role="status">
+      {t("正在加载书目…", "Loading catalog…")}
+    </span>
+  );
   const progressByContent = useMemo(
     () => readingMap(progressRecords),
     [progressRecords],
@@ -209,10 +286,34 @@ export default function LibraryCatalogExperience({
   const term = query.trim();
   const matches = useMemo(() => {
     if (!term || !catalog) return [];
+    const lowerTerm = term.toLocaleLowerCase();
     const found = catalog.filter(book => matchesSearchText(
-      [book.title, book.subtitle, book.seriesTitle, book.searchText, ...book.metadata.tags].join(" "), term,
+      [
+        book.title,
+        book.enTitle,
+        book.subtitle,
+        book.enSubtitle,
+        book.seriesTitle,
+        book.enSeriesTitle,
+        book.enSubseriesTitle,
+        book.searchText,
+        ...book.metadata.tags,
+      ]
+        .filter(Boolean)
+        .join(" "),
+      term,
     ));
-    return found.sort((a, b) => Number(b.title.includes(term)) - Number(a.title.includes(term)));
+    return found.sort(
+      (a, b) =>
+        Number(
+          b.title.toLocaleLowerCase().includes(lowerTerm) ||
+            b.enTitle.toLocaleLowerCase().includes(lowerTerm),
+        ) -
+        Number(
+          a.title.toLocaleLowerCase().includes(lowerTerm) ||
+            a.enTitle.toLocaleLowerCase().includes(lowerTerm),
+        ),
+    );
   }, [catalog, term]);
   const shown = panel === "favorites" ? favoriteBooks : matches;
 
@@ -289,14 +390,20 @@ export default function LibraryCatalogExperience({
     showFavoriteAction = false,
   ) => {
     const progress = progressByContent.get(book.contentId);
+    const displayTitle = isEn ? book.enTitle : book.title;
+    const displaySubtitle = isEn ? book.enSubtitle : book.subtitle;
     const status = progress?.completedAt
-      ? "已读"
+      ? t("已读", "Read")
       : progress && progress.progressPercent > 0
-        ? `当前 · 第 ${progress.pageIndex + 1} 页`
+        ? isEn
+          ? `Page ${progress.pageIndex + 1}`
+          : `当前 · 第 ${progress.pageIndex + 1} 页`
         : null;
     const title = book.episodeNumber
-      ? `第 ${book.episodeNumber} 回 · ${book.title}`
-      : book.title;
+      ? isEn
+        ? `Ep. ${book.episodeNumber} · ${displayTitle}`
+        : `第 ${book.episodeNumber} 回 · ${displayTitle}`
+      : displayTitle;
     const favorite = favoriteKeys.has(
       createFavoriteKey("library", book.contentId),
     );
@@ -305,7 +412,9 @@ export default function LibraryCatalogExperience({
       <article key={book.contentId} className="library-quick-list-item">
         <LibraryLink
           href={book.href}
-          pendingLabel={`正在打开《${book.title}》…`}
+          pendingLabel={
+            isEn ? `Opening "${displayTitle}"…` : `正在打开《${book.title}》…`
+          }
           beforeOpen={() => rememberLibraryReturnPosition(book.href)}
         >
           <div
@@ -316,7 +425,7 @@ export default function LibraryCatalogExperience({
               <Image src={book.coverImage} alt="" fill sizes="72px" />
             ) : (
               <span style={{ color: book.seriesAccent }}>
-                {book.title.slice(0, 2)}
+                {displayTitle.slice(0, 2)}
               </span>
             )}
           </div>
@@ -324,7 +433,7 @@ export default function LibraryCatalogExperience({
             <h3>{title}</h3>
             <div className="library-quick-list-meta">
               {status ? <span>{status}</span> : null}
-              <p>{book.subtitle}</p>
+              <p>{displaySubtitle}</p>
             </div>
           </div>
         </LibraryLink>
@@ -335,7 +444,13 @@ export default function LibraryCatalogExperience({
               favorite ? "library-quick-list-favorite-active" : ""
             }`}
             aria-label={
-              favorite ? `取消收藏《${book.title}》` : `收藏《${book.title}》`
+              favorite
+                ? isEn
+                  ? `Remove "${displayTitle}" from favorites`
+                  : `取消收藏《${book.title}》`
+                : isEn
+                  ? `Add "${displayTitle}" to favorites`
+                  : `收藏《${book.title}》`
             }
             aria-pressed={favorite}
             onClick={() => toggle("library", book.contentId)}
@@ -352,18 +467,48 @@ export default function LibraryCatalogExperience({
       {(!restoringShelf || catalog || failed) && <LibraryScrollRestorer />}
       <header className={styles.top}>
         <div className={styles.brand}>
-          <LibraryLink href="/" aria-label="StoryBloom 首页">StoryBloom</LibraryLink>
-          <h1>绘本馆</h1>
+          <LibraryLink
+            href={isEn ? "/en" : "/"}
+            aria-label={t("StoryBloom 首页", "StoryBloom Home")}
+          >
+            StoryBloom
+          </LibraryLink>
+          <h1>{t("绘本馆", "Library")}</h1>
         </div>
-        <nav aria-label="页面导航">
-          <button type="button" className={styles.searchButton} aria-label="搜索绘本" onClick={() => openPanel("search")}>
-            <MagnifyingGlass /><span>搜索绘本、系列或主题</span>
+        <nav aria-label={t("页面导航", "Page navigation")}>
+          <div className={styles.searchShell}>
+            <button
+              type="button"
+              className={styles.searchButton}
+              aria-label={t("搜索绘本", "Search books")}
+              onClick={() => openPanel("search")}
+            >
+              <MagnifyingGlass />
+              <span>{t("搜索绘本、系列或主题", "Search books, series, or topics")}</span>
+            </button>
+            <span
+              data-book-agent-slot="search"
+              className={`${bookAgentStyles.headerSlot} ${bookAgentStyles.searchSlot}`}
+            />
+          </div>
+          <button
+            type="button"
+            aria-label={t("我的收藏", "My favorites")}
+            onClick={() => openPanel("favorites")}
+          >
+            <Heart />
+            <span>{t("我的收藏", "Favorites")}</span>
           </button>
-          <button type="button" aria-label="我的收藏" onClick={() => openPanel("favorites")}>
-            <Heart /><span>我的收藏</span>
-          </button>
-          <LibraryLink href="/library/reading" aria-label="阅读记录与收藏"><ClockCounterClockwise /><span>阅读记录</span></LibraryLink>
-          <LibraryLink preload={false} href="/en/library" hrefLang="en" lang="en" aria-label="English" className={styles.language}>EN</LibraryLink>
+          <LibraryLink
+            href="/library/reading"
+            aria-label={t("阅读记录与收藏", "Reading history & favorites")}
+          >
+            <ClockCounterClockwise />
+            <span>{t("阅读记录", "History")}</span>
+          </LibraryLink>
+          <div className={styles.headerLocaleToggle}>
+            <LocaleToggle variant="compact" />
+          </div>
         </nav>
       </header>
       <LibrarySpotlight picks={highlights} />
@@ -373,47 +518,124 @@ export default function LibraryCatalogExperience({
         <div className={styles.panel}>
           <header>
             <h2 id="library-panel-title">{panelNames[panel]}</h2>
-            <button type="button" aria-label="关闭" onClick={() => dialog.current?.close()}><X /></button>
+            <button
+              type="button"
+              aria-label={t("关闭", "Close")}
+              onClick={() => dialog.current?.close()}
+            >
+              <X />
+            </button>
           </header>
-          {panel === "search" && <label className={styles.searchField}>
-            <MagnifyingGlass aria-hidden="true" />
-            <input ref={search} type="search" placeholder="搜索绘本、系列或主题" aria-label="搜索绘本、系列或主题"
-              value={query} onChange={event => {
-                setQuery(event.target.value);
-                setLimit(12);
-                if (results.current) results.current.scrollTop = 0;
-              }} />
-          </label>}
+          {panel === "search" && (
+            <label className={styles.searchField}>
+              <MagnifyingGlass aria-hidden="true" />
+              <input
+                ref={search}
+                type="search"
+                placeholder={t("搜索绘本、系列或主题", "Search books, series, or topics")}
+                aria-label={t("搜索绘本、系列或主题", "Search books, series, or topics")}
+                value={query}
+                onChange={(event) => {
+                  setQuery(event.target.value);
+                  setLimit(12);
+                  if (results.current) results.current.scrollTop = 0;
+                }}
+              />
+            </label>
+          )}
           <div ref={results} className={styles.panelBody}>
-            {panel === "topics" || (panel === "search" && !term) ? <>
-              <h3>绘本系列</h3>
-              <div className={styles.directory}>
-                {series.map(item => {
-                  const Icon = seriesIcons[item.id] ?? BookOpenText;
-                  return <button key={item.id} type="button" onClick={() => jumpToSeries(item.id)}>
-                    <Icon weight="duotone" aria-hidden="true" />{item.title}
-                  </button>;
-                })}
-              </div>
-              {["parenting","theme"].map(group => <section key={group}>
-                <h3>{group === "parenting" ? "成长场景" : "阅读主题"}</h3>
+            {panel === "topics" || (panel === "search" && !term) ? (
+              <>
+                <h3>{t("绘本系列", "Story Series")}</h3>
                 <div className={styles.directory}>
-                  {topics.filter(topic => topic.group === group).map(topic =>
-                    <LibraryLink key={topic.href} href={topic.href} preload={topic === topics[0]} pendingLabel={`正在打开「${topic.name}」…`}>{topic.name}</LibraryLink>)}
+                  {series.map((item) => {
+                    const Icon = seriesIcons[item.id] ?? BookOpenText;
+                    return (
+                      <button
+                        key={item.id}
+                        type="button"
+                        onClick={() => jumpToSeries(item.id)}
+                      >
+                        <Icon weight="duotone" aria-hidden="true" />
+                        {getSeriesTabTitle(item)}
+                      </button>
+                    );
+                  })}
                 </div>
-              </section>)}
-              <LibraryLink href="/library/topics" preload className={styles.allTopics} pendingLabel="正在打开全部专题…">全部专题 <ArrowRight /></LibraryLink>
-            </> : !catalog && (panel === "search" || needsRecords) ? catalogStatus : <>
-              <p className={styles.report} role="status">
-                {shown.length ? `共 ${shown.length} 本绘本` : panel === "favorites"
-                  ? "还没有收藏。点一下封面上的爱心，就能把喜欢的绘本放到这里。"
-                  : "没有找到相关绘本，试试其他书名或主题。"}
-              </p>
-              <div className={styles.results}>
-                {shown.slice(0, limit).map(book => renderCard(book, true, true))}
-              </div>
-              {shown.length > limit && <button type="button" className={styles.more} onClick={() => setLimit(n => n + 12)}>查看更多</button>}
-            </>}
+                {["parenting", "theme"].map((group) => (
+                  <section key={group}>
+                    <h3>
+                      {group === "parenting"
+                        ? t("成长场景", "Growing-Up Moments")
+                        : t("阅读主题", "Reading Themes")}
+                    </h3>
+                    <div className={styles.directory}>
+                      {topics
+                        .filter((topic) => topic.group === group)
+                        .map((topic) => {
+                          const topicLabel = isEn
+                            ? (topic.enName ?? topic.name)
+                            : topic.name;
+                          return (
+                            <LibraryLink
+                              key={topic.href}
+                              href={topic.href}
+                              preload={topic === topics[0]}
+                              pendingLabel={
+                                isEn
+                                  ? `Opening "${topicLabel}"…`
+                                  : `正在打开「${topic.name}」…`
+                              }
+                            >
+                              {topicLabel}
+                            </LibraryLink>
+                          );
+                        })}
+                    </div>
+                  </section>
+                ))}
+                <LibraryLink
+                  href={isEn ? "/en/library/topics" : "/library/topics"}
+                  preload
+                  className={styles.allTopics}
+                  pendingLabel={t("正在打开全部专题…", "Opening all topics…")}
+                >
+                  {t("全部专题", "All topics")} <ArrowRight />
+                </LibraryLink>
+              </>
+            ) : !catalog && (panel === "search" || needsRecords) ? (
+              catalogStatus
+            ) : (
+              <>
+                <p className={styles.report} role="status">
+                  {shown.length
+                    ? isEn
+                      ? `${shown.length} ${shown.length === 1 ? "book" : "books"} found`
+                      : `共 ${shown.length} 本绘本`
+                    : panel === "favorites"
+                      ? t(
+                          "还没有收藏。点一下封面上的爱心，就能把喜欢的绘本放到这里。",
+                          "No favorites yet. Tap the heart on any cover to save books here.",
+                        )
+                      : t(
+                          "没有找到相关绘本，试试其他书名或主题。",
+                          "No matching books found. Try another title or topic.",
+                        )}
+                </p>
+                <div className={styles.results}>
+                  {shown.slice(0, limit).map((book) => renderCard(book, true, true))}
+                </div>
+                {shown.length > limit && (
+                  <button
+                    type="button"
+                    className={styles.more}
+                    onClick={() => setLimit((n) => n + 12)}
+                  >
+                    {t("查看更多", "Show more")}
+                  </button>
+                )}
+              </>
+            )}
           </div>
         </div>
       </dialog>
@@ -431,8 +653,10 @@ export default function LibraryCatalogExperience({
               aria-labelledby="recent-reading-title"
             >
               <header>
-                <h2 id="recent-reading-title">继续阅读</h2>
-                <LibraryLink href="/library/reading">全部记录 <ArrowRight /></LibraryLink>
+                <h2 id="recent-reading-title">{t("继续阅读", "Continue Reading")}</h2>
+                <LibraryLink href="/library/reading">
+                  {t("全部记录", "All history")} <ArrowRight />
+                </LibraryLink>
               </header>
               <div className="library-quick-list">
                 {recentBooks.map((book) => renderQuickItem(book))}
@@ -446,8 +670,10 @@ export default function LibraryCatalogExperience({
               aria-labelledby="favorite-books-title"
             >
               <header>
-                <h2 id="favorite-books-title">我的收藏</h2>
-                <button type="button" onClick={() => openPanel("favorites")}>查看全部 <ArrowRight /></button>
+                <h2 id="favorite-books-title">{t("我的收藏", "My Favorites")}</h2>
+                <button type="button" onClick={() => openPanel("favorites")}>
+                  {t("查看全部", "View all")} <ArrowRight />
+                </button>
               </header>
               <div className="library-quick-list">
                 {favoriteBooks.slice(0, 1).map((book) => renderQuickItem(book, true))}
@@ -462,34 +688,65 @@ export default function LibraryCatalogExperience({
         aria-labelledby="series-stories-title"
       >
         <header className="library-home-section-header library-series-home-header sr-only">
-          <h2 id="series-stories-title">系列故事</h2>
+          <h2 id="series-stories-title">{t("系列故事", "Story Series")}</h2>
         </header>
-        <nav className="library-series-tabs" aria-label="系列故事导航">
+        <nav
+          className="library-series-tabs"
+          aria-label={t("系列故事导航", "Story series navigation")}
+        >
           <div className="library-series-tabs-track">
-            {series.map(item => {
-              const Icon = seriesIcons[item.id] ?? BookOpenText;
-              return <a
-                key={item.id}
-                href={`#library-series-${item.id}`}
-                data-library-series-tab={item.id}
-                data-shortcut={mobileShortcuts.has(item.id)}
-                aria-current={activeSeriesId === item.id ? "true" : undefined}
-                onClick={event => {
+            {hasMyBooks ? (
+              <a
+                href={`#library-series-${MY_BOOKS_SERIES_ID}`}
+                data-library-series-tab={MY_BOOKS_SERIES_ID}
+                data-shortcut="true"
+                aria-current={activeSeriesId === MY_BOOKS_SERIES_ID ? "true" : undefined}
+                onClick={(event) => {
                   if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
                   event.preventDefault();
-                  jumpToSeries(item.id);
+                  jumpToSeries(MY_BOOKS_SERIES_ID);
                 }}
               >
-                <span className={styles.icon}><Icon weight="duotone" aria-hidden="true" /></span>
-                {item.title}
-              </a>;
+                <span className={styles.icon}><Sparkle weight="duotone" aria-hidden="true" /></span>
+                <span className={styles.tabLabel}>{t(MY_BOOKS_SERIES_TITLE, "Mine")}</span>
+              </a>
+            ) : null}
+            {series.map((item) => {
+              const Icon = seriesIcons[item.id] ?? BookOpenText;
+              return (
+                <a
+                  key={item.id}
+                  href={`#library-series-${item.id}`}
+                  data-library-series-tab={item.id}
+                  data-shortcut={mobileShortcuts.has(item.id)}
+                  aria-current={activeSeriesId === item.id ? "true" : undefined}
+                  onClick={(event) => {
+                    if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+                    event.preventDefault();
+                    jumpToSeries(item.id);
+                  }}
+                >
+                  <span className={styles.icon}><Icon weight="duotone" aria-hidden="true" /></span>
+                  <span className={styles.tabLabel}>{getSeriesTabTitle(item)}</span>
+                </a>
+              );
             })}
-            <button type="button" className={styles.categories} data-current={!mobileShortcuts.has(activeSeriesId)} onClick={() => openPanel("topics")}>
-              <span className={styles.icon}><SquaresFour weight="duotone" aria-hidden="true" /></span>全部分类
+            <button
+              type="button"
+              className={styles.categories}
+              data-current={activeSeriesId !== MY_BOOKS_SERIES_ID && !mobileShortcuts.has(activeSeriesId)}
+              onClick={() => openPanel("topics")}
+            >
+              <span className={styles.icon}><SquaresFour weight="duotone" aria-hidden="true" /></span>
+              <span className={styles.tabLabel}>{t("全部分类", "More")}</span>
             </button>
           </div>
         </nav>
         <div className="library-series-overview">
+          <MyBooksLibraryShelf
+            stories={myPlayableStories}
+            progressByContent={progressByContent}
+          />
           {series.map((item) => {
             const allSeriesBooks = publishedBooks.filter(
               (book) => book.seriesId === item.id,
@@ -506,17 +763,27 @@ export default function LibraryCatalogExperience({
                 <header>
                   <div>
                     <h3 id={`library-series-title-${item.id}`}>
-                      {item.title}
+                      {getSeriesHeading(item)}
                     </h3>
-                    <p>{item.subtitle}</p>
+                    <p>{getSeriesSubtitle(item)}</p>
                   </div>
                   <span className={styles.seriesActions}>
-                    {expanded && <button type="button" aria-expanded="true" aria-controls={shelfId}
-                      onClick={event => toggleSeries(item.id, event.detail === 0)}>
-                      收起 <CaretUp aria-hidden="true" />
-                    </button>}
-                    <LibraryLink href={`/library/${item.id}`} preload={item === series[0]} className="library-series-view-all">
-                      系列详情 <ArrowRight aria-hidden="true" />
+                    {expanded && (
+                      <button
+                        type="button"
+                        aria-expanded="true"
+                        aria-controls={shelfId}
+                        onClick={(event) => toggleSeries(item.id, event.detail === 0)}
+                      >
+                        {t("收起", "Collapse")} <CaretUp aria-hidden="true" />
+                      </button>
+                    )}
+                    <LibraryLink
+                      href={`/library/${item.id}`}
+                      preload={item === series[0]}
+                      className="library-series-view-all"
+                    >
+                      {t("系列详情", "View series")} <ArrowRight aria-hidden="true" />
                     </LibraryLink>
                   </span>
                 </header>
@@ -529,21 +796,42 @@ export default function LibraryCatalogExperience({
                 </div>
                 {expanded && !catalog && item.bookCount > allSeriesBooks.length && catalogStatus}
                 {item.bookCount > previewCount && (
-                  <button type="button" className={styles.fold}
-                    aria-expanded={expanded} aria-controls={shelfId}
-                    onClick={event => toggleSeries(item.id, event.detail === 0)}>
+                  <button
+                    type="button"
+                    className={styles.fold}
+                    aria-expanded={expanded}
+                    aria-controls={shelfId}
+                    onClick={(event) => toggleSeries(item.id, event.detail === 0)}
+                  >
                     {!expanded && (
                       <span className={`library-home-row ${styles.peek}`} aria-hidden="true">
-                        {allSeriesBooks.slice(previewCount, previewCount + 4).map(book => (
+                        {allSeriesBooks.slice(previewCount, previewCount + 4).map((book) => (
                           <span key={book.contentId}>
-                            {book.coverImage && <Image src={book.coverImage} alt="" fill sizes="(max-width: 580px) 44vw, 280px" />}
+                            {book.coverImage && (
+                              <Image
+                                src={book.coverImage}
+                                alt=""
+                                fill
+                                sizes="(max-width: 580px) 44vw, 280px"
+                              />
+                            )}
                           </span>
                         ))}
                       </span>
                     )}
                     <span className={styles.foldLabel}>
-                      {expanded ? <>收起系列 <CaretUp aria-hidden="true" /></>
-                        : <>展开全部 {item.bookCount} 本 <CaretDown aria-hidden="true" /></>}
+                      {expanded ? (
+                        <>
+                          {t("收起系列", "Collapse series")} <CaretUp aria-hidden="true" />
+                        </>
+                      ) : (
+                        <>
+                          {isEn
+                            ? `Show all ${item.bookCount} books`
+                            : `展开全部 ${item.bookCount} 本`}{" "}
+                          <CaretDown aria-hidden="true" />
+                        </>
+                      )}
                     </span>
                   </button>
                 )}
@@ -551,6 +839,65 @@ export default function LibraryCatalogExperience({
             );
           })}
         </div>
+      </section>
+    </>
+  );
+}
+
+export function LibraryCatalogBottom({
+  upcoming,
+}: {
+  upcoming: Array<{ id: string; title: string; enTitle?: string }>;
+}) {
+  const { isEn, t } = useLocale();
+  return (
+    <>
+      {upcoming.length > 0 && (
+        <section
+          className="library-catalog"
+          aria-label={t("即将上线绘本", "Upcoming series")}
+        >
+          {upcoming.map((item) => (
+            <section
+              key={item.id}
+              className="library-series-section library-series-section-upcoming"
+              aria-labelledby={`library-series-${item.id}`}
+            >
+              <header className="library-series-section-header">
+                <h2 id={`library-series-${item.id}`}>
+                  {isEn ? (item.enTitle ?? item.title) : item.title}
+                </h2>
+                <span className="library-series-count">
+                  {t("敬请期待", "Coming soon")}
+                </span>
+              </header>
+            </section>
+          ))}
+        </section>
+      )}
+
+      <section
+        className="library-cta"
+        aria-label={t("生成专属绘本", "Create a custom picture book")}
+      >
+        <h2>
+          {t(
+            "想要一本以孩子为主角的绘本？",
+            "Want a picture book starring your child?",
+          )}
+        </h2>
+        <p>
+          {t(
+            "写下孩子的名字和一个小心愿，几分钟生成一本专属中英双语绘本。",
+            "Enter your child's name and a little wish to create a bilingual picture book in minutes.",
+          )}
+        </p>
+        <LibraryLink
+          href={isEn ? "/en#story-creation" : "/"}
+          className="library-cta-btn"
+        >
+          {t("免费生成专属绘本", "Create a Free Picture Book")}
+        </LibraryLink>
       </section>
     </>
   );

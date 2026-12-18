@@ -1,7 +1,9 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { Copy, LinkSimple, SpinnerGap, Trash } from "@phosphor-icons/react";
+import { CaretDown, Copy, LinkSimple, SpinnerGap, Trash } from "@phosphor-icons/react";
+import styles from "./StoryCollection.module.css";
+import { useLocale } from "@/components/i18n/LocaleProvider";
 import { useAuth } from "@/hooks/useAuth";
 import {
   forgetStoredShare,
@@ -19,18 +21,23 @@ type ManagedShare = {
   revokedAt?: string;
 };
 
-function formatDate(value?: string) {
-  if (!value) return "永久有效";
+function formatDate(value: string | undefined, isEn: boolean) {
+  if (!value) return isEn ? "Never expires" : "永久有效";
   const date = new Date(value);
-  if (!Number.isFinite(date.getTime())) return "有效期未知";
-  return date.getTime() <= Date.now()
-    ? `${date.toLocaleDateString("zh-CN")} 已过期`
-    : `${date.toLocaleDateString("zh-CN")} 到期`;
+  if (!Number.isFinite(date.getTime())) {
+    return isEn ? "Unknown expiration" : "有效期未知";
+  }
+  const formatted = date.toLocaleDateString(isEn ? "en-US" : "zh-CN");
+  if (date.getTime() <= Date.now()) {
+    return isEn ? `Expired on ${formatted}` : `${formatted} 已过期`;
+  }
+  return isEn ? `Expires on ${formatted}` : `${formatted} 到期`;
 }
 
 function mergeShares(
   local: Record<string, StoredShare>,
   owned: OwnedShareSummary[],
+  defaultTitle: string,
 ) {
   const merged = new Map<string, ManagedShare>();
   owned.forEach((share) => {
@@ -51,7 +58,7 @@ function mergeShares(
     const ownedShare = merged.get(share.shareId);
     merged.set(share.shareId, {
       storyId,
-      coverTitle: share.coverTitle || "家庭专属绘本",
+      coverTitle: share.coverTitle || defaultTitle,
       share,
       revokedAt: ownedShare?.revokedAt,
     });
@@ -62,16 +69,29 @@ function mergeShares(
 }
 
 export default function BookshelfShareManager() {
+  const { t } = useLocale();
   const [open, setOpen] = useState(false);
   return (
-    <details className="growth-sync-details" onToggle={event => setOpen(event.currentTarget.open)}>
-      <summary>管理已分享的链接</summary>
-      <ShareList active={open} />
+    <details
+      className={styles.sync}
+      onToggle={(event) => setOpen(event.currentTarget.open)}
+    >
+      <summary className={styles.syncSummary}>
+        <span className={styles.syncTitle}>
+          <LinkSimple size={15} weight="bold" aria-hidden="true" />
+          <span>{t("管理已分享的链接", "Manage shared links")}</span>
+        </span>
+        <CaretDown size={14} weight="bold" aria-hidden="true" />
+      </summary>
+      <div className={styles.syncBody}>
+        <ShareList active={open} />
+      </div>
     </details>
   );
 }
 
 function ShareList({ active }: { active: boolean }) {
+  const { isEn, t } = useLocale();
   const { session } = useAuth();
   const [local, setLocal] = useState<Record<string, StoredShare>>({});
   const [owned, setOwned] = useState<OwnedShareSummary[]>([]);
@@ -90,11 +110,16 @@ function ShareList({ active }: { active: boolean }) {
       setOwned(await listOwnedShareSummaries(session.access_token));
       setError("");
     } catch {
-      setError("账户分享列表暂时无法读取，本浏览器保存的撤销凭据仍然可用。");
+      setError(
+        t(
+          "账户分享列表暂时无法读取，本浏览器保存的撤销凭据仍然可用。",
+          "Couldn't load account shares right now. Revoke tokens saved in this browser still work.",
+        ),
+      );
     } finally {
       setLoading(false);
     }
-  }, [session?.access_token]);
+  }, [session?.access_token, t]);
 
   useEffect(() => {
     if (!active) return;
@@ -107,14 +132,27 @@ function ShareList({ active }: { active: boolean }) {
     };
   }, [active, refresh]);
 
-  const entries = useMemo(() => mergeShares(local, owned), [local, owned]);
+  const defaultTitle = t("家庭专属绘本", "Family picture book");
+  const entries = useMemo(
+    () => mergeShares(local, owned, defaultTitle),
+    [defaultTitle, local, owned],
+  );
   if (!active) return null;
   if (entries.length === 0) {
-    return <p role="status">{loading ? "正在读取分享列表…" : error || "还没有分享链接。"}</p>;
+    return (
+      <p role="status">
+        {loading
+          ? t("正在读取分享列表…", "Loading shared links…")
+          : error || t("还没有分享链接。", "No shared links yet.")}
+      </p>
+    );
   }
 
   async function handleRevoke(entry: ManagedShare) {
-    if (!window.confirm(`撤销《${entry.coverTitle}》的家庭分享吗？`)) return;
+    const confirmText = isEn
+      ? `Revoke the shared link for "${entry.coverTitle}"?`
+      : `撤销《${entry.coverTitle}》的家庭分享吗？`;
+    if (!window.confirm(confirmText)) return;
     setBusyId(entry.share.shareId);
     setError("");
     try {
@@ -139,18 +177,31 @@ function ShareList({ active }: { active: boolean }) {
       if (entry.storyId) forgetStoredShare(entry.storyId);
       await refresh();
     } catch {
-      setError("撤销或公开图片清理尚未完成。管理凭据已保留，请稍后重试。");
+      setError(
+        t(
+          "撤销或公开图片清理尚未完成。管理凭据已保留，请稍后重试。",
+          "Revoking or cleaning up public assets didn't finish. Your revoke token was kept—please try again.",
+        ),
+      );
     } finally {
       setBusyId("");
     }
   }
 
   return (
-    <section className="bookshelf-share-manager" aria-label="分享管理">
+    <section
+      className="bookshelf-share-manager"
+      aria-label={t("分享管理", "Share management")}
+    >
       <header>
-        <p>主动分享</p>
-        <h2>分享管理</h2>
-        <span>家庭作品默认私有；这里只有你主动创建的公开链接。</span>
+        <p>{t("主动分享", "Active shares")}</p>
+        <h2>{t("分享管理", "Share management")}</h2>
+        <span>
+          {t(
+            "家庭作品默认私有；这里只有你主动创建的公开链接。",
+            "Family books stay private by default. Only public links you created appear here.",
+          )}
+        </span>
       </header>
       <div className="bookshelf-share-list">
         {entries.map((entry) => (
@@ -159,16 +210,21 @@ function ShareList({ active }: { active: boolean }) {
               <strong>{entry.coverTitle}</strong>
               <span>
                 {entry.share.createdAt
-                  ? `${new Date(entry.share.createdAt).toLocaleDateString("zh-CN")} 创建 · `
+                  ? isEn
+                    ? `Created ${new Date(entry.share.createdAt).toLocaleDateString("en-US")} · `
+                    : `${new Date(entry.share.createdAt).toLocaleDateString("zh-CN")} 创建 · `
                   : ""}
                 {entry.revokedAt
-                  ? "已撤销，等待完成公开资源清理"
-                  : formatDate(entry.share.expiresAt)}
+                  ? t(
+                      "已撤销，等待完成公开资源清理",
+                      "Revoked · waiting to finish public cleanup",
+                    )
+                  : formatDate(entry.share.expiresAt, isEn)}
               </span>
             </div>
             <div>
               <a href={entry.share.url} target="_blank" rel="noreferrer">
-                <LinkSimple /> 打开预览
+                <LinkSimple /> {t("打开预览", "Preview")}
               </a>
               <button
                 type="button"
@@ -176,7 +232,7 @@ function ShareList({ active }: { active: boolean }) {
                   void navigator.clipboard?.writeText(entry.share.url)
                 }
               >
-                <Copy /> 复制
+                <Copy /> {t("复制", "Copy")}
               </button>
               <button
                 type="button"
@@ -189,7 +245,7 @@ function ShareList({ active }: { active: boolean }) {
                 ) : (
                   <Trash />
                 )}
-                撤销
+                {t("撤销", "Revoke")}
               </button>
             </div>
           </article>

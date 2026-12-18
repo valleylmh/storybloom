@@ -2,8 +2,11 @@ import Image from "next/image";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import JsonLd from "@/components/seo/JsonLd";
+import { LocaleSwitchLink } from "@/components/i18n/LocalizedText";
 import EnglishTopicLinks from "@/components/library/EnglishTopicLinks";
+import LibraryBookTools from "@/components/library/LibraryBookTools";
 import LibrarySubscribeCard from "@/components/library/LibrarySubscribeCard";
+import { toAbsoluteAppUrl } from "@/lib/site-url";
 import { getAdjacentBooks, getAllSeries, getBookByEnglishSlug, getPublishedBooks, getSeriesByEnglishSlug } from "@/lib/library";
 import { bookEnglishTitle } from "@/lib/library/english-titles";
 import { getEnglishBookTopics } from "@/lib/library/english-topics";
@@ -45,7 +48,7 @@ export default async function EnglishBookPage({ params }: Props) {
     <nav className="library-topbar" aria-label="Breadcrumb">
       <Link href="/en/library">Picture Book Library</Link>
       <Link href={librarySeriesPath(series.id, "en")}>{copy.title}</Link>
-      <Link href={libraryBookPath(book)} hrefLang="zh-CN"><span lang="zh-CN">中文</span> · Bilingual reader</Link>
+      <LocaleSwitchLink href={libraryBookPath(book)} hrefLang="zh-CN" targetLocale="zh"><span lang="zh-CN">中文</span> · Bilingual reader</LocaleSwitchLink>
     </nav>
     <header className="library-hero library-book-hero">
       <p className="library-kicker">{copy.title} · {book.pages.length} illustrated pages</p>
@@ -85,6 +88,12 @@ export default async function EnglishBookPage({ params }: Props) {
       {previous ? <Link href={libraryBookPath(previous, "en")}>← {bookEnglishTitle(previous)}</Link> : <span />}
       {next ? <Link href={libraryBookPath(next, "en")}>{bookEnglishTitle(next)} →</Link> : <span />}
     </nav>
+    <LibraryBookTools
+      title={title}
+      pages={book.pages}
+      shareUrl={toAbsoluteAppUrl(libraryBookPath(book, "en"))}
+      en
+    />
     <LibrarySubscribeCard locale="en" />
     <section className="library-cta"><h2>Make your child the hero of a new story</h2><p>Begin with an everyday moment or a little imaginary adventure.</p><Link className="library-cta-btn" href="/en#story-creation">Create an AI storybook</Link></section>
   </main>;

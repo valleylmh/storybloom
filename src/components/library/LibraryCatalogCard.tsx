@@ -3,6 +3,7 @@
 import Link from "./LibraryLink";
 import Image from "next/image";
 import { Heart, Play } from "@phosphor-icons/react";
+import { useLocale } from "@/components/i18n/LocaleProvider";
 import type { LibraryBookSummary } from "@/lib/library/catalog";
 import { rememberLibraryReturnPosition } from "@/lib/library/navigation";
 import {
@@ -26,19 +27,28 @@ export default function LibraryCatalogCard({
   compact?: boolean;
   minimal?: boolean;
 }) {
+  const { locale, isEn, t } = useLocale();
   const metadata = book.metadata;
+  const displayTitle = isEn ? book.enTitle : book.title;
+  const displaySubtitle = isEn ? book.enSubtitle : book.subtitle;
   const progressLabel = progress?.completedAt
-    ? "已读完"
+    ? t("已读完", "Done")
     : progress && progress.pageIndex > 0
-      ? `继续第 ${progress.pageIndex + 1} 页`
+      ? isEn
+        ? `Continue p. ${progress.pageIndex + 1}`
+        : `继续第 ${progress.pageIndex + 1} 页`
       : null;
   const seriesTitle = book.episodeNumber
-    ? `第 ${book.episodeNumber} 回 · ${book.title}`
-    : book.title;
+    ? isEn
+      ? `Ep. ${book.episodeNumber} · ${displayTitle}`
+      : `第 ${book.episodeNumber} 回 · ${displayTitle}`
+    : displayTitle;
   const seriesProgressLabel = progress?.completedAt
-    ? "已读"
+    ? t("已读", "Read")
     : progress && progress.progressPercent > 0
-      ? `当前 · 第 ${progress.pageIndex + 1} 页`
+      ? isEn
+        ? `Page ${progress.pageIndex + 1}`
+        : `当前 · 第 ${progress.pageIndex + 1} 页`
       : null;
 
   return (
@@ -50,7 +60,9 @@ export default function LibraryCatalogCard({
       <Link
         href={book.href}
         className="library-catalog-card-link"
-        pendingLabel={`正在打开《${book.title}》…`}
+        pendingLabel={
+          isEn ? `Opening "${displayTitle}"…` : `正在打开《${book.title}》…`
+        }
         beforeOpen={() => rememberLibraryReturnPosition(book.href)}
       >
         <div
@@ -60,27 +72,27 @@ export default function LibraryCatalogCard({
           {book.coverImage ? (
             <Image
               src={book.coverImage}
-              alt={`${book.title}封面`}
+              alt={isEn ? `${displayTitle} cover` : `${book.title}封面`}
               fill
               sizes={compact ? "(max-width: 580px) 44vw, 220px" : "(max-width: 580px) 44vw, 280px"}
             />
           ) : (
             <span style={{ color: book.seriesAccent }}>
-              {book.title.slice(0, 4)}
+              {displayTitle.slice(0, 4)}
             </span>
           )}
         </div>
         <div className="library-catalog-card-copy">
           {!minimal || metadata.tags.some(tag => tag === "谚语故事" || tag === "八字成语") ? (
             <span className="library-catalog-category">
-              {getLibraryBookCategoryLabel(metadata)}
+              {getLibraryBookCategoryLabel(metadata, locale)}
             </span>
           ) : null}
-          <h3>{minimal ? seriesTitle : book.title}</h3>
+          <h3>{minimal ? seriesTitle : displayTitle}</h3>
           {minimal ? (
             <>
               <p className="library-catalog-minimal-subtitle">
-                {book.subtitle}
+                {displaySubtitle}
               </p>
               {seriesProgressLabel ? (
                 <strong
@@ -96,11 +108,17 @@ export default function LibraryCatalogCard({
             </>
           ) : (
             <>
-              <p>{book.subtitle}</p>
+              <p>{displaySubtitle}</p>
               <div className="library-catalog-facts">
-                <span>{metadata.ageRange.min}-{metadata.ageRange.max} 岁</span>
-                <span>约 {metadata.estimatedMinutes} 分钟</span>
-                <span>{formatLibraryLanguages(metadata.languages)}</span>
+                <span>
+                  {metadata.ageRange.min}-{metadata.ageRange.max} {t("岁", "yrs")}
+                </span>
+                <span>
+                  {isEn
+                    ? `~${metadata.estimatedMinutes} min`
+                    : `约 ${metadata.estimatedMinutes} 分钟`}
+                </span>
+                <span>{formatLibraryLanguages(metadata.languages, locale)}</span>
               </div>
               {progress ? (
                 <div className="library-card-progress">
@@ -109,7 +127,7 @@ export default function LibraryCatalogCard({
               ) : null}
               <strong className="library-catalog-open">
                 <Play aria-hidden="true" weight="fill" />
-                {progressLabel || "打开播放"}
+                {progressLabel || t("打开播放", "Read & Listen")}
               </strong>
             </>
           )}
@@ -120,7 +138,15 @@ export default function LibraryCatalogCard({
         className={`library-card-favorite ${
           favorite ? "library-card-favorite-active" : ""
         }`}
-        aria-label={favorite ? `取消收藏《${book.title}》` : `收藏《${book.title}》`}
+        aria-label={
+          favorite
+            ? isEn
+              ? `Remove "${displayTitle}" from favorites`
+              : `取消收藏《${book.title}》`
+            : isEn
+              ? `Add "${displayTitle}" to favorites`
+              : `收藏《${book.title}》`
+        }
         aria-pressed={favorite}
         onClick={onToggleFavorite}
       >
