@@ -58,7 +58,10 @@ export default async function EnglishBookPage({ params }: Props) {
     {book.idiomMeaning ? <section className="library-meaning-card" aria-label="Idiom meaning"><h2>What does the idiom mean?</h2><p>{book.idiomMeaning.en}</p></section> : null}
     {book.poem ? <section className="library-classic-card" aria-label="Original poem and English translation">
       <h2>Tang poem · <span lang="zh-CN">{book.poem.author}</span></h2>
-      <blockquote lang="zh-CN" aria-label="Original Chinese poem">{book.poem.originalLines.map((line, index) => <span key={index}>{line}</span>)}</blockquote>
+      <blockquote lang="zh-CN" aria-label="Original Chinese poem">{book.poem.originalLines.map((line, index) => <span key={index}>
+        {line}
+        {readingCopy?.pinyin?.[index] && <small className="library-poem-pinyin" lang="zh-Latn-pinyin">{readingCopy.pinyin[index]}</small>}
+      </span>)}</blockquote>
       <h3>English translation</h3>
       <blockquote lang="en">{book.poem.englishLines.map((line, index) => <span key={index}>{line}</span>)}</blockquote>
       <p>{book.poem.appreciation.en}</p>

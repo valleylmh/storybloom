@@ -8402,6 +8402,12 @@ a.library-book-card:hover {
   letter-spacing: 0.08em;
 }
 
+.library-poem-pinyin {
+  display: block;
+  font-size: 1rem;
+  line-height: 1.5;
+}
+
 .library-classic-card blockquote {
   display: grid;
   gap: 5px;

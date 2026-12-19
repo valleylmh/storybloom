@@ -8,7 +8,7 @@ import { bookReadingCopy } from "./reading-copy";
 import { getBookTopics } from "./topics";
 
 export const ENGLISH_SERIES: Record<string, { title: string; description: string }> = {
-  chengyu: { title: "Chinese Idiom Stories for Kids", description: "Discover Chinese idioms through illustrated stories for kids. Read complete English stories alongside Chinese, with simple explanations for family reading." },
+  chengyu: { title: "Chinese Idiom Stories for Kids", description: "Explore Chinese idioms (chengyu) through free illustrated stories for kids. Read each story in English, discover its meaning and switch to the bilingual reader." },
   yanyu: { title: "Chinese Proverb Stories for Kids", description: "Explore everyday wisdom with Chinese proverb picture books. Read the complete stories in English and Chinese together." },
   xiyouji: { title: "Journey to the West for Kids", description: "Follow the Monkey King and his friends in illustrated Journey to the West stories, retold in Chinese and English for children." },
   haoqi: { title: "Science Stories for Curious Kids", description: "Explore nature and everyday science with illustrated questions and answers in Chinese and English for curious children." },
@@ -63,7 +63,9 @@ export function seriesMetadata(series: LibrarySeries, books: LibraryBook[], loca
   return pageMetadata({
     path: librarySeriesPath(series.id), locale, bilingual: true,
     englishPath: librarySeriesPath(series.id, "en"),
-    title: locale === "en" ? `${copy.title} | Free Bilingual Picture Books - StoryBloom` : `${series.title}绘本 | 中英双语在线阅读 - StoryBloom`,
+    title: locale === "en" && series.id === "chengyu"
+      ? "Chinese Idioms for Kids – Chengyu Stories & Meanings | StoryBloom"
+      : locale === "en" ? `${copy.title} | Free Bilingual Picture Books - StoryBloom` : `${series.title}绘本 | 中英双语在线阅读 - StoryBloom`,
     description: copy.description,
     image: series.coverImage || books.filter((book) => !book.comingSoon).map(bookCover).find(Boolean),
   });

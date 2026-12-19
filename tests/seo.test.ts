@@ -98,6 +98,36 @@ describe("public SEO routes", () => {
     }
   });
 
+  it.each(["jing-ye-si", "min-nong-qi-er", "chun-xiao", "jue-ju-liang-ge-huang-li", "deng-guan-que-lou"])(
+    "provides one pinyin syllable per character for %s", (id) => {
+      const book = getBook("tangshi", id)!;
+      const copy = bookReadingCopy(book, "en")!;
+      expect(copy.introduction).toMatch(/pinyin/i);
+      expect(copy.pinyin?.map(line => line.split(" ").length)).toEqual(
+        book.poem!.originalLines.map(line => line.replace(/[，。]/g, "").length),
+      );
+    },
+  );
+
+  it("keeps search summaries consistent with the targeted reading pages", () => {
+    for (const [seriesId, id, locale, phrase] of [
+      ["haoqi", "zhong-qiu-wei-shen-me-shang-yue-chi-yue-bing", "zh", "团圆"],
+      ["xiyouji", "zhen-jia-mei-hou-wang", "en", "retelling"],
+      ["chengyu", "yu-bang-xiang-zheng", "en", "fisherman"],
+    ] as const) {
+      const book = getBook(seriesId, id)!;
+      const series = getSeries(seriesId)!;
+      const metadata = bookMetadata(book, series, locale);
+      expect(metadata.description).toContain(phrase);
+      expect(metadata.description).toBe(bookReadingCopy(book, locale)?.introduction);
+      expect(metadata.description).toBe(bookStructuredData(book, series, locale)["@graph"][0].description);
+      expect(metadata.alternates?.canonical).toBe(libraryBookPath(book, locale));
+    }
+    const idioms = seriesMetadata(getSeries("chengyu")!, getPublishedBooks("chengyu"), "en");
+    expect(idioms.title).toContain("Chengyu");
+    expect(idioms.alternates?.canonical).toBe(legacyEnglishLibraryPath("/en/library/chengyu"));
+  });
+
   it("matches the Min Nong search intent with the visible English introduction", () => {
     const book = getBook("tangshi", "min-nong-qi-er")!;
     const series = getSeries("tangshi")!;
