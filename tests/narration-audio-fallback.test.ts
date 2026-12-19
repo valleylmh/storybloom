@@ -3,12 +3,14 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 const {
   getCachedStoryMock,
   synthesizeMimoMock,
+  synthesizeMimoTtsAudioMock,
   synthesizeEdgeTtsAudioMock,
   synthesizeGeminiTtsAudioMock,
   synthesizeTokenPlanTtsAudioMock,
 } = vi.hoisted(() => ({
   getCachedStoryMock: vi.fn(),
   synthesizeMimoMock: vi.fn(),
+  synthesizeMimoTtsAudioMock: vi.fn(),
   synthesizeEdgeTtsAudioMock: vi.fn(),
   synthesizeGeminiTtsAudioMock: vi.fn(),
   synthesizeTokenPlanTtsAudioMock: vi.fn(),
@@ -47,7 +49,13 @@ vi.mock("@/lib/mimo-family-voice-server", async (importOriginal) => ({
   synthesizeMimoFamilyVoice: synthesizeMimoMock,
 }));
 
+vi.mock("@/lib/mimo-tts-server", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/lib/mimo-tts-server")>()),
+  synthesizeMimoTtsAudio: synthesizeMimoTtsAudioMock,
+}));
+
 import { GeminiTtsAudioError } from "@/lib/gemini-tts-server";
+import { MimoTtsError } from "@/lib/mimo-tts-server";
 import { TokenPlanTtsError } from "@/lib/token-plan-tts-server";
 import {
   prepareNarrationAudio,
@@ -55,12 +63,16 @@ import {
 } from "@/lib/narration-audio-server";
 
 beforeEach(() => {
+  delete process.env.TTS_PROVIDER;
+  delete process.env.MIMO_API_KEY;
+  delete process.env.MIMO_TTS_ENABLED;
   process.env.GEMINI_API_KEY = "test-key";
   delete process.env.BAILIAN_TOKEN_KEY;
   delete process.env.DASHSCOPE_TOKEN_KEY;
   delete process.env.NEXT_PUBLIC_SUPABASE_URL;
   delete process.env.SUPABASE_SERVICE_ROLE_KEY;
   getCachedStoryMock.mockResolvedValue(null);
+  synthesizeMimoTtsAudioMock.mockReset();
   synthesizeGeminiTtsAudioMock.mockReset();
   synthesizeEdgeTtsAudioMock.mockReset();
   synthesizeTokenPlanTtsAudioMock.mockReset();
@@ -76,6 +88,9 @@ beforeEach(() => {
 
 afterEach(() => {
   vi.unstubAllEnvs();
+  delete process.env.TTS_PROVIDER;
+  delete process.env.MIMO_API_KEY;
+  delete process.env.MIMO_TTS_ENABLED;
   delete process.env.GEMINI_API_KEY;
   delete process.env.BAILIAN_TOKEN_KEY;
   delete process.env.DASHSCOPE_TOKEN_KEY;
@@ -83,6 +98,38 @@ afterEach(() => {
 });
 
 describe("narration provider fallback", () => {
+  it("synthesizes preset MiMo narration with 茉莉 and does not silently fall back on failure", async () => {
+    process.env.TTS_PROVIDER = "mimo";
+    process.env.MIMO_API_KEY = "test-mimo-key";
+    synthesizeMimoTtsAudioMock.mockResolvedValueOnce({
+      bytes: Buffer.from([0x49, 0x44, 0x33, 0x04]),
+      contentType: "audio/mpeg",
+      usage: { characters: 2 },
+    });
+
+    const request = await resolveNarrationRequest({ text: "你好", mode: "zh" });
+    expect(request.model).toBe("mimo-v2.5-tts");
+    expect(request.voice).toBe("茉莉");
+
+    const ok = await prepareNarrationAudio(request);
+    expect(ok.model).toBe("mimo-v2.5-tts");
+    expect(ok.voice).toBe("茉莉");
+    expect(ok.format).toBe("mp3");
+    expect(synthesizeMimoTtsAudioMock).toHaveBeenCalledWith({
+      text: "你好",
+      voice: "茉莉",
+      mode: "zh",
+      model: "mimo-v2.5-tts",
+    });
+
+    synthesizeMimoTtsAudioMock.mockRejectedValueOnce(
+      new MimoTtsError("MiMo unavailable", 502),
+    );
+    await expect(prepareNarrationAudio(request)).rejects.toThrow("MiMo unavailable");
+    expect(synthesizeGeminiTtsAudioMock).not.toHaveBeenCalled();
+    expect(synthesizeEdgeTtsAudioMock).not.toHaveBeenCalled();
+  });
+
   it("reports Bailian failure without substituting Edge or Gemini", async () => {
     process.env.DASHSCOPE_TOKEN_KEY = "test-token";
     synthesizeTokenPlanTtsAudioMock.mockRejectedValue(

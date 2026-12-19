@@ -17,6 +17,11 @@ import { SAMPLE_BOOKS } from "@/lib/sample-books";
 
 function resetTtsEnvironment() {
   getCachedStoryMock.mockReset();
+  delete process.env.TTS_PROVIDER;
+  delete process.env.MIMO_API_KEY;
+  delete process.env.MIMO_TTS_ENABLED;
+  delete process.env.MIMO_TTS_VOICE_ZH;
+  delete process.env.MIMO_TTS_VOICE_EN;
   delete process.env.GEMINI_API_KEY;
   delete process.env.GEMINI_TTS_ENABLED;
   delete process.env.GEMINI_TTS_MODEL;
@@ -215,6 +220,46 @@ describe("narration request resolution", () => {
 
     expect(request.text).toBe("静态绘本文字");
     expect(request.textSource).toBe("text");
+    expect(request.voice).toBe("zh-CN-XiaoxiaoNeural");
+  });
+
+  it("selects Xiaomi MiMo with 茉莉 when TTS_PROVIDER=mimo is configured", async () => {
+    process.env.TTS_PROVIDER = "mimo";
+    process.env.MIMO_API_KEY = "test-mimo-key";
+    process.env.BAILIAN_TOKEN_KEY = "test-bailian-key";
+    getCachedStoryMock.mockResolvedValue(null);
+
+    const zhReq = await resolveNarrationRequest({ text: "晚安，小宝贝。", mode: "zh" });
+    expect(zhReq.model).toBe("mimo-v2.5-tts");
+    expect(zhReq.voice).toBe("茉莉");
+    expect(zhReq.format).toBe("mp3");
+
+    const enReq = await resolveNarrationRequest({ text: "Good night.", mode: "en" });
+    expect(enReq.model).toBe("mimo-v2.5-tts");
+    expect(enReq.voice).toBe("茉莉");
+
+    process.env.MIMO_TTS_VOICE_EN = "Mia";
+    const enCustom = await resolveNarrationRequest({ text: "Good night.", mode: "en" });
+    expect(enCustom.voice).toBe("Mia");
+  });
+
+  it("requires MIMO_API_KEY when TTS_PROVIDER=mimo", async () => {
+    process.env.TTS_PROVIDER = "mimo";
+    getCachedStoryMock.mockResolvedValue(null);
+
+    await expect(
+      resolveNarrationRequest({ text: "晚安", mode: "zh" }),
+    ).rejects.toMatchObject({ status: 503 } satisfies Partial<NarrationAudioError>);
+  });
+
+  it("allows TTS_PROVIDER=edge even when Bailian and Gemini keys are present", async () => {
+    process.env.TTS_PROVIDER = "edge";
+    process.env.BAILIAN_TOKEN_KEY = "test-token";
+    process.env.GEMINI_API_KEY = "test-key";
+    getCachedStoryMock.mockResolvedValue(null);
+
+    const request = await resolveNarrationRequest({ text: "测试", mode: "zh" });
+    expect(request.model).toBe("edge-tts");
     expect(request.voice).toBe("zh-CN-XiaoxiaoNeural");
   });
 

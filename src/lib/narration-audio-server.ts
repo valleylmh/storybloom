@@ -22,6 +22,15 @@ import {
   synthesizeMimoFamilyVoice,
   synthesizeMimoVoiceFromInlineSample,
 } from "@/lib/mimo-family-voice-server";
+import {
+  DEFAULT_MIMO_TTS_VOICE_EN,
+  DEFAULT_MIMO_TTS_VOICE_ZH,
+  hasMimoTtsConfig,
+  MIMO_TTS_MODEL,
+  MIMO_TTS_VOICES,
+  MimoTtsError,
+  synthesizeMimoTtsAudio,
+} from "@/lib/mimo-tts-server";
 import { getCachedStory } from "@/lib/storage";
 
 const STORY_AUDIO_BUCKET = "story-audio";
@@ -42,6 +51,7 @@ const MAX_NARRATION_TEXT_LENGTH = 5_000;
 export const NARRATION_MODES = ["zh", "en", "zh-en"] as const;
 export const NARRATION_FORMATS = ["mp3", "wav"] as const;
 export const ALLOWED_TTS_MODELS = [
+  MIMO_TTS_MODEL,
   TOKEN_PLAN_TTS_MODEL,
   GEMINI_TTS_MODEL_PRIMARY,
   GEMINI_TTS_MODEL_FALLBACK,
@@ -88,6 +98,7 @@ export const TOKEN_PLAN_TTS_VOICES = [
   DEFAULT_TOKEN_PLAN_TTS_VOICE_EN,
 ] as const;
 export const ALLOWED_TTS_VOICES = [
+  ...MIMO_TTS_VOICES,
   ...TOKEN_PLAN_TTS_VOICES,
   ...GEMINI_TTS_VOICES,
   ...EDGE_TTS_VOICES,
@@ -222,12 +233,11 @@ function readPositiveInteger(name: string, fallback: number, maximum: number) {
   return Math.min(parsed, maximum);
 }
 
-function getConfiguredGeminiOrEdgeModel(): AllowedTtsModel {
-  const geminiDisabled = /^(?:0|false|off)$/i.test(
-    process.env.GEMINI_TTS_ENABLED?.trim() || "",
-  );
-  if (parseGeminiApiKeys().length === 0 || geminiDisabled) return EDGE_TTS_MODEL;
+function isExplicitlyEnabled(value: string | undefined) {
+  return /^(?:1|true|on|yes)$/i.test(value?.trim() || "");
+}
 
+function getConfiguredGeminiModelOnly(): AllowedTtsModel {
   const configured = process.env.GEMINI_TTS_MODEL?.trim();
   return isOneOf(configured, [
     GEMINI_TTS_MODEL_PRIMARY,
@@ -237,8 +247,50 @@ function getConfiguredGeminiOrEdgeModel(): AllowedTtsModel {
     : GEMINI_TTS_MODEL_PRIMARY;
 }
 
+function getConfiguredGeminiOrEdgeModel(): AllowedTtsModel {
+  const geminiDisabled = /^(?:0|false|off)$/i.test(
+    process.env.GEMINI_TTS_ENABLED?.trim() || "",
+  );
+  if (parseGeminiApiKeys().length === 0 || geminiDisabled) return EDGE_TTS_MODEL;
+
+  return getConfiguredGeminiModelOnly();
+}
+
 function getConfiguredModel(requested?: AllowedTtsModel): AllowedTtsModel {
   if (requested) return requested;
+
+  const provider = process.env.TTS_PROVIDER?.trim().toLowerCase();
+  if (provider && provider !== "auto") {
+    if (provider === "mimo") {
+      if (!hasMimoTtsConfig()) {
+        throw new NarrationAudioError("小米 MiMo TTS 未配置 MIMO_API_KEY。", 503);
+      }
+      return MIMO_TTS_MODEL;
+    }
+    if (provider === "bailian" || provider === "token-plan" || provider === "qwen") {
+      if (!hasTokenPlanTtsConfig()) {
+        throw new NarrationAudioError(
+          "百炼 TTS 未配置 BAILIAN_TOKEN_KEY 或 DASHSCOPE_TOKEN_KEY。",
+          503,
+        );
+      }
+      return TOKEN_PLAN_TTS_MODEL;
+    }
+    if (provider === "gemini") {
+      if (parseGeminiApiKeys().length === 0) {
+        throw new NarrationAudioError("Gemini TTS 未配置 GEMINI_API_KEY。", 503);
+      }
+      return getConfiguredGeminiModelOnly();
+    }
+    if (provider === "edge") {
+      return EDGE_TTS_MODEL;
+    }
+  }
+
+  if (hasMimoTtsConfig() && isExplicitlyEnabled(process.env.MIMO_TTS_ENABLED)) {
+    return MIMO_TTS_MODEL;
+  }
+
   const tokenPlanDisabled = /^(?:0|false|off)$/i.test(
     process.env.TOKEN_PLAN_TTS_ENABLED?.trim() || "",
   );
@@ -251,6 +303,16 @@ function getConfiguredVoice(
   model: AllowedTtsModel,
   requested?: AllowedTtsVoice,
 ): AllowedTtsVoice {
+  if (model === MIMO_TTS_MODEL) {
+    if (requested && isOneOf(requested, MIMO_TTS_VOICES)) return requested;
+    const fallback =
+      mode === "en" ? DEFAULT_MIMO_TTS_VOICE_EN : DEFAULT_MIMO_TTS_VOICE_ZH;
+    const configured = (mode === "en"
+      ? process.env.MIMO_TTS_VOICE_EN?.trim()
+      : process.env.MIMO_TTS_VOICE_ZH?.trim()) as AllowedTtsVoice | undefined;
+    return isOneOf(configured, MIMO_TTS_VOICES) ? configured : fallback;
+  }
+
   if (model === TOKEN_PLAN_TTS_MODEL) {
     if (requested && isOneOf(requested, TOKEN_PLAN_TTS_VOICES)) return requested;
     const fallback =
@@ -283,7 +345,12 @@ function getConfiguredVoice(
 }
 
 function formatForModel(model: NarrationModel): NarrationFormat {
-  return model === EDGE_TTS_MODEL || model === TOKEN_PLAN_TTS_MODEL || model === FAMILY_VOICE_TARGET_MODEL ? "mp3" : "wav";
+  return model === EDGE_TTS_MODEL ||
+    model === TOKEN_PLAN_TTS_MODEL ||
+    model === MIMO_TTS_MODEL ||
+    model === FAMILY_VOICE_TARGET_MODEL
+    ? "mp3"
+    : "wav";
 }
 
 function getNarrationText(
@@ -417,6 +484,14 @@ async function synthesizeNarration(
       if (!request.familySample) throw new NarrationAudioError("家庭录音绑定缺失。", 409);
       return await synthesizeMimoFamilyVoice(request.text, request.familySample);
     }
+    if (request.model === MIMO_TTS_MODEL) {
+      return await synthesizeMimoTtsAudio({
+        text: request.text,
+        voice: request.voice,
+        mode: request.mode,
+        model: request.model,
+      });
+    }
     if (request.model === TOKEN_PLAN_TTS_MODEL) {
       return await synthesizeTokenPlanTtsAudio({
         text: request.text,
@@ -446,7 +521,11 @@ async function synthesizeNarration(
       usage: result.usage,
     };
   } catch (error) {
-    if (error instanceof MimoFamilyVoiceError || error instanceof TokenPlanTtsError) {
+    if (
+      error instanceof MimoFamilyVoiceError ||
+      error instanceof MimoTtsError ||
+      error instanceof TokenPlanTtsError
+    ) {
       throw new NarrationAudioError(error.message, error.status, { cause: error });
     }
     if (error instanceof GeminiTtsAudioError) {
@@ -655,8 +734,15 @@ async function prepareNarrationAudioUncached(
   try {
     generated = await synthesizeNarration(request, options.onProgress);
   } catch (error) {
-    // A Bailian request must never silently change provider or voice.
-    if (request.model === TOKEN_PLAN_TTS_MODEL || request.model === EDGE_TTS_MODEL || request.familyCharacterId) throw error;
+    // Explicit MiMo / Bailian / Edge / family-voice requests must never silently change provider or voice.
+    if (
+      request.model === MIMO_TTS_MODEL ||
+      request.model === TOKEN_PLAN_TTS_MODEL ||
+      request.model === EDGE_TTS_MODEL ||
+      request.familyCharacterId
+    ) {
+      throw error;
+    }
 
     const nextRequest =
       request.model === GEMINI_TTS_MODEL_PRIMARY
