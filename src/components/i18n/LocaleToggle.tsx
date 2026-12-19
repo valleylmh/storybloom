@@ -1,10 +1,19 @@
 "use client";
 
+import { usePathname, useRouter } from "next/navigation";
 import { useLocale } from "@/components/i18n/LocaleProvider";
 import type { AppLocale } from "@/lib/i18n/locale";
 import styles from "./LocaleToggle.module.css";
 
 export type LocaleToggleVariant = "pill" | "compact" | "inline" | "desktopDock";
+
+const EN_TO_ZH_ROUTE: Record<string, string> = {
+  "/en": "/",
+  "/en/library": "/library",
+  "/en/library/topics": "/library/topics",
+  "/en/about": "/about",
+  "/en/inspiration": "/inspiration",
+};
 
 export default function LocaleToggle({
   variant = "pill",
@@ -16,6 +25,8 @@ export default function LocaleToggle({
   onLocaleChange?: (next: AppLocale) => void;
 }) {
   const { locale, isEn, setLocale } = useLocale();
+  const pathname = usePathname() || "/";
+  const router = useRouter();
 
   const variantClass =
     variant === "compact"
@@ -30,6 +41,9 @@ export default function LocaleToggle({
     const next: AppLocale = locale === "en" ? "zh" : "en";
     setLocale(next);
     onLocaleChange?.(next);
+    if (next === "zh" && EN_TO_ZH_ROUTE[pathname]) {
+      router.push(EN_TO_ZH_ROUTE[pathname]);
+    }
   };
 
   return (

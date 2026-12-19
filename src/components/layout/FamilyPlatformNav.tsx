@@ -4,7 +4,6 @@ import Link, { useEntryScroll } from "@/components/library/LibraryLink";
 import { usePathname } from "next/navigation";
 import { Books, CalendarDots, MagicWand, UserCircle } from "@phosphor-icons/react";
 import { useLocale } from "@/components/i18n/LocaleProvider";
-import LocaleToggle from "@/components/i18n/LocaleToggle";
 import LibraryBookAgent, {
   AiBotIcon,
   BOOK_AGENT_OPEN_EVENT,
@@ -70,18 +69,6 @@ export default function FamilyPlatformNav() {
     },
   ];
 
-  // Hide the desktop corner dock on pages that already render a topbar or inline language control.
-  const hasOwnLanguageControl =
-    pathname === "/" ||
-    pathname === "/en" ||
-    pathname === "/library" ||
-    pathname.startsWith("/library/") ||
-    pathname === "/en/library" ||
-    pathname.startsWith("/en/library/") ||
-    pathname.startsWith("/me/books") ||
-    pathname.startsWith("/me/settings");
-  const showDesktopDock = !hasOwnLanguageControl;
-
   const openBookAgent = () => {
     if (typeof window !== "undefined") {
       window.dispatchEvent(new CustomEvent(BOOK_AGENT_OPEN_EVENT));
@@ -138,7 +125,6 @@ export default function FamilyPlatformNav() {
           );
         })}
       </nav>
-      {showDesktopDock ? <LocaleToggle variant="desktopDock" /> : null}
       <LibraryBookAgent
         floatingTrigger={isLibraryIndex}
         locale={onEnglishRoute ? "en" : undefined}
