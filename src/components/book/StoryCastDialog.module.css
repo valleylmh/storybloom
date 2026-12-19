@@ -537,13 +537,59 @@
   box-shadow: 0 1px 3px rgba(0, 0, 0, 0.2);
 }
 
+.errorDock {
+  flex: none;
+  display: grid;
+  gap: 8px;
+  padding: 10px 24px;
+  border-top: 1px solid #f0d7ce;
+  background: #fdf2ee;
+}
+
 .errorBanner {
   margin: 0;
-  padding: 9px 12px;
-  border-radius: 10px;
-  background: #fdf0ec;
+  display: flex;
+  align-items: flex-start;
+  gap: 7px;
   color: #9e3920;
   font-size: 13px;
+  line-height: 1.45;
+  font-weight: 500;
+}
+
+.errorIcon {
+  flex: none;
+  margin-top: 2px;
+  color: #c2492a;
+}
+
+.errorQuickActions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.errorQuickBtn,
+.errorQuickBtnGhost {
+  min-height: 30px;
+  padding: 0 12px;
+  border-radius: 999px;
+  font: inherit;
+  font-size: 12px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.errorQuickBtn {
+  border: 0;
+  background: #b8532a;
+  color: #fffaf5;
+}
+
+.errorQuickBtnGhost {
+  border: 1px solid #ddb8aa;
+  background: #fffaf6;
+  color: #8f3c24;
 }
 
 .footer {
@@ -622,6 +668,10 @@
 
   .body {
     padding: 14px 18px;
+  }
+
+  .errorDock {
+    padding: 10px 18px;
   }
 
   .footer {

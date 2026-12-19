@@ -25,7 +25,6 @@ import { createStoryTiming, type StoryTiming } from "@/lib/story-timing";
 import { localSetting } from "@/lib/workbench-client";
 import MinimalStoryEntry from "@/components/book/MinimalStoryEntry";
 import WaitingLibraryShelf from "@/components/library/WaitingLibraryShelf";
-import StoryForm from "@/components/book/StoryForm";
 import {
   shouldMountBookPreview,
   type ReliableGenerationStage,
@@ -84,12 +83,9 @@ import type {
 
 type AppLocale = "zh" | "en";
 type AppStep = "form" | ReliableGenerationStage;
-type EntryMode = "capture" | "minimal" | "full";
 
 const BROWSER_ID_STORAGE_KEY = "storybloom.browserId";
 const FREE_GENERATION_USAGE_STORAGE_KEY = "storybloom.freeGenerationUsage";
-const ENTRY_MODE_STORAGE_KEY = "storybloom.entryMode";
-const ENTRY_MODE_QUERY_KEY = "mode";
 const STORY_QUERY_KEY = "book";
 const VIEW_QUERY_KEY = "view";
 const GENERATING_VIEW = "generating";
@@ -320,33 +316,13 @@ async function getBrowserFingerprint() {
     .join("");
 }
 
-function readEntryModeFromUrl(): EntryMode | null {
-  const mode = readStoryCreationParameters(new URL(window.location.href)).get(ENTRY_MODE_QUERY_KEY);
-  return mode === "capture" || mode === "minimal" || mode === "full"
-    ? mode
-    : null;
-}
-
-function getEntryModeUrl(mode: EntryMode) {
-  const url = withStoryCreationMode(new URL(window.location.href), mode);
-  return `${url.pathname}${url.search}${url.hash}`;
-}
-
-function replaceEntryModeUrl(mode: EntryMode) {
-  const nextUrl = getEntryModeUrl(mode);
+function stripLegacyModeParam() {
+  const url = withStoryCreationMode(new URL(window.location.href), "capture");
+  const nextUrl = `${url.pathname}${url.search}${url.hash}`;
   const currentUrl = `${window.location.pathname}${window.location.search}${window.location.hash}`;
 
   if (nextUrl !== currentUrl) {
     window.history.replaceState(window.history.state, "", nextUrl);
-  }
-}
-
-function pushEntryModeUrl(mode: EntryMode) {
-  const nextUrl = getEntryModeUrl(mode);
-  const currentUrl = `${window.location.pathname}${window.location.search}${window.location.hash}`;
-
-  if (nextUrl !== currentUrl) {
-    window.history.pushState(window.history.state, "", nextUrl);
   }
 }
 
@@ -437,7 +413,6 @@ export default function HomeExperience({ initialLocale, featuredBooks, children 
   children: ReactNode;
 }) {
   const locale = initialLocale;
-  const [entryMode, setEntryMode] = useState<EntryMode>("capture");
   const [personalizationEntry, setPersonalizationEntry] = useState(false);
   const [creationEntryKey, setCreationEntryKey] = useState("");
   const [step, setStep] = useState<AppStep>("form");
@@ -784,18 +759,14 @@ export default function HomeExperience({ initialLocale, featuredBooks, children 
     const detectedLocale = initialLocale;
     const syncCreationEntry = () => {
       const parameters = readStoryCreationParameters(new URL(window.location.href));
-      const mode = readEntryModeFromUrl() || "capture";
       const idea = parameters.get("idea");
       const book = parameters.get("personalize");
-      setEntryMode(mode);
       setPersonalizationEntry(Boolean(book?.trim()));
       // An empty preset must keep the server-rendered input mounted during hydration.
       setCreationEntryKey(idea || book ? JSON.stringify([idea, book]) : "");
-      return mode;
     };
-    const initialEntryMode = syncCreationEntry();
-    window.localStorage.setItem(ENTRY_MODE_STORAGE_KEY, initialEntryMode);
-    replaceEntryModeUrl(initialEntryMode);
+    syncCreationEntry();
+    stripLegacyModeParam();
     const growthVersionRequested = isGrowthVersionCreationRequested(
       window.location.search,
     );
@@ -869,8 +840,7 @@ export default function HomeExperience({ initialLocale, featuredBooks, children 
     const handlePopState = () => {
       // A clean homepage URL is the canonical address for the growth-first entry.
       // This makes Back/Forward deterministic instead of reapplying the last saved preference.
-      const nextMode = syncCreationEntry();
-      window.localStorage.setItem(ENTRY_MODE_STORAGE_KEY, nextMode);
+      syncCreationEntry();
 
       const storyId = readStoryIdFromUrl();
       if (storyId) {
@@ -959,7 +929,7 @@ export default function HomeExperience({ initialLocale, featuredBooks, children 
     if (window.location.hash.startsWith(STORY_CREATION_FRAGMENT)) {
       document.getElementById("story-creation")?.scrollIntoView({ block: "start" });
     }
-  }, [creationEntryKey, entryMode]);
+  }, [creationEntryKey]);
 
   useEffect(() => {
     if (step !== "generating_text" || !activeTaskId) return;
@@ -1047,16 +1017,6 @@ export default function HomeExperience({ initialLocale, featuredBooks, children 
 
     document.title = homeSearchCopy(locale).title;
   }, [locale, result, step]);
-
-  function changeEntryMode(nextMode: EntryMode) {
-    if (nextMode === entryMode) {
-      return;
-    }
-
-    setEntryMode(nextMode);
-    window.localStorage.setItem(ENTRY_MODE_STORAGE_KEY, nextMode);
-    pushEntryModeUrl(nextMode);
-  }
 
   async function handleGenerate(formData: Record<string, unknown>) {
     const currentLocalUsage = readLocalFreeUsage();
@@ -1310,15 +1270,13 @@ export default function HomeExperience({ initialLocale, featuredBooks, children 
     <main
       lang={locale === "en" ? "en" : "zh-CN"}
       className={
-        step === "form" && entryMode !== "full"
+        step === "form"
           ? `minimal-page-shell${
               !personalizationEntry && !growthVersionPreset
                 ? " home-page-shell"
                 : ""
             }`
-          : step === "form" && entryMode === "full"
-            ? "page-shell full-creator-page-shell"
-            : "page-shell"
+          : "page-shell"
       }
     >
       {step === "form" ? (
@@ -1353,24 +1311,6 @@ export default function HomeExperience({ initialLocale, featuredBooks, children 
                 </Link>
               </div>
             </div>
-            <div className="home-header-mode-toggle" aria-label="创作模式">
-              <button
-                type="button"
-                className={entryMode !== "full" ? "active" : ""}
-                aria-pressed={entryMode !== "full"}
-                onClick={() => changeEntryMode("capture")}
-              >
-                {locale === "zh" ? "快速" : "Quick"}
-              </button>
-              <button
-                type="button"
-                className={entryMode === "full" ? "active" : ""}
-                aria-pressed={entryMode === "full"}
-                onClick={() => changeEntryMode("full")}
-              >
-                {locale === "zh" ? "完整" : "Full"}
-              </button>
-            </div>
             <nav className="home-primary-nav" aria-label="家庭故事平台">
               <Link href={localizedPath("/library", locale)}>
                 <BookOpenText aria-hidden="true" />
@@ -1390,165 +1330,106 @@ export default function HomeExperience({ initialLocale, featuredBooks, children 
         </header>
       ) : null}
 
-      {step === "form" && entryMode === "full" ? (
-        <section className="hero-shell">
-          <div className="hero-grid">
-            <div className="hero-copy">
-              <div className="hero-intro">
-                <span className="hero-badge">{text.badge(FREE_GENERATION_DAILY_LIMIT)}</span>
-                <p className="eyebrow">{text.eyebrow}</p>
-              </div>
-              <h1>
-                {text.headlinePrefix}
-                <span className="hero-emphasis hero-typewriter" aria-label={text.headlineEmphasis}>
-                  <span className="hero-typewriter-text" aria-hidden="true">
-                    {text.headlineEmphasis}
-                  </span>
-                  <span className="hero-typewriter-ghost" aria-hidden="true">
-                    {text.headlineEmphasis}
-                  </span>
-                </span>
-              </h1>
-              <p className="hero-lead">{text.lead}</p>
-              <p className="hero-description">{text.description}</p>
-              <p className="hero-timing-note">{text.timing}</p>
-              <ul className="hero-points">
-                {text.points.map((point, index) => (
-                  <li key={index}>{point(FREE_GENERATION_DAILY_LIMIT)}</li>
-                ))}
-              </ul>
-            </div>
-
-            <aside className="hero-panel">
-              {text.metrics.map((metric) => (
-                <div className="metric-card" key={metric.label}>
-                  <strong>{metric.value(FREE_GENERATION_DAILY_LIMIT)}</strong>
-                  <span>{metric.label}</span>
-                </div>
-              ))}
-            </aside>
-          </div>
-        </section>
-      ) : null}
-
       <section
         id="story-creation"
-        className={
-          step === "form" && entryMode !== "full"
-            ? "minimal-content-shell"
-            : "content-shell"
-        }
+        className={step === "form" ? "minimal-content-shell" : "content-shell"}
       >
         {step === "form" && error ? (
           <div className="error-banner">{error}</div>
         ) : null}
 
         {step === "form" ? (
-          entryMode !== "full" ? (
-            <>
-              {growthVersionIntentLoading ? (
-                <div className="growth-version-entry-loading" role="status">
-                  {locale === "zh"
-                    ? "正在读取这个本机成长时刻…"
-                    : "Loading this local Moment…"}
-                </div>
-              ) : (
-                !personalizationEntry && !growthVersionPreset ? (
-                  <section className="home-landing-grid" aria-label={locale === "zh" ? "StoryBloom 首页创作与阅读" : "Create and read with StoryBloom"}>
-                    <div className="home-creator-pane">
-                      <MinimalStoryEntry
-                        key={`${entryMode}:home:${creationEntryKey}`}
-                        locale={locale}
-                        freeGenerationLimit={FREE_GENERATION_DAILY_LIMIT}
-                        remainingFreeGenerations={remainingFreeGenerations}
-                        initialGrowthEnabled
-                        homeHero
-                        onSubmit={handleGenerate}
-                      />
-                    </div>
-
-                    <aside className="home-library-spotlight" aria-labelledby="home-library-title">
-                      <p className="home-library-kicker">
-                        <Plant aria-hidden="true" weight="fill" />
-                        <span>{locale === "zh" ? "今晚读一本" : "Read tonight"}</span>
-                        <Plant
-                          aria-hidden="true"
-                          className="home-library-kicker-leaf-reverse"
-                          weight="fill"
-                        />
-                      </p>
-                      <h2 id="home-library-title">
-                        {locale === "zh"
-                          ? "打开绘本馆，选一本就能听"
-                          : "Choose a book and start listening"}
-                      </h2>
-                      <p className="home-library-summary">
-                        {locale === "zh"
-                          ? "绘本馆三大系列 · 有声阅读 · 无需登录"
-                          : "Three library series · Narration · No sign-in"}
-                      </p>
-                      <div className="home-library-covers" aria-label={locale === "zh" ? "绘本馆系列推荐" : "Library series books"}>
-                        {featuredBooks.map((book, index) => (
-                          <Link
-                            key={book.href}
-                            href={book.href}
-                            className={`home-library-cover home-library-cover-${index + 1}`}
-                            aria-label={locale === "zh" ? `打开《${book.title}》` : `Open ${book.title}`}
-                          >
-                            <span className="home-library-cover-art">
-                              <Image
-                                className="home-library-cover-image"
-                                src={book.coverImage}
-                                alt={locale === "zh" ? `${book.seriesTitle}《${book.title}》封面` : `Cover of ${book.title}`}
-                                fill
-                                loading="eager"
-                                sizes={locale === "zh" ? "(max-width: 680px) 38vw, 220px" : "(max-width: 680px) 30vw, 180px"}
-                              />
-                            </span>
-                            <span className="home-library-cover-caption">
-                              <small style={{ color: book.accent }}>{book.seriesTitle}</small>
-                              <strong>{book.title}</strong>
-                            </span>
-                          </Link>
-                        ))}
-                      </div>
-                      <Link href={localizedPath("/library", locale)} className="home-library-link">
-                        {locale === "zh" ? "去绘本馆" : "Open library"}
-                        <ArrowRight aria-hidden="true" />
-                      </Link>
-                    </aside>
-                  </section>
-                ) : (
+          <>
+            {growthVersionIntentLoading ? (
+              <div className="growth-version-entry-loading" role="status">
+                {locale === "zh"
+                  ? "正在读取这个本机成长时刻…"
+                  : "Loading this local Moment…"}
+              </div>
+            ) : !personalizationEntry && !growthVersionPreset ? (
+              <section className="home-landing-grid" aria-label={locale === "zh" ? "StoryBloom 首页创作与阅读" : "Create and read with StoryBloom"}>
+                <div className="home-creator-pane">
                   <MinimalStoryEntry
-                    key={`${entryMode}:${growthVersionPreset?.targetMomentId || "new"}:${creationEntryKey}`}
+                    key={`capture:home:${creationEntryKey}`}
                     locale={locale}
                     freeGenerationLimit={FREE_GENERATION_DAILY_LIMIT}
                     remainingFreeGenerations={remainingFreeGenerations}
                     initialGrowthEnabled
-                    initialGrowthVersion={growthVersionPreset || undefined}
+                    homeHero
                     onSubmit={handleGenerate}
                   />
-                )
-              )}
-              {growthVersionIntentError ? (
-                <div className="error-banner" role="alert">
-                  {growthVersionIntentError} <Link href="/me">返回成长书架</Link>
                 </div>
-              ) : null}
-              {historyPanel}
-              {!personalizationEntry && !growthVersionPreset && !growthVersionIntentLoading ? children : null}
-            </>
-          ) : (
-            <>
-              <StoryForm
+
+                <aside className="home-library-spotlight" aria-labelledby="home-library-title">
+                  <p className="home-library-kicker">
+                    <Plant aria-hidden="true" weight="fill" />
+                    <span>{locale === "zh" ? "今晚读一本" : "Read tonight"}</span>
+                    <Plant
+                      aria-hidden="true"
+                      className="home-library-kicker-leaf-reverse"
+                      weight="fill"
+                    />
+                  </p>
+                  <h2 id="home-library-title">
+                    {locale === "zh"
+                      ? "打开绘本馆，选一本就能听"
+                      : "Choose a book and start listening"}
+                  </h2>
+                  <p className="home-library-summary">
+                    {locale === "zh"
+                      ? "绘本馆三大系列 · 有声阅读 · 无需登录"
+                      : "Three library series · Narration · No sign-in"}
+                  </p>
+                  <div className="home-library-covers" aria-label={locale === "zh" ? "绘本馆系列推荐" : "Library series books"}>
+                    {featuredBooks.map((book, index) => (
+                      <Link
+                        key={book.href}
+                        href={book.href}
+                        className={`home-library-cover home-library-cover-${index + 1}`}
+                        aria-label={locale === "zh" ? `打开《${book.title}》` : `Open ${book.title}`}
+                      >
+                        <span className="home-library-cover-art">
+                          <Image
+                            className="home-library-cover-image"
+                            src={book.coverImage}
+                            alt={locale === "zh" ? `${book.seriesTitle}《${book.title}》封面` : `Cover of ${book.title}`}
+                            fill
+                            loading="eager"
+                            sizes={locale === "zh" ? "(max-width: 680px) 38vw, 220px" : "(max-width: 680px) 30vw, 180px"}
+                          />
+                        </span>
+                        <span className="home-library-cover-caption">
+                          <small style={{ color: book.accent }}>{book.seriesTitle}</small>
+                          <strong>{book.title}</strong>
+                        </span>
+                      </Link>
+                    ))}
+                  </div>
+                  <Link href={localizedPath("/library", locale)} className="home-library-link">
+                    {locale === "zh" ? "去绘本馆" : "Open library"}
+                    <ArrowRight aria-hidden="true" />
+                  </Link>
+                </aside>
+              </section>
+            ) : (
+              <MinimalStoryEntry
+                key={`capture:${growthVersionPreset?.targetMomentId || "new"}:${creationEntryKey}`}
                 locale={locale}
                 freeGenerationLimit={FREE_GENERATION_DAILY_LIMIT}
                 remainingFreeGenerations={remainingFreeGenerations}
+                initialGrowthEnabled
+                initialGrowthVersion={growthVersionPreset || undefined}
                 onSubmit={handleGenerate}
               />
-              {historyPanel}
-            </>
-          )
+            )}
+            {growthVersionIntentError ? (
+              <div className="error-banner" role="alert">
+                {growthVersionIntentError} <Link href="/me">返回成长书架</Link>
+              </div>
+            ) : null}
+            {historyPanel}
+            {!personalizationEntry && !growthVersionPreset && !growthVersionIntentLoading ? children : null}
+          </>
         ) : null}
 
         {step === "submitting" || step === "generating_text" ? (

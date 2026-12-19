@@ -30,7 +30,7 @@ describe("family story platform navigation", () => {
     expect(starters).not.toContain("home-starter-pager");
     expect(starters).not.toContain("home-starter-dot");
     expect(starters).not.toContain("home-starter-rotation");
-    expect(home).toContain("home-header-mode-toggle");
+    expect(home).not.toContain("home-header-mode-toggle");
     expect(creation).toContain("生成绘本并保存为成长记录");
     expect(creation).toContain('role="switch"');
     expect(creation).not.toContain("minimal-home-growth-option");

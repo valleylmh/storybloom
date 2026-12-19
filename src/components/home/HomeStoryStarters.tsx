@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState, type KeyboardEvent, type RefObject, type UIEvent } from "react";
+import { useEffect, useRef, useState, type CSSProperties, type KeyboardEvent, type RefObject, type UIEvent } from "react";
 import {
   Backpack, Bank, Bicycle, Cake, CookingPot, EnvelopeSimple, Handshake, HeartStraight,
   Leaf, MoonStars, PawPrint, Tent, Train, TShirt, Users,
@@ -17,8 +17,9 @@ const groupCount = HOME_STORY_STARTER_GROUPS.length;
 
 function scrollToGroup(track: HTMLDivElement | null, group: number) {
   if (!track || !track.clientWidth) return;
-  const left = group * track.clientWidth;
-  const nearby = Math.abs(track.scrollLeft - left) <= track.clientWidth + 1;
+  const maxScroll = Math.max(0, track.scrollWidth - track.clientWidth);
+  const left = groupCount > 1 ? Math.round((group / (groupCount - 1)) * maxScroll) : 0;
+  const nearby = Math.abs(track.scrollLeft - left) <= track.clientWidth * 1.35 + 1;
   const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
   track.scrollTo({ left, behavior: nearby && !reducedMotion ? "smooth" : "auto" });
 }
@@ -26,7 +27,7 @@ function scrollToGroup(track: HTMLDivElement | null, group: number) {
 type Props = {
   locale: SiteLocale;
   idea: string;
-  inputRef: RefObject<HTMLInputElement>;
+  inputRef: RefObject<HTMLTextAreaElement | HTMLInputElement | null>;
   onUse: (example: string) => void;
   group: number;
   onGroupChange: (group: number) => void;
@@ -38,17 +39,36 @@ export default function HomeStoryStarters({ locale, idea, inputRef, onUse, group
   const [allowMotion, setAllowMotion] = useState(false);
   const [hovering, setHovering] = useState(false);
   const [focusWithin, setFocusWithin] = useState(false);
+  const [scrollProgress, setScrollProgress] = useState(0);
+  const [canScrollLeft, setCanScrollLeft] = useState(false);
+  const [canScrollRight, setCanScrollRight] = useState(true);
   const trackRef = useRef<HTMLDivElement>(null);
   const [preview, setPreview] = useState<string | null>(null);
   const lastInserted = useRef<string | null>(null);
   const zh = locale === "zh";
+
+  function syncScrollMetrics(track: HTMLDivElement | null) {
+    if (!track) return;
+    const maxScroll = Math.max(0, track.scrollWidth - track.clientWidth);
+    const nextProgress = maxScroll > 0 ? Math.max(0, Math.min(1, track.scrollLeft / maxScroll)) : 0;
+    setScrollProgress(nextProgress);
+    setCanScrollLeft(track.scrollLeft > 6);
+    setCanScrollRight(maxScroll > 6 && track.scrollLeft < maxScroll - 6);
+  }
+
   useEffect(() => {
     setInteractive(true);
     const media = window.matchMedia("(prefers-reduced-motion: reduce)");
     const syncPreference = () => setAllowMotion(!media.matches);
     syncPreference();
     media.addEventListener("change", syncPreference);
-    return () => media.removeEventListener("change", syncPreference);
+    const handleResize = () => syncScrollMetrics(trackRef.current);
+    handleResize();
+    window.addEventListener("resize", handleResize);
+    return () => {
+      media.removeEventListener("change", syncPreference);
+      window.removeEventListener("resize", handleResize);
+    };
   }, []);
   const editingDraft = editing || idea.length > 0 || preview !== null;
   const canRotate = allowMotion && !hovering && !focusWithin && !editingDraft;
@@ -87,7 +107,10 @@ export default function HomeStoryStarters({ locale, idea, inputRef, onUse, group
   function handleScroll(event: UIEvent<HTMLDivElement>) {
     const track = event.currentTarget;
     if (!track.clientWidth) return;
-    const next = Math.max(0, Math.min(groupCount - 1, Math.round(track.scrollLeft / track.clientWidth)));
+    syncScrollMetrics(track);
+    const maxScroll = Math.max(0, track.scrollWidth - track.clientWidth);
+    const ratio = maxScroll > 0 ? Math.max(0, Math.min(1, track.scrollLeft / maxScroll)) : 0;
+    const next = Math.max(0, Math.min(groupCount - 1, Math.round(ratio * (groupCount - 1))));
     if (next === group) return;
 
     setPreview(null);
@@ -106,37 +129,48 @@ export default function HomeStoryStarters({ locale, idea, inputRef, onUse, group
   return (
     <div className="home-story-starters" role="group" aria-label={zh ? "故事情景" : "Story starters"}
       aria-roledescription={zh ? "轮播" : "carousel"}>
-      <div className="home-starter-track" id="home-starter-track" ref={trackRef}
-        onPointerEnter={(event) => setHovering(event.pointerType === "mouse")}
-        onPointerLeave={() => setHovering(false)}
-        onFocus={() => setFocusWithin(true)}
-        onBlur={(event) => {
-          if (!event.currentTarget.contains(event.relatedTarget as Node | null)) {
-            setFocusWithin(false);
-          }
-        }}
-        onScroll={handleScroll}
-        onKeyDown={handleArrowKey}
+      <div
+        className="home-starter-viewport"
+        data-can-scroll-left={canScrollLeft ? "true" : "false"}
+        data-can-scroll-right={canScrollRight ? "true" : "false"}
       >
-        {HOME_STORY_STARTER_GROUPS.map((starters, index) => (
-          <div key={starters[0].id} className="home-starter-choices" role="group"
-            aria-label={zh ? `第 ${index + 1} 组` : `Group ${index + 1}`}
-            aria-hidden={index !== group || undefined}>
-            {starters.map((starter) => {
-              const Icon = STARTER_ICONS[starter.id];
-              const copy = starter[locale];
-              return (
-                <button key={starter.id} type="button" disabled={!interactive}
-                  tabIndex={index === group ? 0 : -1}
-                  onClick={() => choose(copy.idea)} aria-controls="home-story-idea"
-                  data-selected={preview === copy.idea || idea === copy.idea || undefined}>
-                  <Icon aria-hidden="true" />
-                  {copy.label}
-                </button>
-              );
-            })}
-          </div>
-        ))}
+        <div className="home-starter-track" id="home-starter-track" ref={trackRef}
+          onPointerEnter={(event) => setHovering(event.pointerType === "mouse")}
+          onPointerLeave={() => setHovering(false)}
+          onFocus={() => setFocusWithin(true)}
+          onBlur={(event) => {
+            if (!event.currentTarget.contains(event.relatedTarget as Node | null)) {
+              setFocusWithin(false);
+            }
+          }}
+          onScroll={handleScroll}
+          onKeyDown={handleArrowKey}
+        >
+          {HOME_STORY_STARTER_GROUPS.map((starters, index) => (
+            <div key={starters[0].id} className="home-starter-choices" role="group"
+              aria-label={zh ? `第 ${index + 1} 组` : `Group ${index + 1}`}>
+              {starters.map((starter) => {
+                const Icon = STARTER_ICONS[starter.id];
+                const copy = starter[locale];
+                return (
+                  <button key={starter.id} type="button" disabled={!interactive}
+                    onClick={() => choose(copy.idea)} aria-controls="home-story-idea"
+                    data-selected={preview === copy.idea || idea === copy.idea || undefined}>
+                    <Icon aria-hidden="true" />
+                    {copy.label}
+                  </button>
+                );
+              })}
+            </div>
+          ))}
+        </div>
+      </div>
+      <div
+        className="home-starter-scroll-bar"
+        aria-hidden="true"
+        style={{ "--starter-progress": scrollProgress } as CSSProperties}
+      >
+        <span className="home-starter-scroll-thumb" />
       </div>
       {preview && (
         <div className="home-starter-preview">

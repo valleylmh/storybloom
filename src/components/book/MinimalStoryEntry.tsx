@@ -499,7 +499,7 @@ export default function MinimalStoryEntry({
   const [promptIndex, setPromptIndex] = useState(0);
   const [homePrompt, setHomePrompt] = useState({ group: 0, hint: 0 });
   const [idea, setIdea] = useState(initialGrowthDraft?.idea || "");
-  const ideaInputRef = useRef<HTMLInputElement>(null);
+  const ideaInputRef = useRef<HTMLTextAreaElement>(null);
   const [ideaFocused, setIdeaFocused] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
@@ -798,8 +798,18 @@ export default function MinimalStoryEntry({
 
     widgetIdRef.current = window.turnstile.render(turnstileContainerRef.current, {
       sitekey: TURNSTILE_SITE_KEY,
-      callback: setTurnstileToken,
-      "expired-callback": () => setTurnstileToken(""),
+      callback: (token: string) => {
+        setTurnstileToken(token);
+        setIdentityError((prev) =>
+          prev.includes("安全验证") || prev.includes("security") ? "" : prev,
+        );
+      },
+      "expired-callback": () => {
+        setTurnstileToken("");
+        if (widgetIdRef.current && window.turnstile) {
+          window.turnstile.reset(widgetIdRef.current);
+        }
+      },
       "error-callback": () => setTurnstileToken(""),
     });
 
@@ -1319,6 +1329,7 @@ export default function MinimalStoryEntry({
     }
     setSubmitting(true);
     setMessage(null);
+    let generateRequestSent = false;
     try {
       if (personalizationDraft && anchorConfirmation) {
         const updated = updatePersonalizationDraft(personalizationDraft.id, {
@@ -1328,6 +1339,7 @@ export default function MinimalStoryEntry({
         });
         if (updated) setPersonalizationDraft(updated);
       }
+      generateRequestSent = true;
       await onSubmit({
         childName: childName.trim() || (locale === "zh" ? "我" : "I"),
         narrativePerspective: growthEnabled ? "third-person" : "first-person",
@@ -1370,7 +1382,9 @@ export default function MinimalStoryEntry({
       window.localStorage.removeItem(PENDING_IDENTITY_KEY);
     } finally {
       setSubmitting(false);
-      if (widgetIdRef.current && window.turnstile) {
+      // Only reset the single-use Turnstile token when `/api/generate` was actually
+      // invoked; local validation failures must NOT wipe an unspent token.
+      if (generateRequestSent && widgetIdRef.current && window.turnstile) {
         window.turnstile.reset(widgetIdRef.current);
         setTurnstileToken("");
       }
@@ -1379,10 +1393,13 @@ export default function MinimalStoryEntry({
 
   async function handleCastConfirm(result: StoryCastConfirmResult) {
     if (turnstileEnabled && !turnstileToken) {
+      if (widgetIdRef.current && window.turnstile) {
+        window.turnstile.reset(widgetIdRef.current);
+      }
       setIdentityError(
         locale === "zh"
-          ? "登录后请先关闭弹窗完成安全验证，再重新点击生成。人物信息已经保留。"
-          : "Close this dialog, complete the security check, then create again. Your character details are saved.",
+          ? "安全验证正在自动刷新，请等待 1–2 秒后重试；若仍未通过请关闭弹窗完成验证（人物信息已保留）。"
+          : "Security check is refreshing—please retry in 1–2 seconds, or close this dialog to verify (your cast is kept).",
       );
       return;
     }
@@ -1390,6 +1407,7 @@ export default function MinimalStoryEntry({
     setIdentityError("");
     setSubmitting(true);
     setMessage(null);
+    let generateRequestSent = false;
 
     try {
       const nextFamilyIds = [...result.selectedFamilyCharacterIds];
@@ -1478,6 +1496,7 @@ export default function MinimalStoryEntry({
       }
 
       const preset = result.presetReference;
+      generateRequestSent = true;
       await onSubmit({
         childName: result.protagonistName,
         narrativePerspective: result.growthEnabled ? "third-person" : "first-person",
@@ -1528,7 +1547,9 @@ export default function MinimalStoryEntry({
       );
     } finally {
       setSubmitting(false);
-      if (widgetIdRef.current && window.turnstile) {
+      // Only reset the single-use Turnstile token when `/api/generate` was actually
+      // invoked; local validation failures must NOT wipe an unspent token.
+      if (generateRequestSent && widgetIdRef.current && window.turnstile) {
         window.turnstile.reset(widgetIdRef.current);
         setTurnstileToken("");
       }
@@ -1859,6 +1880,20 @@ export default function MinimalStoryEntry({
     if (message === text.empty) setMessage(null);
   }
 
+  useEffect(() => {
+    const el = ideaInputRef.current;
+    if (!el) return;
+    if (!idea) {
+      el.style.height = "";
+      el.style.overflowY = "hidden";
+      return;
+    }
+    el.style.height = "auto";
+    const nextHeight = Math.min(el.scrollHeight, 120);
+    el.style.height = `${nextHeight}px`;
+    el.style.overflowY = el.scrollHeight > 120 ? "auto" : "hidden";
+  }, [idea]);
+
   return (
     <section
       className={`minimal-entry${homeHero ? " minimal-entry-home" : ""}`}
@@ -1958,12 +1993,24 @@ export default function MinimalStoryEntry({
 
       <form className="story-search" onSubmit={handleGenerate}>
         {homeHero ? null : <span className="story-search-icon" aria-hidden="true">⌁</span>}
-        <input
+        <textarea
           ref={ideaInputRef}
           id={homeHero ? "home-story-idea" : undefined}
+          rows={1}
+          enterKeyHint="send"
           value={idea}
           readOnly={creatingGrowthVersion}
           onChange={(event) => changeIdea(event.target.value)}
+          onKeyDown={(event) => {
+            if (
+              event.key === "Enter" &&
+              !event.shiftKey &&
+              !event.nativeEvent.isComposing
+            ) {
+              event.preventDefault();
+              event.currentTarget.form?.requestSubmit();
+            }
+          }}
           onFocus={homeHero ? () => setIdeaFocused(true) : undefined}
           onBlur={homeHero ? () => setIdeaFocused(false) : undefined}
           placeholder={homeHero
@@ -2503,6 +2550,13 @@ export default function MinimalStoryEntry({
           initialLanguage={locale === "zh" ? "zh-en" : "en-zh"}
           submitting={submitting}
           externalError={identityError}
+          turnstilePending={turnstileEnabled && !turnstileToken}
+          onClearExternalError={() => setIdentityError("")}
+          onRetryTurnstile={() => {
+            if (widgetIdRef.current && window.turnstile) {
+              window.turnstile.reset(widgetIdRef.current);
+            }
+          }}
           onClose={() => setIdentityOpen(false)}
           onLoginClick={(event) =>
             openLoginModalFromLink(event, openLoginModal, {
@@ -2511,6 +2565,17 @@ export default function MinimalStoryEntry({
             })
           }
           onUseFirstPerson={() => {
+            if (turnstileEnabled && !turnstileToken) {
+              if (widgetIdRef.current && window.turnstile) {
+                window.turnstile.reset(widgetIdRef.current);
+              }
+              setIdentityError(
+                locale === "zh"
+                  ? "安全验证正在自动刷新，请等待 1–2 秒后重试；若仍未通过请关闭弹窗完成验证。"
+                  : "Security check is refreshing—please retry in 1–2 seconds, or close this dialog to verify.",
+              );
+              return;
+            }
             setGrowthEnabled(false);
             setGrowthFactsConfirmed(false);
             setGrowthError("");
@@ -2532,8 +2597,20 @@ export default function MinimalStoryEntry({
                 setIdentityOpen(false);
                 setIdentityPhase("confirm");
                 window.localStorage.removeItem(PENDING_IDENTITY_KEY);
+              } catch (error) {
+                setIdentityError(
+                  error instanceof Error
+                    ? error.message
+                    : locale === "zh"
+                      ? "提交失败，请稍后重试。"
+                      : "Failed to start generation. Please try again.",
+                );
               } finally {
                 setSubmitting(false);
+                if (widgetIdRef.current && window.turnstile) {
+                  window.turnstile.reset(widgetIdRef.current);
+                  setTurnstileToken("");
+                }
               }
             })();
           }}

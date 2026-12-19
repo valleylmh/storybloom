@@ -15,6 +15,7 @@ import {
   SpinnerGap,
   UploadSimple,
   User,
+  WarningCircle,
   X,
 } from "@phosphor-icons/react";
 import { preparePrivateImage } from "@/lib/client-images";
@@ -179,6 +180,59 @@ function relationToKind(relation: string): StoryEntityKind {
   return "person";
 }
 
+function isChildRelation(relation: string): boolean {
+  const normalized = normalizeCharacterName(relation);
+  return (
+    normalized === "孩子" ||
+    normalized === "儿子" ||
+    normalized === "女儿" ||
+    normalized === "宝宝" ||
+    normalized === "小朋友" ||
+    normalized === "child" ||
+    normalized === "kid" ||
+    normalized === "son" ||
+    normalized === "daughter"
+  );
+}
+
+function isRelationCompatibleWithChoice(
+  relation: string,
+  kind: StoryEntityKind,
+  choice: CastFamilyChoice,
+): boolean {
+  if (kind === "object" || kind === "scene") return false;
+  const choiceIsPet = choice.kind === "pet" || choice.relationship === "宠物";
+  if (kind === "pet") return choiceIsPet;
+  if (choiceIsPet) return false;
+  if (isChildRelation(relation)) return isChildRelation(choice.relationship);
+  return normalizeCharacterName(choice.relationship) === normalizeCharacterName(relation);
+}
+
+function findAutoChoiceForRelation(
+  relation: string,
+  kind: StoryEntityKind,
+  currentName: string,
+  choices: CastFamilyChoice[],
+  usedOtherIds: Set<string>,
+): CastFamilyChoice | undefined {
+  if (kind === "object" || kind === "scene" || choices.length === 0) return undefined;
+  const candidates = choices.filter(
+    (choice) =>
+      !usedOtherIds.has(choice.id) &&
+      isRelationCompatibleWithChoice(relation, kind, choice),
+  );
+  if (candidates.length === 0) return undefined;
+  const normalizedCurrent = normalizeCharacterName(currentName);
+  if (normalizedCurrent) {
+    const byName = candidates.find(
+      (choice) => normalizeCharacterName(choice.display_name) === normalizedCurrent,
+    );
+    if (byName) return byName;
+  }
+  if (candidates.length === 1) return candidates[0];
+  return undefined;
+}
+
 function getChoicePhotoPath(choice: CastFamilyChoice) {
   if (choice.cartoonize !== false && choice.canonical_photo_path) {
     return choice.canonical_photo_path;
@@ -257,6 +311,9 @@ export default function StoryCastDialog({
   initialPageCount = 8,
   submitting,
   externalError,
+  turnstilePending = false,
+  onClearExternalError,
+  onRetryTurnstile,
   onClose,
   onLoginClick,
   onUseFirstPerson,
@@ -275,6 +332,9 @@ export default function StoryCastDialog({
   initialPageCount?: number;
   submitting: boolean;
   externalError?: string;
+  turnstilePending?: boolean;
+  onClearExternalError?: () => void;
+  onRetryTurnstile?: () => void;
   onClose: () => void;
   onLoginClick: (event: React.MouseEvent<HTMLAnchorElement>) => void;
   onUseFirstPerson: () => void;
@@ -377,7 +437,64 @@ export default function StoryCastDialog({
   function updateSlot(id: string, updater: (slot: CastSlot) => CastSlot) {
     userTouchedRef.current = true;
     setLocalError("");
+    onClearExternalError?.();
     setSlots((current) => current.map((slot) => (slot.id === id ? updater(slot) : slot)));
+  }
+
+  function applyRelationChange(slotId: string, nextRelation: string) {
+    userTouchedRef.current = true;
+    setLocalError("");
+    onClearExternalError?.();
+    setSlots((current) => {
+      const usedOtherIds = new Set(
+        current
+          .filter((item) => item.id !== slotId && item.familyCharacterId)
+          .map((item) => item.familyCharacterId),
+      );
+      return current.map((slot) => {
+        if (slot.id !== slotId) return slot;
+        const nextKind = relationToKind(nextRelation);
+        const existingChoice = slot.familyCharacterId
+          ? familyChoices.find((choice) => choice.id === slot.familyCharacterId)
+          : undefined;
+        const stillCompatible =
+          existingChoice &&
+          isRelationCompatibleWithChoice(nextRelation, nextKind, existingChoice);
+        if (stillCompatible) {
+          return {
+            ...slot,
+            relation: nextRelation,
+            kind: nextKind,
+          };
+        }
+
+        // Current linked character no longer matches the newly selected role:
+        // auto-link a matching family character (updating name & left avatar),
+        // or clear the stale link so the old character's photo disappears immediately.
+        const autoMatch = findAutoChoiceForRelation(
+          nextRelation,
+          nextKind,
+          slot.name,
+          familyChoices,
+          usedOtherIds,
+        );
+        const shouldReplaceName =
+          Boolean(autoMatch) &&
+          (!slot.name.trim() ||
+            (existingChoice &&
+              normalizeCharacterName(slot.name) ===
+                normalizeCharacterName(existingChoice.display_name)) ||
+            normalizeCharacterName(slot.name) === normalizeCharacterName(slot.relation));
+        return {
+          ...slot,
+          relation: nextRelation,
+          kind: nextKind,
+          familyCharacterId: autoMatch?.id || "",
+          name: shouldReplaceName && autoMatch ? autoMatch.display_name : slot.name,
+          presetId: autoMatch ? "" : slot.presetId,
+        };
+      });
+    });
   }
 
   function addSlot(kind: StoryEntityKind) {
@@ -523,6 +640,11 @@ export default function StoryCastDialog({
   }
 
   const protagonist = slots[0];
+  const protagonistNeedsChildForGrowth =
+    showGrowthOption &&
+    growthEnabled &&
+    Boolean(protagonist) &&
+    !isChildRelation(protagonist.relation);
   const namedCount = slots.filter(slot => slot.name.trim()).length;
   const anyAnalyzing = slots.some((slot) => slot.uploadStatus === "analyzing");
   const needsGuardianConsent =
@@ -542,11 +664,30 @@ export default function StoryCastDialog({
       setLocalError(t("请先填写故事主角的名字。", "Please enter the main character's name."));
       return;
     }
+    if (protagonistNeedsChildForGrowth) {
+      setLocalError(
+        t(
+          "保存为成长记录时，主角身份需要是「孩子」；可直接切换为孩子，或关闭成长记录仅生成绘本。",
+          "Moments require a Child protagonist. Switch the main role to Child, or turn off Moments to create a storybook only.",
+        ),
+      );
+      return;
+    }
     if (needsGuardianConsent && !guardianConsent) {
       setLocalError(
         t(
           "保存人物照片到家庭角色库前，请先勾选监护人 / 本人授权确认。",
           "Please confirm guardian/subject consent before saving a person's photo.",
+        ),
+      );
+      return;
+    }
+    if (turnstilePending) {
+      onRetryTurnstile?.();
+      setLocalError(
+        t(
+          "安全验证正在自动刷新，请等待 1–2 秒后重试；若仍未通过可关闭弹窗完成验证。",
+          "Refreshing security verification—please tap Confirm again in 1–2 seconds, or close this dialog to verify.",
         ),
       );
       return;
@@ -768,12 +909,38 @@ export default function StoryCastDialog({
                                 ? t("主角名字，如：童童", "Main character name")
                                 : t("人物称呼，如：爸爸、妈妈", "Character name")
                       }
-                      onChange={(event) =>
-                        updateSlot(slot.id, (current) => ({
-                          ...current,
-                          name: event.target.value,
-                        }))
-                      }
+                      onChange={(event) => {
+                        const nextName = event.target.value;
+                        const normalizedNext = normalizeCharacterName(nextName);
+                        updateSlot(slot.id, (current) => {
+                          const existingChoice = current.familyCharacterId
+                            ? familyChoices.find((c) => c.id === current.familyCharacterId)
+                            : undefined;
+                          const stillMatchesExisting =
+                            existingChoice &&
+                            normalizeCharacterName(existingChoice.display_name) === normalizedNext;
+                          const exactMatch =
+                            !stillMatchesExisting &&
+                            normalizedNext &&
+                            current.kind !== "object" &&
+                            current.kind !== "scene"
+                              ? familyChoices.find(
+                                  (c) =>
+                                    normalizeCharacterName(c.display_name) === normalizedNext &&
+                                    ((current.kind === "pet") ===
+                                      (c.kind === "pet" || c.relationship === "宠物")),
+                                )
+                              : undefined;
+                          return {
+                            ...current,
+                            name: nextName,
+                            familyCharacterId: stillMatchesExisting
+                              ? current.familyCharacterId
+                              : exactMatch?.id || "",
+                            relation: exactMatch ? exactMatch.relationship : current.relation,
+                          };
+                        });
+                      }}
                     />
 
                     <select
@@ -781,19 +948,9 @@ export default function StoryCastDialog({
                       value={slot.relation}
                       disabled={submitting}
                       aria-label={t("角色类型", "Role")}
-                      onChange={(event) => {
-                        const nextRelation = event.target.value;
-                        const nextKind = relationToKind(nextRelation);
-                        updateSlot(slot.id, (current) => ({
-                          ...current,
-                          relation: nextRelation,
-                          kind: nextKind,
-                          familyCharacterId:
-                            nextKind === "object" || nextKind === "scene"
-                              ? ""
-                              : current.familyCharacterId,
-                        }));
-                      }}
+                      onChange={(event) =>
+                        applyRelationChange(slot.id, event.target.value)
+                      }
                     >
                       {normalizedRelations.map((rel) => (
                         <option key={rel} value={rel}>
@@ -1112,19 +1269,50 @@ export default function StoryCastDialog({
                 className={styles.switch}
                 aria-checked={growthEnabled}
                 aria-label={t("同时生成绘本并保存为成长记录", "Save as a Moment")}
-                onClick={() => setGrowthEnabled((v) => !v)}
+                onClick={() => {
+                  setLocalError("");
+                  onClearExternalError?.();
+                  setGrowthEnabled((v) => !v);
+                }}
               >
                 <span aria-hidden="true" />
               </button>
             </div>
           )}
-
-          {localError || externalError ? (
-            <p className={styles.errorBanner} role="alert">
-              {localError || externalError}
-            </p>
-          ) : null}
         </div>
+
+        {localError || externalError ? (
+          <div className={styles.errorDock} role="alert">
+            <div className={styles.errorBanner}>
+              <WarningCircle size={17} weight="fill" className={styles.errorIcon} aria-hidden="true" />
+              <span>{localError || externalError}</span>
+            </div>
+            {protagonistNeedsChildForGrowth && protagonist ? (
+              <div className={styles.errorQuickActions}>
+                <button
+                  type="button"
+                  className={styles.errorQuickBtn}
+                  onClick={() =>
+                    applyRelationChange(protagonist.id, en ? "Child" : "孩子")
+                  }
+                >
+                  {t("将主角设为孩子", "Set main role to Child")}
+                </button>
+                <button
+                  type="button"
+                  className={styles.errorQuickBtnGhost}
+                  onClick={() => {
+                    setGrowthEnabled(false);
+                    setLocalError("");
+                    onClearExternalError?.();
+                  }}
+                >
+                  {t("仅生成绘本（不存成长）", "Storybook only")}
+                </button>
+              </div>
+            ) : null}
+          </div>
+        ) : null}
 
         <footer className={styles.footer}>
           <button
