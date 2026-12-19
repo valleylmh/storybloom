@@ -2564,7 +2564,7 @@ export default function MinimalStoryEntry({
               variant: "family",
             })
           }
-          onUseFirstPerson={() => {
+          onUseFirstPerson={(options) => {
             if (turnstileEnabled && !turnstileToken) {
               if (widgetIdRef.current && window.turnstile) {
                 window.turnstile.reset(widgetIdRef.current);
@@ -2582,15 +2582,23 @@ export default function MinimalStoryEntry({
             setIdentityError("");
             void (async () => {
               setSubmitting(true);
+              let generateRequestSent = false;
               try {
+                generateRequestSent = true;
                 await onSubmit({
                   childName: locale === "zh" ? "我" : "I",
                   narrativePerspective: "first-person",
-                  ageGroup: "4-5",
+                  ageGroup: options.ageGroup,
+                  favoriteToy: options.favoriteToy || undefined,
                   theme: "custom",
                   customTheme: pendingIdea,
-                  style: continuationStyle || "watercolor",
-                  language: locale === "zh" ? "zh-en" : "en-zh",
+                  style: options.style,
+                  language: options.language,
+                  pageCount: options.pageCount,
+                  storyReferences:
+                    options.storyReferences.length > 0
+                      ? options.storyReferences
+                      : undefined,
                   supabaseAccessToken: familyAccessToken || undefined,
                   turnstileToken: turnstileEnabled ? turnstileToken : undefined,
                 });
@@ -2607,7 +2615,7 @@ export default function MinimalStoryEntry({
                 );
               } finally {
                 setSubmitting(false);
-                if (widgetIdRef.current && window.turnstile) {
+                if (generateRequestSent && widgetIdRef.current && window.turnstile) {
                   window.turnstile.reset(widgetIdRef.current);
                   setTurnstileToken("");
                 }

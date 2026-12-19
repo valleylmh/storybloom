@@ -39,6 +39,7 @@ type Props = WorkspaceControls & {
   onRetry?: (n: number) => void;
   quality?: { checked: number; warning: number; total: number } | null;
   draft?: StoryDraft;
+  expectedPages?: number;
   title?: string;
   book?: GenerateResponse;
   onBack?: () => void;
@@ -62,7 +63,7 @@ const pageNumber = (n: number) => String(n).padStart(2, "0");
 function currentRevision(page: StoryPage) { return page.editRevision ?? 0; }
 
 export default function StoryWorkbench({
-  book, draft, title, locale, selected, onSelect, paused, onPause, timing, saveState, onBack, onChange,
+  book, draft, expectedPages, title, locale, selected, onSelect, paused, onPause, timing, saveState, onBack, onChange,
   onHolds, enqueueArtwork, redrawRef, growth, quality, onDesign, onTool, onRetry,
 }: Props) {
   const t = (zh: string, en: string) => locale === "zh" ? zh : en;
@@ -76,7 +77,11 @@ export default function StoryWorkbench({
   const [kind, setKind] = useState<"rewrite" | "redraw">("redraw");
   const [reading, setReading] = useState(false);
   const [initialLanguage, setInitialLanguage] = useState<CopyLanguage>();
-  const totalPages = book?.pages.length ?? draft?.totalPages ?? Math.max(8, draft?.pages.length ?? 0);
+  const totalPages =
+    book?.pages.length ??
+    draft?.totalPages ??
+    expectedPages ??
+    Math.max(8, draft?.pages.length ?? 0);
   const backCover = totalPages + 1;
   const numbers = useMemo(() => Array.from({ length: totalPages }, (_, i) => i + 1), [totalPages]);
   const [board, setBoard] = useState<number | null>(null);

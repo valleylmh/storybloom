@@ -79,6 +79,15 @@ export type StoryCastConfirmResult = {
   growthEnabled: boolean;
 };
 
+export type StoryCastFirstPersonOptions = {
+  style: IllustrationStyle;
+  ageGroup: AgeGroup;
+  language: Language;
+  pageCount: number;
+  storyReferences: StoryReferencePayload[];
+  favoriteToy?: string;
+};
+
 type CastSlot = {
   id: string;
   name: string;
@@ -337,7 +346,7 @@ export default function StoryCastDialog({
   onRetryTurnstile?: () => void;
   onClose: () => void;
   onLoginClick: (event: React.MouseEvent<HTMLAnchorElement>) => void;
-  onUseFirstPerson: () => void;
+  onUseFirstPerson: (options: StoryCastFirstPersonOptions) => void;
   onConfirm: (result: StoryCastConfirmResult) => Promise<void> | void;
 }) {
   const en = locale === "en";
@@ -656,6 +665,39 @@ export default function StoryCastDialog({
         Boolean(slot.file) &&
         !slot.familyCharacterId,
     );
+
+  function handleUseFirstPerson() {
+    if (submitting || anyAnalyzing) return;
+    const storyReferences: StoryReferencePayload[] = [];
+    let favoriteToy: string | undefined;
+    for (const slot of slots) {
+      if (slot.isProtagonist) continue;
+      const name = slot.name.trim();
+      if (!name) continue;
+      if (slot.kind === "object" && !favoriteToy) {
+        favoriteToy = name;
+      }
+      if (slot.referenceToken || slot.appearancePrompt) {
+        storyReferences.push({
+          id: slot.id,
+          name,
+          relation: slot.relation,
+          kind: slot.kind,
+          appearance: slot.appearancePrompt || undefined,
+          storyReferenceToken: slot.referenceToken || undefined,
+          isProtagonist: false,
+        });
+      }
+    }
+    onUseFirstPerson({
+      style,
+      ageGroup,
+      language,
+      pageCount,
+      storyReferences,
+      favoriteToy,
+    });
+  }
 
   async function handleSubmit() {
     if (submitting || anyAnalyzing) return;
@@ -1318,8 +1360,8 @@ export default function StoryCastDialog({
           <button
             type="button"
             className={styles.secondaryBtn}
-            disabled={submitting}
-            onClick={onUseFirstPerson}
+            disabled={submitting || anyAnalyzing}
+            onClick={handleUseFirstPerson}
           >
             {t("改用“我”来讲", "Tell it as “I”")}
           </button>

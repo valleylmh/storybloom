@@ -1,4 +1,7 @@
 import { describe, expect, it } from "vitest";
+import { readFileSync } from "node:fs";
+import path from "node:path";
+import { createPendingTextGenerationTask } from "@/lib/text-generation-task";
 import {
   analyzeStoryProtagonist,
   extractStoryEntitiesLocally,
@@ -143,5 +146,20 @@ describe("story entity extraction and multi-reference schema", () => {
     expect(openings[openings.length - 1]).toEqual([21]);
     expect(pageRange([21], false, 20)).toBe("封底");
     expect(pageRange([16], false, 20)).toBe("第 16 页");
+
+    const pending = createPendingTextGenerationTask({
+      taskId: "task_123456789012",
+      storyId: "story_123456",
+      reviewBeforeIllustrations: false,
+      expectedPages: 12,
+    });
+    expect(pending.draft?.totalPages).toBe(12);
+
+    const entrySource = readFileSync(
+      path.join(process.cwd(), "src/components/book/MinimalStoryEntry.tsx"),
+      "utf8",
+    );
+    expect(entrySource).toContain("pageCount: options.pageCount");
+    expect(entrySource).toContain("pageCount: result.pageCount");
   });
 });

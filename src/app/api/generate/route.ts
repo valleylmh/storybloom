@@ -19,6 +19,7 @@ import { normalizeCharacterName } from "@/lib/story-input";
 import { normalizeFamilyCharacterAppearance } from "@/lib/family-character-identity";
 import { getSelectedFamilyCharacters } from "@/lib/story-family-loader";
 import {
+  getStoryTargetPageCount,
   getStoryTextModelLabel,
   getStoryTextProvider,
 } from "@/lib/story-generator";
@@ -873,6 +874,9 @@ export async function POST(req: NextRequest) {
       taskId: requestedTaskId,
       storyId,
       reviewBeforeIllustrations,
+      expectedPages: sourceStorySpec
+        ? sourceStorySpec.storyBeats.length
+        : getStoryTargetPageCount(input),
       durableJob: useDurableJobs,
       freeGenerationsRemaining: remaining,
       generationPrincipalIds,

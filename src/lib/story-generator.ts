@@ -1897,7 +1897,8 @@ Write coverTitle first, then the pages in order. Return only valid JSON:
 }`;
 
     const user = [
-      `Create the storybook for ${input.childName}.`,
+      `Create a ${targetPageCount}-page storybook for ${input.childName}.`,
+      `Write exactly ${targetPageCount} pages (numbered 1 to ${targetPageCount}).`,
       usesFirstPerson(input)
         ? "Tell the page narration as the selected protagonist speaking in first person: 我/我的 and I/me/my."
         : null,

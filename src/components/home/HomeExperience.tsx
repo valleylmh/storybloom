@@ -418,6 +418,7 @@ export default function HomeExperience({ initialLocale, featuredBooks, children 
   const [step, setStep] = useState<AppStep>("form");
   const [activeTaskId, setActiveTaskId] = useState<string | null>(null);
   const [draft, setDraft] = useState<StoryDraft>();
+  const [requestedPageCount, setRequestedPageCount] = useState<number | undefined>(undefined);
   const [selected, setSelected] = useState(1);
   const [paused, setPaused] = useState(false);
   const [saveState, setSaveState] = useState<WorkspaceControls["saveState"]>("saved");
@@ -1027,8 +1028,13 @@ export default function HomeExperience({ initialLocale, featuredBooks, children 
     }
 
     const taskId = createClientGenerationTaskId();
-    timing.current = createStoryTiming(Boolean(formData.familyCharacterIds || formData.customCharacterReferenceToken),
-      typeof formData.pageCount === "number" ? formData.pageCount : undefined);
+    const pageCount =
+      typeof formData.pageCount === "number" ? formData.pageCount : undefined;
+    timing.current = createStoryTiming(
+      Boolean(formData.familyCharacterIds || formData.customCharacterReferenceToken),
+      pageCount,
+    );
+    setRequestedPageCount(pageCount);
     setDraft(undefined);
     setSelected(1);
     setPaused(false);
@@ -1434,7 +1440,12 @@ export default function HomeExperience({ initialLocale, featuredBooks, children 
 
         {step === "submitting" || step === "generating_text" ? (
           <div className="studio-shell">
-            <StoryWorkbench {...workspace} draft={draft} title={readingIdea} />
+            <StoryWorkbench
+              {...workspace}
+              draft={draft}
+              expectedPages={requestedPageCount}
+              title={readingIdea}
+            />
             <div className="studio-meta"><span>{text.taskRecoveryHint}</span>
             {generationStartedAtMs !== null ? (
               <p className="generation-elapsed" role="status">

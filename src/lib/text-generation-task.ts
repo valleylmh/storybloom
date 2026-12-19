@@ -61,6 +61,7 @@ export function createPendingTextGenerationTask(input: {
   taskId: string;
   storyId: string;
   reviewBeforeIllustrations: boolean;
+  expectedPages?: number;
   freeGenerationsRemaining?: number;
   durableJob?: boolean;
   generationPrincipalIds?: string[];
@@ -75,6 +76,9 @@ export function createPendingTextGenerationTask(input: {
       : {}),
     status: "generating_text",
     reviewBeforeIllustrations: input.reviewBeforeIllustrations,
+    ...(input.expectedPages !== undefined
+      ? { draft: { totalPages: input.expectedPages, pages: [] } }
+      : {}),
     ...(input.freeGenerationsRemaining !== undefined
       ? { freeGenerationsRemaining: input.freeGenerationsRemaining }
       : {}),
