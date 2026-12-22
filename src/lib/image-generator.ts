@@ -1,3 +1,4 @@
+import { imageLogContext, readImageResponse, imageResponseError, ImageCircuitOpen, withImageCircuit } from "@/lib/image-circuit";
 import type {
   GenerationMode,
   IllustrationStyle,
@@ -111,16 +112,6 @@ type IllustrationOptions = {
   requestAttempt?: number;
   retry?: boolean;
 };
-
-function classifyHttpStatus(status: number): GenerationErrorClass {
-  if (status === 429) return "rate_limit";
-  if (status === 401 || status === 403) return "authentication";
-  if (status === 404) return "not_found";
-  if (status === 409) return "conflict";
-  if (status >= 500) return "upstream_5xx";
-  if (status >= 400) return "upstream_4xx";
-  return "unknown";
-}
 
 function getImageProviderModel(provider: ImageProvider) {
   switch (provider) {
@@ -809,11 +800,6 @@ function getBoundedImageTimeoutMs(
   );
 }
 
-function getOptionalPositiveIntegerEnv(name: string) {
-  const parsed = Number.parseInt(process.env[name] ?? "", 10);
-  return Number.isFinite(parsed) && parsed > 0 ? parsed : null;
-}
-
 function sleep(ms: number) {
   return new Promise((resolve) => {
     setTimeout(resolve, ms);
@@ -847,6 +833,18 @@ async function waitForImageProviderRetry(delayMs: number, timeoutMs: number) {
   return true;
 }
 
+// A skipped queue entry sent nothing and must not delay the next page.
+async function runImageTask<T>(task: () => Promise<T>, markSent: () => void) {
+  try {
+    const result = await task();
+    markSent();
+    return result;
+  } catch (error) {
+    if (!(error instanceof ImageCircuitOpen)) markSent();
+    throw error;
+  }
+}
+
 async function withDashScopeImageThrottle<T>(task: () => Promise<T>): Promise<T> {
   const requestDelay = getPositiveIntegerEnv(
     "DASHSCOPE_IMAGE_REQUEST_DELAY_MS",
@@ -859,11 +857,7 @@ async function withDashScopeImageThrottle<T>(task: () => Promise<T>): Promise<T>
       await sleep(waitMs);
     }
 
-    try {
-      return await task();
-    } finally {
-      nextDashScopeImageRequestAt = Date.now() + requestDelay;
-    }
+    return runImageTask(task, () => { nextDashScopeImageRequestAt = Date.now() + requestDelay; });
   });
 
   dashScopeImageQueue = run.catch(() => undefined);
@@ -889,11 +883,7 @@ async function withAgnesImageThrottle<T>(
       await sleep(waitMs);
     }
 
-    try {
-      return await task();
-    } finally {
-      nextAgnesImageRequestAt.set(keyIndex, Date.now() + requestDelay);
-    }
+    return runImageTask(task, () => { nextAgnesImageRequestAt.set(keyIndex, Date.now() + requestDelay); });
   });
 
   agnesImageQueues.set(keyIndex, run.catch(() => undefined));
@@ -912,11 +902,7 @@ async function withCpaImageThrottle<T>(task: () => Promise<T>): Promise<T> {
       await sleep(waitMs);
     }
 
-    try {
-      return await task();
-    } finally {
-      nextCpaImageRequestAt = Date.now() + requestDelay;
-    }
+    return runImageTask(task, () => { nextCpaImageRequestAt = Date.now() + requestDelay; });
   });
 
   cpaImageQueue = run.catch(() => undefined);
@@ -935,11 +921,7 @@ async function withGptImageThrottle<T>(
   const run = (gptImageQueues.get(provider) || Promise.resolve()).then(async () => {
     const waitMs = Math.max(0, (nextGptImageRequestAt.get(provider) || 0) - Date.now());
     if (waitMs > 0) await sleep(waitMs);
-    try {
-      return await task();
-    } finally {
-      nextGptImageRequestAt.set(provider, Date.now() + requestDelay);
-    }
+    return runImageTask(task, () => { nextGptImageRequestAt.set(provider, Date.now() + requestDelay); });
   });
   gptImageQueues.set(provider, run.catch(() => undefined));
   return run;
@@ -1108,6 +1090,51 @@ function extractAgnesImage(data: AgnesImageGenerationResponse) {
   return firstImage?.url || data.url || null;
 }
 
+// Check admission inside the throttle so queued pages and retries observe
+// failures from the request ahead of them. Never replay a paid download.
+async function requestImageHttp<T>(input: {
+  provider: ImageProvider;
+  model: string;
+  throttle: (task: () => Promise<string>) => Promise<string>;
+  send: () => Promise<Response>;
+  extract: (data: T) => string | null | undefined;
+  maxAttempts?: number;
+  retryDelay?: number;
+  timeoutMs?: number;
+  retryTransport?: boolean;
+}): Promise<string> {
+  for (let attempt = 1; ; attempt++) {
+    let retryMs: number | undefined;
+    try {
+      return await input.throttle(() => withImageCircuit(input.provider, input.model, async () => {
+        let response: Response;
+        try {
+          response = await input.send();
+        } catch (error) {
+          const kind = classifyGenerationError(error);
+          if (input.retryTransport && (kind === "network" || kind === "timeout")) {
+            retryMs = input.retryDelay;
+          }
+          throw new GenerationProviderError(kind);
+        }
+        const data = await readImageResponse(response);
+        if (response.ok && data) {
+          const image = input.extract(data);
+          if (image) return image.startsWith("http") ? downloadImageAsDataUrl(image) : image;
+        }
+        const error = imageResponseError(response, data);
+        if (error.reason !== "content_policy" && (response.status === 429 || response.status >= 500)) {
+          retryMs = getRetryAfterMs(response) ?? input.retryDelay;
+        }
+        throw error;
+      }, () => { retryMs = undefined; }));
+    } catch (error) {
+      if (attempt >= (input.maxAttempts ?? 1) || retryMs === undefined ||
+          !await waitForImageProviderRetry(retryMs, input.timeoutMs ?? 0)) throw error;
+    }
+  }
+}
+
 async function generateDashScopeIllustration(
   prompt: string,
   seed?: number,
@@ -1140,8 +1167,12 @@ async function generateDashScopeIllustration(
     { text: promptText },
   ];
 
-  const response = await withDashScopeImageThrottle(() =>
-    fetch(DASHSCOPE_ENDPOINT, {
+  return requestImageHttp({
+    provider: "dashscope",
+    model: process.env.DASHSCOPE_IMAGE_MODEL || DEFAULT_DASHSCOPE_IMAGE_MODEL,
+    throttle: withDashScopeImageThrottle,
+    extract: extractImageUrl,
+    send: () => fetch(DASHSCOPE_ENDPOINT, {
       method: "POST",
       headers: {
         "Content-Type": "application/json",
@@ -1172,21 +1203,8 @@ async function generateDashScopeIllustration(
       signal: AbortSignal.timeout(
         getBoundedImageTimeoutMs("DASHSCOPE_IMAGE_TIMEOUT_MS"),
       ),
-    })
-  );
-
-  const data = (await response.json().catch(() => ({}))) as DashScopeGenerationResponse;
-
-  if (!response.ok) {
-    throw new GenerationProviderError(classifyHttpStatus(response.status));
-  }
-
-  const imageUrl = extractImageUrl(data);
-  if (!imageUrl) {
-    throw new GenerationProviderError("invalid_response");
-  }
-
-  return downloadImageAsDataUrl(imageUrl);
+    }),
+  });
 }
 
 function buildStorybookVisualBiblePrompt(
@@ -1342,87 +1360,53 @@ async function requestGptImage(input: {
   retryDelay: number;
   timeoutMs: number;
 }) {
-  let lastErrorClass: GenerationErrorClass = "unknown";
   const promptWithReferenceOrder = withOrderedReferences(input.promptText, input.references);
   const isEdit = input.references.length > 0;
   const useJson = !isEdit || input.provider === "openai";
   const legacyResponseFormat = input.provider === "cpa";
 
-  for (let attempt = 1; attempt <= input.maxAttempts; attempt += 1) {
-    let response: Response;
-    try {
-      response = await withGptImageThrottle(input.provider, () =>
-        fetch(`${input.baseUrl}/images/${isEdit ? "edits" : "generations"}`, {
-          method: "POST",
-          headers: {
-            Authorization: `Bearer ${input.apiKey}`,
-            ...(useJson ? { "Content-Type": "application/json" } : {}),
-            "HTTP-Referer":
-              process.env.NEXT_PUBLIC_APP_URL || "http://localhost:3000",
-            "X-Title": "StoryBloom GPT Image",
-          },
-          body: useJson
-            ? JSON.stringify({
-                model: input.model,
-                prompt: promptWithReferenceOrder,
-                size: input.size,
-                n: 1,
-                ...(legacyResponseFormat
-                  ? { response_format: "b64_json" }
-                  : { output_format: "png" }),
-                ...(isEdit
-                  ? {
-                      images: input.references.map((reference) => ({
-                        image_url: reference.dataUri,
-                      })),
-                    }
-                  : {}),
-              })
-            : createGptImageEditBody(
-                input.model,
-                promptWithReferenceOrder,
-                input.references,
-                input.size,
-                legacyResponseFormat,
-              ),
-          signal: AbortSignal.timeout(input.timeoutMs),
-        }),
-      );
-    } catch (error) {
-      lastErrorClass = classifyGenerationError(error);
-      if (
-        attempt < input.maxAttempts &&
-        await waitForImageProviderRetry(input.retryDelay, input.timeoutMs)
-      ) {
-        continue;
-      }
-      throw new GenerationProviderError(lastErrorClass);
-    }
-
-    const data = (await response.json().catch(() => ({}))) as CpaImageGenerationResponse;
-    if (response.ok) {
-      const image = extractCpaImage(data);
-      if (image) {
-        return image.startsWith("http") ? downloadImageAsDataUrl(image) : image;
-      }
-      lastErrorClass = "invalid_response";
-    } else {
-      lastErrorClass = classifyHttpStatus(response.status);
-    }
-
-    if (
-      attempt < input.maxAttempts &&
-      (response.status === 429 || response.status >= 500)
-    ) {
-      if (await waitForImageProviderRetry(
-        getRetryAfterMs(response) ?? input.retryDelay,
-        input.timeoutMs,
-      )) continue;
-    }
-    break;
-  }
-
-  throw new GenerationProviderError(lastErrorClass);
+  return requestImageHttp({
+    provider: input.provider, model: input.model,
+    maxAttempts: input.maxAttempts, retryDelay: input.retryDelay, timeoutMs: input.timeoutMs,
+    retryTransport: true,
+    throttle: task => withGptImageThrottle(input.provider, task),
+    extract: extractCpaImage,
+    send: () => fetch(`${input.baseUrl}/images/${isEdit ? "edits" : "generations"}`, {
+      method: "POST",
+      headers: {
+        Authorization: `Bearer ${input.apiKey}`,
+        ...(useJson ? { "Content-Type": "application/json" } : {}),
+        "HTTP-Referer":
+          process.env.NEXT_PUBLIC_APP_URL || "http://localhost:3000",
+        "X-Title": "StoryBloom GPT Image",
+      },
+      body: useJson
+        ? JSON.stringify({
+            model: input.model,
+            prompt: promptWithReferenceOrder,
+            size: input.size,
+            n: 1,
+            ...(legacyResponseFormat
+              ? { response_format: "b64_json" }
+              : { output_format: "png" }),
+            ...(isEdit
+              ? {
+                  images: input.references.map((reference) => ({
+                    image_url: reference.dataUri,
+                  })),
+                }
+              : {}),
+          })
+        : createGptImageEditBody(
+            input.model,
+            promptWithReferenceOrder,
+            input.references,
+            input.size,
+            legacyResponseFormat,
+          ),
+      signal: AbortSignal.timeout(input.timeoutMs),
+    }),
+  });
 }
 
 async function generateCompatibleIllustration(
@@ -1517,74 +1501,41 @@ async function requestCpaImage(
       timeoutMs,
     });
   }
-  let lastErrorClass: GenerationErrorClass = "unknown";
-
-  for (let attempt = 1; attempt <= maxAttempts; attempt += 1) {
-    let response: Response;
-    try {
-      response = await withCpaImageThrottle(() =>
-        fetch(`${baseUrl}/chat/completions`, {
-          method: "POST",
-          headers: {
-            Authorization: `Bearer ${apiKey}`,
-            "Content-Type": "application/json",
-            "HTTP-Referer": process.env.NEXT_PUBLIC_APP_URL || "http://localhost:3000",
-            "X-Title": "StoryBloom Nano Banana 2",
-          },
-          body: JSON.stringify({
-            model,
-            modalities: ["text", "image"],
-            messages: [
-              {
-                role: "user",
-                content: [
-                  { type: "text", text: promptText },
-                  ...normalizedReferences.flatMap((reference) => [
-                    { type: "text" as const, text: reference.label },
-                    {
-                      type: "image_url" as const,
-                      image_url: { url: reference.dataUri },
-                    },
-                  ]),
-                ],
-              },
+  return requestImageHttp({
+    provider: "cpa", model, maxAttempts, retryDelay, timeoutMs,
+    retryTransport: true,
+    throttle: withCpaImageThrottle,
+    extract: extractCpaImage,
+    send: () => fetch(`${baseUrl}/chat/completions`, {
+      method: "POST",
+      headers: {
+        Authorization: `Bearer ${apiKey}`,
+        "Content-Type": "application/json",
+        "HTTP-Referer": process.env.NEXT_PUBLIC_APP_URL || "http://localhost:3000",
+        "X-Title": "StoryBloom Nano Banana 2",
+      },
+      body: JSON.stringify({
+        model,
+        modalities: ["text", "image"],
+        messages: [
+          {
+            role: "user",
+            content: [
+              { type: "text", text: promptText },
+              ...normalizedReferences.flatMap((reference) => [
+                { type: "text" as const, text: reference.label },
+                {
+                  type: "image_url" as const,
+                  image_url: { url: reference.dataUri },
+                },
+              ]),
             ],
-          }),
-          signal: AbortSignal.timeout(timeoutMs),
-        })
-      );
-    } catch (error) {
-      lastErrorClass = classifyGenerationError(error);
-      if (
-        attempt < maxAttempts &&
-        await waitForImageProviderRetry(retryDelay, timeoutMs)
-      ) {
-        continue;
-      }
-      throw new GenerationProviderError(lastErrorClass);
-    }
-
-    const data = (await response.json().catch(() => ({}))) as CpaImageGenerationResponse;
-    if (response.ok) {
-      const image = extractCpaImage(data);
-      if (image) {
-        return image.startsWith("http") ? downloadImageAsDataUrl(image) : image;
-      }
-      lastErrorClass = "invalid_response";
-    } else {
-      lastErrorClass = classifyHttpStatus(response.status);
-    }
-
-    if (attempt < maxAttempts && (response.status === 429 || response.status >= 500)) {
-      if (await waitForImageProviderRetry(
-        getRetryAfterMs(response) ?? retryDelay,
-        timeoutMs,
-      )) continue;
-    }
-    break;
-  }
-
-  throw new GenerationProviderError(lastErrorClass);
+          },
+        ],
+      }),
+      signal: AbortSignal.timeout(timeoutMs),
+    }),
+  });
 }
 
 export async function generateCpaReferenceImage(input: {
@@ -1634,7 +1585,7 @@ async function requestConfiguredReferenceImage(
           operation: "illustration.reference_attempt",
           provider,
           model: getImageProviderModel(provider),
-          status: "failed",
+          status: error instanceof ImageCircuitOpen ? "skipped" : "failed",
           duration: Date.now() - startedAt,
           errorClass: lastErrorClass,
         },
@@ -1748,61 +1699,38 @@ async function requestAgnesImage(
     "AGNES_IMAGE_RETRY_DELAY_MS",
     DEFAULT_AGNES_IMAGE_RETRY_DELAY_MS
   );
-  let lastErrorClass: GenerationErrorClass = "unknown";
-
-  for (let attempt = 1; attempt <= maxAttempts; attempt += 1) {
-    const response = await withAgnesImageThrottle(agnesKey.keyIndex, () =>
-      fetch(AGNES_IMAGE_ENDPOINT, {
-        method: "POST",
-        headers: {
-          Authorization: `Bearer ${agnesKey.key}`,
-          "Content-Type": "application/json",
-        },
-        body: JSON.stringify({
-          model: process.env.AGNES_IMAGE_MODEL || DEFAULT_AGNES_IMAGE_MODEL,
-          prompt: referenceImages.length > 0
-            ? withOrderedReferences(promptText, referenceImages)
-            : promptText,
-          size: process.env.AGNES_IMAGE_SIZE || DEFAULT_AGNES_IMAGE_SIZE,
-          ...(referenceImages.length > 0
-            ? {
-                return_base64: true,
-                extra_body: {
-                  image: referenceImages.map((reference) => reference.dataUri),
-                  response_format: "b64_json",
-                },
-              }
-            : {}),
-        }),
-        signal: AbortSignal.timeout(
-          getBoundedImageTimeoutMs("AGNES_IMAGE_TIMEOUT_MS"),
-        ),
-      })
-    );
-
-    const data = (await response.json().catch(() => ({}))) as AgnesImageGenerationResponse;
-    if (response.ok) {
-      const image = extractAgnesImage(data);
-      if (image) {
-        return image.startsWith("http") ? downloadImageAsDataUrl(image) : image;
-      }
-
-      lastErrorClass = "invalid_response";
-    } else {
-      lastErrorClass = classifyHttpStatus(response.status);
-    }
-
-    if (attempt < maxAttempts && (response.status === 429 || response.status >= 500)) {
-      if (await waitForImageProviderRetry(
-        getRetryAfterMs(response) ?? retryDelay,
+  return requestImageHttp({
+    provider: "agnes", model: process.env.AGNES_IMAGE_MODEL || DEFAULT_AGNES_IMAGE_MODEL, maxAttempts, retryDelay,
+    timeoutMs: getBoundedImageTimeoutMs("AGNES_IMAGE_TIMEOUT_MS"),
+    throttle: task => withAgnesImageThrottle(agnesKey.keyIndex, task),
+    extract: extractAgnesImage,
+    send: () => fetch(AGNES_IMAGE_ENDPOINT, {
+      method: "POST",
+      headers: {
+        Authorization: `Bearer ${agnesKey.key}`,
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({
+        model: process.env.AGNES_IMAGE_MODEL || DEFAULT_AGNES_IMAGE_MODEL,
+        prompt: referenceImages.length > 0
+          ? withOrderedReferences(promptText, referenceImages)
+          : promptText,
+        size: process.env.AGNES_IMAGE_SIZE || DEFAULT_AGNES_IMAGE_SIZE,
+        ...(referenceImages.length > 0
+          ? {
+              return_base64: true,
+              extra_body: {
+                image: referenceImages.map((reference) => reference.dataUri),
+                response_format: "b64_json",
+              },
+            }
+          : {}),
+      }),
+      signal: AbortSignal.timeout(
         getBoundedImageTimeoutMs("AGNES_IMAGE_TIMEOUT_MS"),
-      )) continue;
-    }
-
-    break;
-  }
-
-  throw new GenerationProviderError(lastErrorClass);
+      ),
+    }),
+  });
 }
 
 async function generateWithProvider(
@@ -1859,7 +1787,10 @@ export async function generateIllustration(
       const model = getImageProviderModel(provider);
 
       try {
-        const imageUrl = await generateWithProvider(provider, prompt, seed, options);
+        const imageUrl = await imageLogContext.run(
+          { story: options?.storyId, page: options?.pageNumber, attempt: options?.requestAttempt },
+          () => generateWithProvider(provider, prompt, seed, options),
+        );
         let quality: IllustrationQualityReport;
         try {
           quality = await inspectIllustrationQuality(imageUrl);
@@ -1959,7 +1890,7 @@ export async function generateIllustration(
             page: options?.pageNumber,
             provider,
             model,
-            status: "failed",
+            status: error instanceof ImageCircuitOpen ? "skipped" : "failed",
             duration: durationMs,
             attempt: options?.requestAttempt,
             retry: options?.retry,
@@ -2103,6 +2034,7 @@ export async function generateAllIllustrations(
             imageAttempts: generated.attempts,
           };
         } catch (error) {
+          if (classifyGenerationError(error) === "circuit_open") break;
           if (isRateLimitError(error) && attempt < MAX_IMAGE_ATTEMPTS - 1) {
             const retryDelay = getPositiveIntegerEnv(
               "DASHSCOPE_IMAGE_RATE_LIMIT_RETRY_MS",

@@ -101,6 +101,7 @@ describe("generation observability", () => {
   it("uses a fixed error class set and drops invalid runtime values", () => {
     expect(GENERATION_ERROR_CLASSES).toEqual([
       "timeout",
+      "circuit_open",
       "rate_limit",
       "authentication",
       "configuration",

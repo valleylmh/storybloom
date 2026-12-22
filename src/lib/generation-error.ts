@@ -1,5 +1,6 @@
 export const GENERATION_ERROR_CLASSES = [
   "timeout",
+  "circuit_open",
   "rate_limit",
   "authentication",
   "configuration",
@@ -22,6 +23,7 @@ export type GenerationErrorDisposition = "retryable" | "terminal" | "stale";
 
 const RETRYABLE_GENERATION_ERROR_CLASSES = new Set<GenerationErrorClass>([
   "timeout",
+  "circuit_open",
   "rate_limit",
   "network",
   "upstream_5xx",

@@ -1636,3 +1636,63 @@ describe("image-to-image provider routing", () => {
     ]);
   });
 });
+
+it("skips queued Orbitix calls after three text replies, falls back, then probes with a real page", async () => {
+  vi.useFakeTimers();
+  const log = vi.spyOn(console, "warn").mockImplementation(() => {});
+  process.env.ORBITIX_API_KEY = "fixture";
+  process.env.ORBITIX_IMAGE_MODEL = "circuit-test";
+  process.env.OPENAI_API_KEY = "fixture";
+  const id = "202612210039183001608308268d9d6vKtwxedN";
+  let calls = 0;
+  const fetchMock = vi.fn(async (url: string) => {
+    if (url.includes("orbitix") && ++calls <= 3) {
+      return Response.json({ error: { message: (calls === 2
+        ? "I can’t generate or edit images in this chat"
+        : "我目前无法在此聊天中直接生成图片") + " private-scene" } },
+        { status: 400, headers: { "x-request-id": id } });
+    }
+    return Response.json({ data: [{ b64_json: "c2FmZQ==" }] });
+  });
+  vi.stubGlobal("fetch", fetchMock);
+  const page = (pageNumber: number) => generateIllustration("private-scene", 1, {
+    fallbackProviders: ["orbitix", "openai"], pageNumber, storyId: "story-safe",
+  });
+  try {
+    const pages = Promise.all([1, 2, 3, 4, 5].map(page));
+    await vi.runAllTimersAsync();
+    const results = await pages;
+    expect(results.every(x => x.provider === "openai")).toBe(true);
+    expect(calls).toBe(3);
+    expect(results[4].attempts[0].errorClass).toBe("circuit_open");
+    expect(log).toHaveBeenCalledWith(expect.objectContaining({
+      status: "image_unavailable", httpStatus: 400, upstreamRequestId: id, page: 2, story: "story-safe",
+    }));
+    expect(JSON.stringify(log.mock.calls)).not.toContain("private-scene");
+    vi.advanceTimersByTime(5 * 60_000);
+    expect(calls).toBe(3);
+    expect((await page(6)).provider).toBe("orbitix");
+    expect(calls).toBe(4);
+  } finally {
+    log.mockRestore();
+  }
+});
+
+it("isolates Magpie model candidates and keeps the working model available", async () => {
+  process.env.MAGPIE_IMAGE_MCP_URL = "https://fixture.invalid/mcp";
+  process.env.MAGPIE_IMAGE_MODELS = "broken-model,working-model";
+  const models: string[] = [];
+  vi.stubGlobal("fetch", vi.fn(async (_url: string, init: RequestInit) => {
+    const { model } = JSON.parse(String(init.body)).params.arguments;
+    models.push(model);
+    return model === "broken-model"
+      ? Response.json({ error: "unavailable" }, { status: 503 })
+      : Response.json({ result: { content: [{ type: "image", data: "YWJj" }] } });
+  }));
+  for (let pageNumber = 1; pageNumber <= 4; pageNumber++) {
+    await expect(generateIllustration("Book", 1, { pageNumber, fallbackProviders: ["magpie"] }))
+      .resolves.toMatchObject({ provider: "magpie" });
+  }
+  expect(models.filter(model => model === "broken-model")).toHaveLength(3);
+  expect(models.filter(model => model === "working-model")).toHaveLength(4);
+});

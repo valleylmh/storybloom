@@ -1,5 +1,6 @@
 import "server-only";
 
+import { readImageResponse, imageResponseError, ImageResponseError, withImageCircuit } from "@/lib/image-circuit";
 import { spawn } from "node:child_process";
 import fs from "node:fs/promises";
 import os from "node:os";
@@ -238,20 +239,11 @@ async function callMagpieHttpSingleModel(input: {
       signal: AbortSignal.timeout(remaining),
     });
     if (!response.ok) {
-      await response.body?.cancel().catch(() => undefined);
-      throw new GenerationProviderError(
-        response.status === 401 || response.status === 403
-          ? "authentication"
-          : response.status === 429
-            ? "rate_limit"
-            : response.status >= 500
-              ? "upstream_5xx"
-              : "upstream_4xx",
-      );
+      throw imageResponseError(response, await readImageResponse(response));
     }
     const parsed = await parseHttpMcpResponse(response);
     if (parsed.error) {
-      throw new GenerationProviderError("upstream_5xx", parsed.error.message);
+      throw new GenerationProviderError(parsed.error.code === -32602 ? "upstream_4xx" : "upstream_5xx", parsed.error.message);
     }
     if (!parsed.result) {
       throw new GenerationProviderError("invalid_response");
@@ -308,6 +300,7 @@ async function callMagpieHttpSingleModel(input: {
     }
 
     if (pendingId) return { pendingId };
+    if (isContentPolicyMessage(text)) throw new GenerationProviderError("upstream_4xx", "content_policy");
     throw new GenerationProviderError("invalid_response", "Magpie MCP completed without an image.");
   };
 
@@ -457,7 +450,7 @@ async function callMagpieStdioSingleModel(input: {
     for (;;) {
       if (callRes.error || callRes.result?.isError) {
         const message = callRes.error?.message || extractTextFromResult(callRes.result);
-        throw new GenerationProviderError("upstream_5xx", message);
+        throw new GenerationProviderError(callRes.error?.code === -32602 ? "upstream_4xx" : "upstream_5xx", message);
       }
       const inline = extractInlineImageFromResult(callRes.result);
       if (inline) return inline;
@@ -522,63 +515,66 @@ export async function requestMagpieMcpImage(input: {
         ? { model: modelCandidate }
         : {};
     try {
-      if (cfg.url) {
-        const args: Record<string, unknown> = {
-          prompt: input.prompt,
-          size: cfg.size,
-          resolution: cfg.resolution,
-          n: 1,
-          ...modelArg,
-          ...(cfg.quality ? { quality: cfg.quality } : {}),
-          ...(references.length > 0
-            ? { reference_images: references.map((ref) => ref.dataUri) }
-            : {}),
-        };
-        return await callMagpieHttpSingleModel({
-          url: cfg.url,
-          token: cfg.token,
-          arguments: args,
-          deadline,
-        });
-      }
-
-      const tempDir = await fs.mkdtemp(path.join(os.tmpdir(), "storybloom-magpie-"));
-      try {
-        const refPaths: string[] = [];
-        for (let i = 0; i < references.length; i++) {
-          const parsed = parseDataUri(references[i].dataUri);
-          const refPath = path.join(tempDir, `ref-${i + 1}.${parsed.ext}`);
-          await fs.writeFile(refPath, parsed.bytes);
-          refPaths.push(refPath);
+      const model = modelArg.model || "magpie-mcp";
+      return await withImageCircuit("magpie", model, async () => {
+        if (cfg.url) {
+          const args: Record<string, unknown> = {
+            prompt: input.prompt,
+            size: cfg.size,
+            resolution: cfg.resolution,
+            n: 1,
+            ...modelArg,
+            ...(cfg.quality ? { quality: cfg.quality } : {}),
+            ...(references.length > 0
+              ? { reference_images: references.map((ref) => ref.dataUri) }
+              : {}),
+          };
+          return await callMagpieHttpSingleModel({
+            url: cfg.url,
+            token: cfg.token,
+            arguments: args,
+            deadline,
+          });
         }
-        const outputPath = path.join(tempDir, "output.png");
-        const args: Record<string, unknown> = {
-          prompt: input.prompt,
-          path: outputPath,
-          size: cfg.size,
-          resolution: cfg.resolution,
-          n: 1,
-          ...modelArg,
-          ...(cfg.quality ? { quality: cfg.quality } : {}),
-          ...(refPaths.length > 0 ? { reference_images: refPaths } : {}),
-        };
-        return await callMagpieStdioSingleModel({
-          command: cfg.command!,
-          args: cfg.args,
-          arguments: args,
-          expectedOutputPath: outputPath,
-          deadline,
-        });
-      } finally {
-        await fs.rm(tempDir, { recursive: true, force: true }).catch(() => undefined);
-      }
+
+        const tempDir = await fs.mkdtemp(path.join(os.tmpdir(), "storybloom-magpie-"));
+        try {
+          const refPaths: string[] = [];
+          for (let i = 0; i < references.length; i++) {
+            const parsed = parseDataUri(references[i].dataUri);
+            const refPath = path.join(tempDir, `ref-${i + 1}.${parsed.ext}`);
+            await fs.writeFile(refPath, parsed.bytes);
+            refPaths.push(refPath);
+          }
+          const outputPath = path.join(tempDir, "output.png");
+          const args: Record<string, unknown> = {
+            prompt: input.prompt,
+            path: outputPath,
+            size: cfg.size,
+            resolution: cfg.resolution,
+            n: 1,
+            ...modelArg,
+            ...(cfg.quality ? { quality: cfg.quality } : {}),
+            ...(refPaths.length > 0 ? { reference_images: refPaths } : {}),
+          };
+          return await callMagpieStdioSingleModel({
+            command: cfg.command!,
+            args: cfg.args,
+            arguments: args,
+            expectedOutputPath: outputPath,
+            deadline,
+          });
+        } finally {
+          await fs.rm(tempDir, { recursive: true, force: true }).catch(() => undefined);
+        }
+      });
     } catch (error) {
       lastError = error;
       const kind = classifyGenerationError(error);
       if (kind === "pending_result") throw error;
       if (kind === "timeout" || kind === "network") throw unresolvedJob();
       const message = error instanceof Error ? error.message : String(error);
-      if (isContentPolicyMessage(message)) {
+      if (isContentPolicyMessage(message) || (error instanceof ImageResponseError && error.reason === "content_policy")) {
         throw error;
       }
       if (Date.now() >= deadline) break;

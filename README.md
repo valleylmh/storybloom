@@ -188,7 +188,10 @@ StoryBloom 以 MIT 许可证开放应用代码。仓库只保留公开的 AI 生
 当前代码主要有三类生成模型调用：
 
 - 文本模型：`src/lib/story-generator.ts`。通过部署者配置的 OpenAI 兼容端点调用文本模型；默认读取 `CPA_BASE_URL`、`CPA_API_KEY` 和 `STORY_TEXT_MODEL`。将 `STORY_TEXT_PROVIDER` 设为 `agnes` 时，故事文本、每日灵感邮件和角色识别三个文本调用方统一改用 Agnes 官方端点 `https://apihub.agnes-ai.com/v1`；设为 `bailian` 时改用 Token Plan 百炼兼容端点 `https://token-plan.cn-beijing.maas.aliyuncs.com/compatible-mode/v1`，密钥优先取 `BAILIAN_TOKEN_KEY`，也兼容已有的 `DASHSCOPE_TOKEN_KEY`，可用 `BAILIAN_TEXT_BASE_URL` 覆盖，默认模型为 `qwen3.6-flash`。Agnes 密钥取 `AGNES_API_KEY` 的第一把，模型仍由 `STORY_TEXT_MODEL`（或各调用方的专用变量如 `CHARACTER_VISION_MODEL`）指定，未设置时默认 `agnes-2.5-flash`。未配置或服务不可用时使用与用户主题一致的本地兜底故事。
-- 图片模型：`src/lib/image-generator.ts`。普通角色按 `IMAGE_PROVIDER_ORDER` 使用 AGNES、OpenAI 官方（`openai`）、Orbitix 中转（`orbitix`）、DashScope、Hugging Face，或配置为 GPT Image 时使用 CPA；Pollinations 和 Cloudflare 已退出提供商分配与回退。上传参考图、家庭角色卡通形象、故事统一设定稿及包含照片角色的正文页面均使用 `IMAGE_TO_IMAGE_PROVIDER_ORDER`。设定稿按配置顺序尝试可用提供商；正文页面按权重分配，失败时仅在配置的参考图提供商之间回退，不再固定走 CPA。CPA 的 Gemini 图片模型继续使用 `chat/completions`；`gpt-image-*` 带参考图时自动使用支持多图的 `images/edits`，无参考图时使用 `images/generations`。可通过 `CPA_IMAGE_SIZE` 设置 GPT Image 输出尺寸，默认 `1024x1024`。参考图提供商可选择 `agnes`、`cpa`、`openai`、`orbitix`。`AGNES_API_KEY` 可配置多个逗号分隔的 key：绘本页面按页号稳定轮转到各 key（第 1 页用第 1 把、第 2 页用第 2 把），且每把 key 独立限流，从而并行提速并让同一页重试保持同一条生成路径。图片请求按 provider 做限流等待，未配置且允许 demo 时使用本地 SVG 演示图。
+- 图片模型：`src/lib/image-generator.ts`。普通角色按 `IMAGE_PROVIDER_ORDER` 使用 Magpie、AGNES、OpenAI 官方（`openai`）、Orbitix 中转（`orbitix`）、DashScope，或配置为 GPT Image 时使用 CPA；Pollinations 和 Cloudflare 已退出提供商分配与回退。上传参考图、家庭角色卡通形象、故事统一设定稿及包含照片角色的正文页面均使用 `IMAGE_TO_IMAGE_PROVIDER_ORDER`。设定稿按配置顺序尝试可用提供商；正文页面按权重分配，失败时仅在配置的参考图提供商之间回退，不再固定走 CPA。CPA 的 Gemini 图片模型继续使用 `chat/completions`；`gpt-image-*` 带参考图时自动使用支持多图的 `images/edits`，无参考图时使用 `images/generations`。可通过 `CPA_IMAGE_SIZE` 设置 GPT Image 输出尺寸，默认 `1024x1024`。参考图提供商可选择 `magpie`、`agnes`、`cpa`、`openai`、`orbitix`。`AGNES_API_KEY` 可配置多个逗号分隔的 key：绘本页面按页号稳定轮转到各 key（第 1 页用第 1 把、第 2 页用第 2 把），且每把 key 独立限流，从而并行提速并让同一页重试保持同一条生成路径。图片请求按 provider 做限流等待，未配置且允许 demo 时使用本地 SVG 演示图。
+- 生图熔断按供应商和模型共享，覆盖正文、参考图和角色设定稿。同一模型的多个密钥共用计数。超时、网络故障、429、5xx、无图片响应和明确表示当前会话无法生图的回复累计连续 3 次后跳过该渠道。每次实际调用（含内部重试）单独计数，成功清零。普通参数错误、内容审核和待确认任务不计数。
+- 冷却默认依次为 5、10、20、30、60 分钟，之后维持最后一档。设置 `IMAGE_CIRCUIT_COOLDOWN_MINUTES=5` 可固定为每次 5 分钟，也可用英文逗号分隔多个不递减的整数（每档 1–60 分钟）。未配置或格式无效时使用默认值。到期后仅下一次实际请求试探，成功恢复。试探占用最长 7 分钟。熔断期间沿用原有备用顺序，所有渠道均不可用时本次生成仍可能失败。复用项目 Redis 配置，状态在最后一次写入 24 小时后过期。未配置 Redis 或连接失败时仅在进程内生效。
+- 排查时按 `illustration.channel_error` 查错误分类、HTTP 状态和可用的脱敏请求标识，按 `illustration.circuit` 查 `opened`、`skipped`、`probe`、`reset` 和 `local_fallback`。上游原文和提示词不会写入这些日志。
 - 音频：普通生成预览使用浏览器内置 `SpeechSynthesis`；绘本馆在用户点击朗读后调用 `src/app/api/audio/route.ts`，配置 `BAILIAN_TOKEN_KEY` 时优先使用 Token Plan 百炼 TTS，失败后直接回退 Edge；未配置 Token Plan 时保留 Gemini 2.5 → Gemini 3.1 → Edge 路由。带旁白视频复用同一音频接口。家庭真人声音默认关闭，启用后使用小米 MiMo 逐页生成视频旁白。
 
 `openai` 与 `orbitix` 使用独立配置，不共用 CPA 密钥；未配置密钥时自动跳过：
@@ -206,7 +209,7 @@ StoryBloom 以 MIT 许可证开放应用代码。仓库只保留公开的 AI 生
 |------|------|
 | 框架 | Next.js 15 App Router + TypeScript |
 | 故事生成 | 部署者配置的 OpenAI 兼容端点，未配置或失败时使用本地 fallback |
-| 插图生成 | AGNES、OpenAI、Orbitix、DashScope、Hugging Face、CPA；照片角色及设定稿按 `IMAGE_TO_IMAGE_PROVIDER_ORDER` 配置 |
+| 插图生成 | AGNES、OpenAI、Orbitix、DashScope、Magpie、CPA；照片角色及设定稿按 `IMAGE_TO_IMAGE_PROVIDER_ORDER` 配置 |
 | 网页朗读 | 绘本馆优先 Token Plan 百炼 TTS；普通生成预览使用浏览器本机 SpeechSynthesis |
 | 视频旁白音频 | Token Plan 百炼 TTS（失败直达 Edge）；未配置时 Gemini 2.5 → Gemini 3.1 → Edge；家庭真人声音默认关闭，启用后使用小米 MiMo |
 | 导出与分享 | Browser Canvas 长图、图片 ZIP、Supabase 分享快照 |

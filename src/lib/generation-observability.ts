@@ -24,6 +24,9 @@ export interface GenerationEvent {
   status: string;
   duration?: number;
   httpStatus?: number;
+  cooldownMs?: number;
+  failureCount?: number;
+  upstreamRequestId?: string;
   attempt?: number;
   retry?: boolean;
   width?: number;
@@ -45,6 +48,9 @@ export interface GenerationLogPayload {
   status: string;
   duration?: number;
   httpStatus?: number;
+  cooldownMs?: number;
+  failureCount?: number;
+  upstreamRequestId?: string;
   attempt?: number;
   retry?: boolean;
   width?: number;
@@ -160,6 +166,14 @@ export function createGenerationLogPayload(
   const model = safeLabel(event.model);
   const duration = safeDuration(event.duration);
   const httpStatus = safeHttpStatus(event.httpStatus);
+  const cooldownMs = safeNonNegativeInteger(event.cooldownMs);
+  const failureCount = safeNonNegativeInteger(event.failureCount);
+  const requestId = safeCorrelationId(event.upstreamRequestId);
+  if (cooldownMs !== undefined) payload.cooldownMs = cooldownMs;
+  if (failureCount !== undefined) payload.failureCount = failureCount;
+  if (requestId && /^(?:req_[a-zA-Z0-9]{12,64}|20\d{14,32}[A-Za-z0-9]{6,32}|[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12})$/i.test(requestId)) {
+    payload.upstreamRequestId = requestId;
+  }
   const attempt = safePositiveInteger(event.attempt);
   const retry = safeBoolean(event.retry);
   const width = safePositiveInteger(event.width);
