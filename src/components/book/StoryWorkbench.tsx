@@ -366,7 +366,7 @@ export default function StoryWorkbench({
       </div>}
       <div className={styles.stage}>
         <button className={styles.turn} disabled={shown === (book ? 0 : 1)} aria-label={t("上一页","Previous page")} onClick={() => stepPage(-1)}><CaretLeft /></button>
-        <div className={styles.canvas} data-zoom={zoom} data-precise={reading || isBoard || overprint || single}
+        <div className={styles.canvas} data-zoom={zoom} data-precise="true"
           data-one={phoneReading && !!hasImage}
           data-board={isBoard} onTouchStart={e => {
           const finger = e.touches[0];
@@ -386,7 +386,7 @@ export default function StoryWorkbench({
               {shown > 0 && <button aria-label={t("向前翻","Turn back")} onClick={() => stepPage(-1)} />}
               {shown < backCover && <button aria-label={t("向后翻","Turn forward")} onClick={() => stepPage(1)} />}
             </div>}
-            {!isBoard && page && hasImage && (phoneReading || (!reading && !overprint && !single)) && <AlbumPortrait
+            {phoneReading && page && hasImage && <AlbumPortrait
               book={editionBook} selected={selected} phoneReading={phoneReading} en={en}
             />}
           </> :
