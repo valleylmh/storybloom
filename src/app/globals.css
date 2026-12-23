@@ -525,7 +525,7 @@ body {
 .home-landing-grid {
   display: grid;
   grid-template-columns: minmax(0, 1.06fr) minmax(420px, 0.94fr);
-  min-height: calc(100svh - 76px);
+  align-items: start;
 }
 
 .home-creator-pane {
