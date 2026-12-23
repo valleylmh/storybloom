@@ -66,7 +66,11 @@ export default function LibrarySubscribeCard({ locale = "zh" }: { locale?: "zh" 
   const done = status === "sent" || status === "confirmed";
 
   return (
-    <section className={styles.card} aria-labelledby="library-subscribe-title" lang={locale === "en" ? "en" : "zh-CN"}>
+    <section
+      className={`library-subscribe-card ${styles.card}`}
+      aria-labelledby="library-subscribe-title"
+      lang={locale === "en" ? "en" : "zh-CN"}
+    >
       <h2 id="library-subscribe-title">{text.title}</h2>
       <p>{text.lead}</p>
       {done ? null : (

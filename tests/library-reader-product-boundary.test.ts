@@ -122,4 +122,32 @@ describe("family story reader product boundaries", () => {
     expect(libraryBookExperienceSource).not.toContain("getUserMedia");
     expect(libraryBookExperienceSource).not.toContain("nextBook");
   });
+
+  it("replaces interactive grid view with album mode while preserving noscript SEO fallback", () => {
+    const albumReaderSource = readFileSync(
+      fileURLToPath(
+        new URL("../src/components/library/LibraryAlbumReader.tsx", import.meta.url),
+      ),
+      "utf8",
+    );
+    expect(libraryBookReaderSource).toContain('export type ReaderMode = "turn" | "album"');
+    expect(libraryBookReaderSource).toContain("<LibraryAlbumReader");
+    expect(libraryBookReaderSource).not.toContain("平铺查看");
+    expect(narrationToolbarSource).toContain("成册模式");
+    expect(narrationToolbarSource).not.toContain("平铺查看");
+    expect(libraryBookExperienceSource).toContain(
+      'turnModeActive={readerMode === "turn" || readerMode === "album"}',
+    );
+    expect(albumReaderSource).toContain("<AlbumPage");
+    expect(albumReaderSource).toContain("downloadAlbum");
+    expect(albumReaderSource).toContain("paperThemes");
+    expect(albumReaderSource).not.toContain("controlsBar");
+    expect(albumReaderSource).not.toContain("放大查看");
+    expect(narrationToolbarSource).toContain("library-reader-settings-dialog");
+    expect(narrationToolbarSource).toContain("导出成册 PDF");
+    expect(libraryBookPageSource).toContain("<noscript>");
+    expect(libraryBookPageSource).toContain("library-detail-page");
+    expect(libraryBookPageSource).toContain("<LibraryMobileDisclosure");
+    expect(libraryBookPageSource).toContain("library-topbar-mobile-title");
+  });
 });

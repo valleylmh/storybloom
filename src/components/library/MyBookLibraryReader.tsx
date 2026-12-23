@@ -120,11 +120,16 @@ export default function MyBookLibraryReader({ storyId }: { storyId: string }) {
   }
 
   return (
-    <main className="library-page">
+    <main className="library-page library-detail-page">
       <nav className="library-topbar" aria-label={navLabel}>
         <LibraryDetailBackLink fallbackHref="/library" fallbackLabel={libraryLabel} />
-        <div style={{ display: "inline-flex", alignItems: "center", gap: 8 }}>
-          <LocaleToggle variant="compact" />
+        <span className="library-topbar-mobile-title" title={title}>
+          {title}
+        </span>
+        <div className="library-topbar-right">
+          <span className="library-topbar-desktop-only">
+            <LocaleToggle variant="compact" />
+          </span>
           <button
             type="button"
             className="library-back library-my-book-edit-btn"
@@ -132,9 +137,11 @@ export default function MyBookLibraryReader({ storyId }: { storyId: string }) {
             onClick={() => void handleOpenWorkbench()}
           >
             <PencilSimple aria-hidden="true" />
-            {openingWorkbench
-              ? t("正在打开工作台…", "Opening studio…")
-              : t("在工作台编辑", "Edit in studio")}
+            <span>
+              {openingWorkbench
+                ? t("正在打开工作台…", "Opening studio…")
+                : t("在工作台编辑", "Edit in studio")}
+            </span>
           </button>
         </div>
       </nav>
@@ -160,6 +167,14 @@ export default function MyBookLibraryReader({ storyId }: { storyId: string }) {
       <LibraryBookExperience
         title={title}
         seriesTitle={seriesTitle}
+        byline={story.result.edition?.byline || `StoryBloom · ${seriesTitle}`}
+        dedication={
+          story.result.edition?.dedication ||
+          story.result.input?.dedication ||
+          themeLead ||
+          undefined
+        }
+        initialEdition={story.result.edition}
         pages={story.result.pages}
         accent={MY_BOOKS_SERIES_ACCENT}
         storyKey={`my-book:${storyKey}`}

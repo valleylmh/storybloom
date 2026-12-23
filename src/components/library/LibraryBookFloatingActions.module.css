@@ -382,23 +382,30 @@
   }
 }
 
-@media (max-width: 640px) {
-  :global(.library-page):has(.dock) :global(.library-reader .book-page-right) {
-    padding-right: 60px;
-  }
-
-  :global(.library-page):has(.dock) :global(.library-reader .book-thumbs) {
-    margin-right: 56px;
-  }
-
+@media (max-width: 680px) {
   .dock {
-    right: max(12px, env(safe-area-inset-right));
-    bottom: calc(84px + env(safe-area-inset-bottom));
+    position: static;
+    z-index: auto;
+    right: auto;
+    bottom: auto;
+    flex-direction: row;
+    width: 100%;
+    gap: 8px;
+    margin-top: 2px;
+    pointer-events: auto;
   }
 
   .bubble {
-    width: 44px;
-    height: 44px;
+    flex: 1 1 0;
+    flex-direction: row;
+    width: auto;
+    height: 40px;
+    gap: 6px;
+    padding: 0 12px;
+    border-radius: 14px;
+    font-size: 0.8rem;
+    font-weight: 600;
+    box-shadow: none;
   }
 
   .dialog {

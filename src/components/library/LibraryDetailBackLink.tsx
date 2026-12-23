@@ -1,6 +1,7 @@
 "use client";
 
 import type { MouseEvent } from "react";
+import { CaretLeft } from "@phosphor-icons/react";
 import LibraryLink from "./LibraryLink";
 import {
   readLibraryHistoryReturnPosition,
@@ -39,7 +40,9 @@ export default function LibraryDetailBackLink({
 
   return (
     <LibraryLink href={fallbackHref} className="library-back" onClick={handleClick}>
-      ← 返回上一页
+      <CaretLeft aria-hidden="true" weight="bold" className="library-back-caret" />
+      <span className="library-back-desktop-label">← 返回上一页</span>
+      <span className="library-back-mobile-label">返回</span>
       <span className="sr-only">，直接访问时返回{fallbackLabel}</span>
     </LibraryLink>
   );

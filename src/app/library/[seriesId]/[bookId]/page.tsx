@@ -22,6 +22,7 @@ import LibraryBookExperience from "@/components/library/LibraryBookExperience";
 import LibraryFavoriteButton from "@/components/library/LibraryFavoriteButton";
 import LibraryBookTools from "@/components/library/LibraryBookTools";
 import LibraryDetailBackLink from "@/components/library/LibraryDetailBackLink";
+import LibraryMobileDisclosure from "@/components/library/LibraryMobileDisclosure";
 import LibraryBookStickyTitle from "@/components/library/LibraryBookStickyTitle";
 import LibraryTopicLinks from "@/components/library/LibraryTopicLinks";
 import LibrarySubscribeCard from "@/components/library/LibrarySubscribeCard";
@@ -110,8 +111,19 @@ export default async function LibraryBookPage({
   const personalizeHref = storyCreationHref({ personalize: `${series.id}/${book.id}` });
   const currentBookAudio = getLibraryBookAudio(series.id, book.id, book.pages);
 
+  const hasIntroCards = Boolean(
+    readingCopy || book.idiomMeaning || book.origin || book.classic,
+  );
+  const introDisclosureTitle = book.idiomMeaning
+    ? bookMetadata.tags.includes("谚语故事")
+      ? "谚语释义与出处"
+      : "成语释义与出处"
+    : book.classic
+      ? "经典原文与解读"
+      : "绘本导读";
+
   return (
-    <main className="library-page">
+    <main className="library-page library-detail-page">
       <JsonLd data={bookStructuredData(book, series)} />
 
       <nav className="library-topbar" aria-label="页面导航">
@@ -119,16 +131,28 @@ export default async function LibraryBookPage({
           fallbackHref={`/library/${series.id}`}
           fallbackLabel={series.title}
         />
-        {!book.comingSoon ? (
-          <LocaleSwitchLink
-            href={libraryBookPath(book, "en")}
-            hrefLang="en"
-            targetLocale="en"
-            className="library-back"
-          >
-            English →
-          </LocaleSwitchLink>
-        ) : null}
+        <span className="library-topbar-mobile-title" title={book.title}>
+          <LocalizedText zh={book.title} en={enTitle} />
+        </span>
+        <div className="library-topbar-right">
+          {!book.comingSoon ? (
+            <LocaleSwitchLink
+              href={libraryBookPath(book, "en")}
+              hrefLang="en"
+              targetLocale="en"
+              className="library-back library-topbar-desktop-only"
+            >
+              English →
+            </LocaleSwitchLink>
+          ) : null}
+          <span className="library-topbar-mobile-fav">
+            <LibraryFavoriteButton
+              contentId={getLibraryContentId(book)}
+              compact
+              toolbar
+            />
+          </span>
+        </div>
       </nav>
 
       <LibraryBookStickyTitle
@@ -201,62 +225,72 @@ export default async function LibraryBookPage({
         </div>
       </header>
 
-      {readingCopy ? (
-        <section className="library-meaning-card" aria-label="绘本导读">
-          <p className="library-meaning-zh">{readingCopy.introduction}</p>
-        </section>
-      ) : null}
-
-      {book.idiomMeaning || book.origin ? (
-        <section
-          className="library-meaning-card"
-          aria-label={
-            book.idiomMeaning
-              ? bookMetadata.tags.includes("谚语故事")
-                ? "谚语释义"
-                : "成语释义"
-              : book.classic
-                ? "经典出处"
-                : "作品出处"
-          }
+      {hasIntroCards ? (
+        <LibraryMobileDisclosure
+          title={introDisclosureTitle}
+          summary={book.origin ? `来源：${book.origin}` : "展开查看导读与释义"}
+          className="library-disclosure-intro"
         >
-          {book.idiomMeaning ? (
-            <>
-              <p className="library-meaning-zh">
-                <strong>{book.title}</strong>：{book.idiomMeaning.zh}
-              </p>
-              <p className="library-meaning-en">{book.idiomMeaning.en}</p>
-            </>
+          {readingCopy ? (
+            <section className="library-meaning-card" aria-label="绘本导读">
+              <p className="library-meaning-zh">{readingCopy.introduction}</p>
+            </section>
           ) : null}
-          {book.origin ? (
-            <p className="library-meaning-origin">来源：{book.origin}</p>
-          ) : null}
-        </section>
-      ) : null}
 
-      {book.classic ? (
-        <section className="library-classic-card" aria-label="经典原文与现代解释">
-          <p className="library-classic-label">选自 {book.classic.workTitle}</p>
-          <blockquote>
-            {book.classic.originalLines.map((line) => (
-              <span key={line}>{line}</span>
-            ))}
-          </blockquote>
-          <p className="library-classic-explanation-zh">
-            {book.classic.childExplanation.zh}
-          </p>
-          <p className="library-classic-explanation-en">
-            {book.classic.childExplanation.en}
-          </p>
-          <p className="library-classic-context">
-            <strong>放到今天：</strong>{book.classic.historicalContext}
-          </p>
-        </section>
+          {book.idiomMeaning || book.origin ? (
+            <section
+              className="library-meaning-card"
+              aria-label={
+                book.idiomMeaning
+                  ? bookMetadata.tags.includes("谚语故事")
+                    ? "谚语释义"
+                    : "成语释义"
+                  : book.classic
+                    ? "经典出处"
+                    : "作品出处"
+              }
+            >
+              {book.idiomMeaning ? (
+                <>
+                  <p className="library-meaning-zh">
+                    <strong>{book.title}</strong>：{book.idiomMeaning.zh}
+                  </p>
+                  <p className="library-meaning-en">{book.idiomMeaning.en}</p>
+                </>
+              ) : null}
+              {book.origin ? (
+                <p className="library-meaning-origin">来源：{book.origin}</p>
+              ) : null}
+            </section>
+          ) : null}
+
+          {book.classic ? (
+            <section className="library-classic-card" aria-label="经典原文与现代解释">
+              <p className="library-classic-label">选自 {book.classic.workTitle}</p>
+              <blockquote>
+                {book.classic.originalLines.map((line) => (
+                  <span key={line}>{line}</span>
+                ))}
+              </blockquote>
+              <p className="library-classic-explanation-zh">
+                {book.classic.childExplanation.zh}
+              </p>
+              <p className="library-classic-explanation-en">
+                {book.classic.childExplanation.en}
+              </p>
+              <p className="library-classic-context">
+                <strong>放到今天：</strong>{book.classic.historicalContext}
+              </p>
+            </section>
+          ) : null}
+        </LibraryMobileDisclosure>
       ) : null}
 
       <LibraryBookExperience
         key={`${series.id}/${book.id}`}
         seriesTitle={series.title}
+        byline={`StoryBloom · ${series.title}`}
+        dedication={book.moral?.zh?.trim() || book.subtitle?.trim() || undefined}
         playlist={seriesBooks.filter((item) => !item.comingSoon).map((item) => {
           const itemAudio = getLibraryBookAudio(series.id, item.id, item.pages);
           return {
@@ -326,59 +360,77 @@ export default async function LibraryBookPage({
       </noscript>
 
       {book.poem?.appreciation || book.moral ? (
-        <section
-          className="library-moral"
-          aria-label={book.poem ? "诗意" : "寓意"}
+        <LibraryMobileDisclosure
+          title={book.poem ? "诗意赏析" : "故事寓意"}
+          summary={book.poem ? "展开看这首诗的画面与韵味" : "展开看读完可以聊一聊的小启发"}
+          className="library-disclosure-moral"
         >
-          <p className="library-moral-zh">
-            {book.poem?.appreciation.zh ?? book.moral?.zh}
-          </p>
-          <p className="library-moral-en">
-            {book.poem?.appreciation.en ?? book.moral?.en}
-          </p>
-        </section>
+          <section
+            className="library-moral"
+            aria-label={book.poem ? "诗意" : "寓意"}
+          >
+            <p className="library-moral-zh">
+              {book.poem?.appreciation.zh ?? book.moral?.zh}
+            </p>
+            <p className="library-moral-en">
+              {book.poem?.appreciation.en ?? book.moral?.en}
+            </p>
+          </section>
+        </LibraryMobileDisclosure>
       ) : null}
 
       {book.parentGuide ? (
-        <section className="library-parent-guide" aria-labelledby="library-parent-guide-title">
-          <header>
-            <p>给大人的共读锦囊</p>
-            <h2 id="library-parent-guide-title">
-              {book.seriesId === "sanzijing" && !book.classic
-                ? "读完故事，一起试一件小事"
-                : "这次不考背诵，练一种生活能力"}
-            </h2>
-          </header>
-          <div className="library-parent-guide-grid">
-            <article>
-              <h3>这本想陪孩子练什么</h3>
-              <p>{book.parentGuide.goal}</p>
-            </article>
-            <article>
-              <h3>共读时别急着说</h3>
-              <p>{book.parentGuide.reminder}</p>
-            </article>
-            <article>
-              <h3>可以这样问</h3>
-              <ul>
-                {book.parentGuide.questions.map((question) => (
-                  <li key={question}>{question}</li>
-                ))}
-              </ul>
-            </article>
-            <article>
-              <h3>今天试试看</h3>
-              <p>{book.parentGuide.activity}</p>
-            </article>
-          </div>
-          <div className="library-parent-guide-age-tips" aria-label="分龄提示">
-            <p><strong>4–5 岁：</strong>{book.parentGuide.ageTips.age4to5}</p>
-            <p><strong>6–8 岁：</strong>{book.parentGuide.ageTips.age6to8}</p>
-          </div>
-        </section>
+        <LibraryMobileDisclosure
+          title="给大人的共读锦囊"
+          summary="共读提问、互动小游戏与分龄建议"
+          className="library-disclosure-guide"
+        >
+          <section className="library-parent-guide" aria-labelledby="library-parent-guide-title">
+            <header>
+              <p>给大人的共读锦囊</p>
+              <h2 id="library-parent-guide-title">
+                {book.seriesId === "sanzijing" && !book.classic
+                  ? "读完故事，一起试一件小事"
+                  : "这次不考背诵，练一种生活能力"}
+              </h2>
+            </header>
+            <div className="library-parent-guide-grid">
+              <article>
+                <h3>这本想陪孩子练什么</h3>
+                <p>{book.parentGuide.goal}</p>
+              </article>
+              <article>
+                <h3>共读时别急着说</h3>
+                <p>{book.parentGuide.reminder}</p>
+              </article>
+              <article>
+                <h3>可以这样问</h3>
+                <ul>
+                  {book.parentGuide.questions.map((question) => (
+                    <li key={question}>{question}</li>
+                  ))}
+                </ul>
+              </article>
+              <article>
+                <h3>今天试试看</h3>
+                <p>{book.parentGuide.activity}</p>
+              </article>
+            </div>
+            <div className="library-parent-guide-age-tips" aria-label="分龄提示">
+              <p><strong>4–5 岁：</strong>{book.parentGuide.ageTips.age4to5}</p>
+              <p><strong>6–8 岁：</strong>{book.parentGuide.ageTips.age6to8}</p>
+            </div>
+          </section>
+        </LibraryMobileDisclosure>
       ) : null}
 
-      <LibraryTopicLinks topics={getBookTopics(book)} label="相关绘本专题" showAll />
+      <LibraryMobileDisclosure
+        title="相关绘本专题"
+        summary="按主题发现更多同类绘本"
+        className="library-disclosure-topics"
+      >
+        <LibraryTopicLinks topics={getBookTopics(book)} label="相关绘本专题" showAll />
+      </LibraryMobileDisclosure>
 
       <nav className="library-adjacent" aria-label="继续阅读">
         {previous ? (

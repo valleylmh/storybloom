@@ -178,7 +178,11 @@ export default function LibraryBookFloatingActions({
 
   return (
     <>
-      <div className={styles.dock} role="group" aria-label="绘本反馈与支持">
+      <div
+        className={`library-floating-actions-dock ${styles.dock}`}
+        role="group"
+        aria-label="绘本反馈与支持"
+      >
         <button
           type="button"
           className={styles.bubble}
