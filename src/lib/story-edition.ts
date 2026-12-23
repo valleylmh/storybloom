@@ -249,8 +249,9 @@ export function pageRange(group: number[], en: boolean, totalPages = 8) {
     : "第 " + group.join("–") + " 页";
 }
 
-export type Album = Pick<GenerateResponse, "coverTitle" | "pages"> & { edition: Edition };
+export type Album = Pick<GenerateResponse, "coverTitle" | "pages"> & { edition: Edition; coverImageUrl?: string };
 export function getAlbumImage(book: Album, n: number) {
+  if (n === 0 && book.coverImageUrl) return book.coverImageUrl;
   if (n > book.pages.length) return undefined;
   const page = book.pages[(n || book.edition.cover) - 1];
   return page?.imageStatus === "complete" ? page.imageUrl : undefined;

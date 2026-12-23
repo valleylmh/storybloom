@@ -881,7 +881,7 @@ export async function drawExportOpening(
   return drawn;
 }
 
-export async function downloadAlbum(book: Album, en: boolean, progress: (page: number) => void) {
+export async function renderAlbumPdf(book: Album, en: boolean, progress: (page: number) => void) {
   if (book.pages.length < 1 || book.pages.some(page => !page.imageUrl || page.imageStatus !== "complete")) {
     throw new Error(en ? `Finish all ${book.pages.length} illustrations first.` : `请先完成全部 ${book.pages.length} 页插图。`);
   }
@@ -900,5 +900,9 @@ export async function downloadAlbum(book: Album, en: boolean, progress: (page: n
     pdf.addPage([width,450]).drawImage(asset,{x:0,y:0,width,height:450});
   }
   const bytes = new Uint8Array(await pdf.save());
-  downloadBlob(new Blob([bytes], { type: "application/pdf" }), sanitizeFileName(book.coverTitle) + ".pdf");
+  return new Blob([bytes], { type: "application/pdf" });
+}
+
+export async function downloadAlbum(book: Album, en: boolean, progress: (page: number) => void) {
+  downloadBlob(await renderAlbumPdf(book, en, progress), sanitizeFileName(book.coverTitle) + ".pdf");
 }

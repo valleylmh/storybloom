@@ -19,8 +19,9 @@ import styles from "./StoryWorkbench.module.css";
 import StudioDialog from "./StudioDialog";
 import StudioVoice from "./StudioVoice";
 import AlbumStudio, { pageName } from "./AlbumStudio";
+import { AlbumPortrait } from "./AlbumPortrait";
 import { AlbumPage } from "./AlbumPage";
-import { bilingualPairs, captionStyle, fontOptions, isOverprint, normalizeEdition, openingFor, pageRange, paperThemes, moveCaption, turnTo, type CopyLanguage, type Edition } from "@/lib/story-edition";
+import { bilingualPairs, isOverprint, normalizeEdition, openingFor, pageRange, paperThemes, moveCaption, turnTo, type CopyLanguage, type Edition } from "@/lib/story-edition";
 
 export type WorkspaceControls = {
   locale: "zh" | "en";
@@ -132,15 +133,6 @@ export default function StoryWorkbench({
   const layout = design.layouts[selected-1];
   const shownGroup = book && !phoneReading ? openingFor(design, shown) : [selected];
   const single = !isBoard && design.spans[selected-1] === 1;
-  const phoneCopy = (language: CopyLanguage) => {
-    const style = captionStyle(design, selected, language, !!page?.zhText);
-    return {
-      fontFamily:fontOptions[style.font].family,
-      fontSize: phoneReading ? (language === "zh" ? 19 : 17) : Math.max(12,style.size * (language === "zh" ? .33 : .39)),
-      color: phoneReading ? "inherit" : style.color,
-      fontWeight:language === "zh" ? fontOptions[style.font].weight : 400,
-    };
-  };
   const overprint = isOverprint(layout);
   const pending = page?.imageStatus === "pending" && getInitialIllustrationAction(page) === "resume";
   const hasImage = page?.imageStatus === "complete" && page.imageUrl;
@@ -394,19 +386,9 @@ export default function StoryWorkbench({
               {shown > 0 && <button aria-label={t("向前翻","Turn back")} onClick={() => stepPage(-1)} />}
               {shown < backCover && <button aria-label={t("向后翻","Turn forward")} onClick={() => stepPage(1)} />}
             </div>}
-            {!isBoard && page && hasImage && (phoneReading || (!reading && !overprint && !single)) && <article className={styles.portrait} data-layout={layout} style={{
-              background: layout === "night" ? "#192a44" : theme.paper,
-              color: layout === "night" ? "#fff8e6" : theme.ink,
-            }}>
-              <img src={hasImage} style={{objectPosition: "50% " + design.focusY[selected-1] + "%"}}
-                alt={t("第 " + selected + " 页插图", "Illustration " + selected)} />
-              <div className={styles.portraitText}>
-                {bilingualPairs(page.zhText,page.enText).map((row,index) => <Fragment key={index}>
-                  {row.zh && <p lang="zh" style={phoneCopy("zh")}>{row.zh}</p>}
-                  {row.en && <p lang="en" style={phoneCopy("en")}>{row.en}</p>}
-                </Fragment>)}
-              </div>
-            </article>}
+            {!isBoard && page && hasImage && (phoneReading || (!reading && !overprint && !single)) && <AlbumPortrait
+              book={editionBook} selected={selected} phoneReading={phoneReading} en={en}
+            />}
           </> :
             <div className={styles.waiting}>
               <div className={styles.blank} data-state={blankState}>
