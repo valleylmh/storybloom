@@ -5,6 +5,7 @@ import type { BrowserNarrationMode } from "@/lib/browser-narration";
 import type { PlaybackState } from "@/lib/reader/playback-machine";
 import type { StoryPage } from "@/types";
 import LibraryBookReader, { type ReaderMode } from "@/components/library/LibraryBookReader";
+import { useLibraryAlbumControls } from "@/components/library/LibraryAlbumReader";
 import LibraryNarrationToolbar from "@/components/library/LibraryNarrationToolbar";
 
 /**
@@ -36,6 +37,12 @@ export default function SharedStoryReader({
     ({ status, positionMs, durationMs }: PlaybackState) => setPlayback({ status, positionMs, durationMs }),
     [],
   );
+  const albumController = useLibraryAlbumControls({
+    title,
+    accent: "#df6d47",
+    pages,
+    languageMode,
+  });
 
   return (
     <section className="library-book-experience">
@@ -45,9 +52,10 @@ export default function SharedStoryReader({
             pages={pages}
             storyKey={`share-${shareId}`}
             currentPageIndex={pageIndex}
-            turnModeActive={readerMode === "turn"}
+            turnModeActive={readerMode === "turn" || readerMode === "album"}
             compactControls
             readerMode={readerMode}
+            albumSettings={readerMode === "album" ? albumController.settings : undefined}
             languageMode={languageMode}
             autoAdvance={autoAdvance}
             onPageIndexChange={setPageIndex}
@@ -66,11 +74,13 @@ export default function SharedStoryReader({
           accent="#df6d47"
           pageIndex={pageIndex}
           readerMode={readerMode}
+          languageMode={languageMode}
           playbackActive={playback.status === "playing" || playback.status === "loading"}
           narrationHighlight={highlight}
           playbackPositionMs={playback.positionMs}
           playbackDurationMs={playback.durationMs}
           showToolbar={false}
+          albumController={albumController}
           onPageIndexChange={setPageIndex}
           onReaderModeChange={setReaderMode}
         />

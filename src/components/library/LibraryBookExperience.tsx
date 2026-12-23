@@ -36,10 +36,12 @@ import {
 } from "@/lib/reading-progress";
 import type { PlaybackState } from "@/lib/reader/playback-machine";
 import type { BookAudio } from "@/lib/reader/book-audio-transport";
+import type { Edition } from "@/lib/story-edition";
 import type { StoryPage } from "@/types";
 import LibraryBookReader, {
   type ReaderMode,
 } from "@/components/library/LibraryBookReader";
+import { useLibraryAlbumControls } from "@/components/library/LibraryAlbumReader";
 import LibraryFavoriteButton from "@/components/library/LibraryFavoriteButton";
 import LibraryPlaylist from "@/components/library/LibraryPlaylist";
 import LibraryNarrationToolbar from "@/components/library/LibraryNarrationToolbar";
@@ -77,6 +79,9 @@ function mapSeriesPhaseToStatus(phase: SeriesPlayerPhase): PlaybackState["status
 export default function LibraryBookExperience({
   title,
   seriesTitle,
+  byline,
+  dedication,
+  initialEdition,
   chineseAudio,
   englishAudio,
   bilingualAudio,
@@ -101,6 +106,9 @@ export default function LibraryBookExperience({
   bilingualAudio?: BookAudio;
   title: string;
   seriesTitle?: string;
+  byline?: string;
+  dedication?: string;
+  initialEdition?: Partial<Edition>;
   pages: StoryPage[];
   accent: string;
   storyKey: string;
@@ -169,6 +177,16 @@ export default function LibraryBookExperience({
     currentPlaylistItem?.cover ??
     (pages[0]?.imageStatus === "complete" ? pages[0].imageUrl : undefined);
   const currentBookHref = currentPlaylistItem?.href ?? "";
+  const albumController = useLibraryAlbumControls({
+    title,
+    seriesTitle,
+    byline,
+    dedication,
+    initialEdition,
+    accent,
+    pages,
+    languageMode,
+  });
 
   useEffect(() => {
     if (playbackStatus !== "playing") return;
@@ -737,9 +755,10 @@ export default function LibraryBookExperience({
             seriesTitle={seriesTitle}
             playlist={playlist}
             currentPageIndex={pageIndex}
-            turnModeActive={readerMode === "turn"}
+            turnModeActive={readerMode === "turn" || readerMode === "album"}
             compactControls={!bedtimeMode}
             readerMode={readerMode}
+            albumSettings={readerMode === "album" ? albumController.settings : undefined}
             languageMode={languageMode}
             autoAdvance={autoAdvance}
             initialPositionMs={initialPositionMs}
@@ -750,7 +769,11 @@ export default function LibraryBookExperience({
             onAutoAdvanceChange={handleAutoAdvanceChange}
             onHighlightChange={setNarrationHighlight}
             onPlaybackStateChange={handlePlaybackStateChange}
-            onRequestTurnMode={() => setReaderMode("turn")}
+            onRequestTurnMode={() => {
+              if (readerMode !== "turn" && readerMode !== "album") {
+                setReaderMode("turn");
+              }
+            }}
             onReaderModeChange={setReaderMode}
             onEnterBedtimeMode={enterBedtimeMode}
             onBookFinished={handleBookFinished}
@@ -760,15 +783,21 @@ export default function LibraryBookExperience({
         <LibraryBookReader
           optimizeShelfLoad={contentType === "library"}
           title={title}
+          seriesTitle={seriesTitle}
+          byline={byline}
+          dedication={dedication}
+          initialEdition={initialEdition}
           pages={pages}
           accent={accent}
           pageIndex={pageIndex}
           readerMode={readerMode}
+          languageMode={languageMode}
           playbackActive={playbackStatus === "playing" || playbackStatus === "loading"}
           narrationHighlight={narrationHighlight}
           playbackPositionMs={playbackPositionMs}
           playbackDurationMs={playbackDurationMs}
           showToolbar={false}
+          albumController={albumController}
           onRetryIllustration={onRetryIllustration}
           isIllustrationRetryable={isIllustrationRetryable}
           getIllustrationStatusDetail={getIllustrationStatusDetail}
@@ -796,7 +825,7 @@ export default function LibraryBookExperience({
           title={title}
           contentId={contentId}
           pageNumbers={pages.map((page) => page.page)}
-          currentPage={readerMode === "turn" ? pages[pageIndex]?.page : undefined}
+          currentPage={pages[pageIndex]?.page}
         />
       ) : null}
     </section>

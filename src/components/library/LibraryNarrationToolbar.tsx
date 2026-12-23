@@ -1,18 +1,23 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useReducer, useRef, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useId, useMemo, useReducer, useRef, useState, type ReactNode } from "react";
+import { createPortal } from "react-dom";
 import {
   ArrowClockwise,
+  DownloadSimple,
   GearSix,
   MoonStars,
   Pause,
   Play,
   SpinnerGap,
   Stop,
+  X,
 } from "@phosphor-icons/react";
 import { useAuth } from "@/hooks/useAuth";
 import { useUserFamilyVoices } from "@/hooks/useUserFamilyVoices";
 import type { ReaderMode } from "@/components/library/LibraryBookReader";
+import type { LibraryAlbumSettings } from "@/components/library/LibraryAlbumReader";
+import { paperThemes, type PaperTheme } from "@/lib/story-edition";
 import {
   getBrowserNarrationSegments,
   pickBrowserVoice,
@@ -65,6 +70,8 @@ const NARRATION_OPTIONS: Array<{
   { mode: "en", label: "English" },
   { mode: "zh-en", label: "中英双语" },
 ];
+
+const ALBUM_THEME_KEYS = Object.keys(paperThemes) as PaperTheme[];
 
 const CLOUD_REQUEST_TIMEOUT_MS = 45_000;
 const INLINE_AUDIO_CACHE_TTL_MS = 7 * 24 * 60 * 60 * 1000;
@@ -154,6 +161,7 @@ export default function LibraryNarrationToolbar({
   playlistControl,
   favoriteControl,
   readerMode = "turn",
+  albumSettings,
   languageMode,
   autoAdvance,
   initialPositionMs = 0,
@@ -190,6 +198,7 @@ export default function LibraryNarrationToolbar({
   playlistControl?: ReactNode;
   favoriteControl?: ReactNode;
   readerMode?: ReaderMode;
+  albumSettings?: LibraryAlbumSettings;
   languageMode: BrowserNarrationMode;
   autoAdvance: boolean;
   initialPositionMs?: number;
@@ -251,6 +260,24 @@ export default function LibraryNarrationToolbar({
   const [familyVoiceFailed, setFamilyVoiceFailed] = useState<boolean>(
     () => seriesAudioPlayer.getState().familyVoiceFailed,
   );
+  const [settingsOpen, setSettingsOpen] = useState(false);
+  const settingsTitleId = useId();
+
+  useEffect(() => {
+    if (!settingsOpen) return;
+    const previousOverflow = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape") {
+        setSettingsOpen(false);
+      }
+    };
+    window.addEventListener("keydown", handleKeyDown);
+    return () => {
+      window.removeEventListener("keydown", handleKeyDown);
+      document.body.style.overflow = previousOverflow;
+    };
+  }, [settingsOpen]);
   const activeFamilyVoiceConfig = useMemo<SeriesFamilyVoiceConfig | null>(() => {
     if (!selectedFamilyVoiceId || !session?.access_token) return null;
     const match = readyVoices.find(
@@ -1583,18 +1610,26 @@ export default function LibraryNarrationToolbar({
           <button
             type="button"
             className={`library-reader-mode-btn ${
-              readerMode === "grid" ? "library-reader-mode-btn-active" : ""
+              readerMode === "album" ? "library-reader-mode-btn-active" : ""
             }`}
-            aria-pressed={readerMode === "grid"}
-            onClick={() => onReaderModeChange?.("grid")}
+            aria-pressed={readerMode === "album"}
+            onClick={() => onReaderModeChange?.("album")}
           >
-            平铺查看
+            成册模式
           </button>
         </div>
 
         <div className="library-reader-control-actions">
-          {favoriteControl}
-          <button type="button" className="library-reader-icon-btn" onClick={restartBook} aria-label="重新听" title="重新听">
+          {favoriteControl ? (
+            <span className="library-reader-control-fav">{favoriteControl}</span>
+          ) : null}
+          <button
+            type="button"
+            className="library-reader-icon-btn library-reader-restart-btn"
+            onClick={restartBook}
+            aria-label="重新听"
+            title="重新听"
+          >
             <ArrowClockwise aria-hidden="true" />
           </button>
           <span className="library-reader-control-status" aria-live="polite">
@@ -1627,97 +1662,269 @@ export default function LibraryNarrationToolbar({
             variant="toolbar"
           />
 
-          <details className="library-reader-settings-menu">
-            <summary
-              className="library-reader-icon-btn library-reader-settings-btn"
-              aria-label="语言与播放设置"
-              title="语言与播放设置"
+          <div className="library-reader-settings-menu">
+            <button
+              type="button"
+              className={`library-reader-icon-btn library-reader-settings-btn ${
+                settingsOpen ? "is-active" : ""
+              }`}
+              aria-label="阅读与播放设置"
+              title="阅读与播放设置"
+              aria-haspopup="dialog"
+              aria-expanded={settingsOpen}
+              onClick={() => setSettingsOpen(true)}
             >
               <GearSix aria-hidden="true" />
-            </summary>
-            <div className="library-reader-settings-popover">
-              <strong>语言与播放设置</strong>
-              <div className="segmented-buttons" role="group" aria-label="朗读语言">
-                {NARRATION_OPTIONS.map((item) => (
-                  <button
-                    key={item.mode}
-                    type="button"
-                    className={`secondary-btn ${
-                      languageMode === item.mode ? "secondary-btn-active" : ""
-                    }`}
-                    aria-pressed={languageMode === item.mode}
-                    onClick={() => handleLanguageModeChange(item.mode)}
-                  >
-                    {item.label}
-                  </button>
-                ))}
-              </div>
-              {readyVoices.length > 0 && session?.access_token ? (
-                <div className="library-family-voice-picker">
-                  <span className="library-family-voice-label">朗读声音</span>
-                  <div className="segmented-buttons" role="group" aria-label="朗读声音">
+            </button>
+          </div>
+        </div>
+
+        {settingsOpen && typeof document !== "undefined"
+          ? createPortal(
+              <div
+                className="library-reader-settings-backdrop"
+                role="presentation"
+                onClick={(event) => {
+                  if (event.target === event.currentTarget) {
+                    setSettingsOpen(false);
+                  }
+                }}
+              >
+                <div
+                  className="library-reader-settings-dialog"
+                  role="dialog"
+                  aria-modal="true"
+                  aria-labelledby={settingsTitleId}
+                >
+                  <header className="library-reader-settings-header">
+                    <strong id={settingsTitleId}>阅读与播放设置</strong>
                     <button
                       type="button"
-                      className={`secondary-btn ${
-                        !selectedFamilyVoiceId ? "secondary-btn-active" : ""
-                      }`}
-                      aria-pressed={!selectedFamilyVoiceId}
-                      onClick={() => handleFamilyVoiceChange("")}
+                      className="library-reader-settings-close"
+                      aria-label="关闭设置"
+                      onClick={() => setSettingsOpen(false)}
                     >
-                      标准旁白
+                      <X aria-hidden="true" />
                     </button>
-                    {readyVoices.map((voice) => (
-                      <button
-                        key={voice.characterId}
-                        type="button"
-                        className={`secondary-btn ${
-                          selectedFamilyVoiceId === voice.characterId
-                            ? "secondary-btn-active"
-                            : ""
-                        }`}
-                        aria-pressed={selectedFamilyVoiceId === voice.characterId}
-                        onClick={() => handleFamilyVoiceChange(voice.characterId)}
+                  </header>
+
+                  <div className="library-reader-settings-body">
+                    {readerMode === "album" && albumSettings ? (
+                      <section
+                        className="library-reader-settings-section"
+                        aria-label="成册外观与导出"
                       >
-                        {voice.displayName}
+                        <span className="library-reader-settings-label">
+                          成册纸张配色
+                        </span>
+                        <div
+                          className="library-reader-album-themes"
+                          role="group"
+                          aria-label="选择精装纸张配色"
+                        >
+                          {ALBUM_THEME_KEYS.map((key) => {
+                            const item = paperThemes[key];
+                            const active = albumSettings.theme === key;
+                            return (
+                              <button
+                                key={key}
+                                type="button"
+                                className={`library-reader-album-theme-chip ${
+                                  active ? "is-active" : ""
+                                }`}
+                                aria-pressed={active}
+                                onClick={() => albumSettings.onThemeChange(key)}
+                              >
+                                <span
+                                  className="library-reader-album-swatch"
+                                  style={{
+                                    background: `linear-gradient(135deg, ${item.ink} 50%, ${item.paper} 50%)`,
+                                  }}
+                                  aria-hidden="true"
+                                />
+                                <span>{item.name}</span>
+                              </button>
+                            );
+                          })}
+                        </div>
+                        <button
+                          type="button"
+                          className="library-reader-album-pdf-btn"
+                          disabled={
+                            !albumSettings.allImagesReady ||
+                            albumSettings.pdfPage !== null
+                          }
+                          onClick={albumSettings.onExportPdf}
+                          title={
+                            albumSettings.allImagesReady
+                              ? "导出高清精装成册 PDF"
+                              : "全部插图加载完成后可导出 PDF"
+                          }
+                        >
+                          {albumSettings.pdfPage !== null ? (
+                            <>
+                              <SpinnerGap
+                                className="library-reader-control-spinner"
+                                aria-hidden="true"
+                              />
+                              <span>
+                                导出中 {albumSettings.pdfPage}/
+                                {albumSettings.totalOpenings}
+                              </span>
+                            </>
+                          ) : (
+                            <>
+                              <DownloadSimple aria-hidden="true" />
+                              <span>导出成册 PDF</span>
+                            </>
+                          )}
+                        </button>
+                        {albumSettings.pdfError ? (
+                          <p
+                            className="library-reader-settings-error"
+                            role="alert"
+                          >
+                            {albumSettings.pdfError}
+                          </p>
+                        ) : null}
+                      </section>
+                    ) : null}
+
+                    <section className="library-reader-settings-section">
+                      <span className="library-reader-settings-label">
+                        朗读语言
+                      </span>
+                      <div
+                        className="segmented-buttons"
+                        role="group"
+                        aria-label="朗读语言"
+                      >
+                        {NARRATION_OPTIONS.map((item) => (
+                          <button
+                            key={item.mode}
+                            type="button"
+                            className={`secondary-btn ${
+                              languageMode === item.mode
+                                ? "secondary-btn-active"
+                                : ""
+                            }`}
+                            aria-pressed={languageMode === item.mode}
+                            onClick={() => handleLanguageModeChange(item.mode)}
+                          >
+                            {item.label}
+                          </button>
+                        ))}
+                      </div>
+                    </section>
+
+                    {readyVoices.length > 0 && session?.access_token ? (
+                      <section className="library-reader-settings-section">
+                        <span className="library-reader-settings-label">
+                          朗读声音
+                        </span>
+                        <div
+                          className="segmented-buttons"
+                          role="group"
+                          aria-label="朗读声音"
+                        >
+                          <button
+                            type="button"
+                            className={`secondary-btn ${
+                              !selectedFamilyVoiceId
+                                ? "secondary-btn-active"
+                                : ""
+                            }`}
+                            aria-pressed={!selectedFamilyVoiceId}
+                            onClick={() => handleFamilyVoiceChange("")}
+                          >
+                            标准旁白
+                          </button>
+                          {readyVoices.map((voice) => (
+                            <button
+                              key={voice.characterId}
+                              type="button"
+                              className={`secondary-btn ${
+                                selectedFamilyVoiceId === voice.characterId
+                                  ? "secondary-btn-active"
+                                  : ""
+                              }`}
+                              aria-pressed={
+                                selectedFamilyVoiceId === voice.characterId
+                              }
+                              onClick={() =>
+                                handleFamilyVoiceChange(voice.characterId)
+                              }
+                            >
+                              {voice.displayName}
+                            </button>
+                          ))}
+                        </div>
+                      </section>
+                    ) : null}
+
+                    <section className="library-reader-settings-section">
+                      <span className="library-reader-settings-label">
+                        播放偏好
+                      </span>
+                      <label className="library-auto-advance-toggle">
+                        <input
+                          type="checkbox"
+                          checked={autoAdvance}
+                          onChange={(event) =>
+                            onAutoAdvanceChange(event.target.checked)
+                          }
+                        />
+                        <span>播放完成后自动翻到下一页</span>
+                      </label>
+                      {continuousControl}
+                    </section>
+
+                    <div className="library-reader-settings-actions">
+                      <button
+                        type="button"
+                        className="secondary-btn"
+                        onClick={() => {
+                          setSettingsOpen(false);
+                          replayCurrentPage();
+                        }}
+                        disabled={state.status === "loading"}
+                      >
+                        <ArrowClockwise aria-hidden="true" />
+                        重播当前页
                       </button>
-                    ))}
+                      <button
+                        type="button"
+                        className="secondary-btn"
+                        onClick={() => {
+                          setSettingsOpen(false);
+                          stopPlayback();
+                        }}
+                        disabled={state.status === "idle"}
+                      >
+                        <Stop aria-hidden="true" weight="fill" />
+                        停止
+                      </button>
+                    </div>
+
+                    <p className="library-reader-settings-hint">
+                      {continuousPlayback && onContinuousPlaybackChange
+                        ? "按播放列表顺序播放，切换下一本前会先语音提示，到系列最后一本停止。"
+                        : "听完当前绘本后停止。"}
+                    </p>
+                    {state.message ? (
+                      <p
+                        className="library-reader-settings-hint"
+                        aria-live="polite"
+                      >
+                        {state.message}
+                      </p>
+                    ) : null}
                   </div>
                 </div>
-              ) : null}
-              <label className="library-auto-advance-toggle">
-                <input
-                  type="checkbox"
-                  checked={autoAdvance}
-                  onChange={(event) => onAutoAdvanceChange(event.target.checked)}
-                />
-                <span>播放完成后自动翻到下一页</span>
-              </label>
-              <div className="library-reader-settings-actions">
-                <button
-                  type="button"
-                  className="secondary-btn"
-                  onClick={replayCurrentPage}
-                  disabled={state.status === "loading"}
-                >
-                  <ArrowClockwise aria-hidden="true" />
-                  重播当前页
-                </button>
-                <button
-                  type="button"
-                  className="secondary-btn"
-                  onClick={stopPlayback}
-                  disabled={state.status === "idle"}
-                >
-                  <Stop aria-hidden="true" weight="fill" />
-                  停止
-                </button>
-              </div>
-              {continuousControl}
-              <p>{continuousPlayback && onContinuousPlaybackChange ? "按播放列表顺序播放，切换下一本前会先语音提示，到系列最后一本停止。" : "听完当前绘本后停止。"}</p>
-              {state.message ? <p aria-live="polite">{state.message}</p> : null}
-            </div>
-          </details>
-        </div>
+              </div>,
+              document.body,
+            )
+          : null}
 
         <audio ref={audioRef} preload="metadata" hidden />
 

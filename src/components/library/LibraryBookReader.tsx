@@ -4,9 +4,13 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { CaretLeft, CaretRight, X } from "@phosphor-icons/react";
 import type { BrowserNarrationMode } from "@/lib/browser-narration";
+import type { Edition } from "@/lib/story-edition";
 import type { StoryPage } from "@/types";
+import LibraryAlbumReader, {
+  type LibraryAlbumController,
+} from "@/components/library/LibraryAlbumReader";
 
-export type ReaderMode = "turn" | "grid";
+export type ReaderMode = "turn" | "album";
 
 function getIllustrationStatusLabel(page: StoryPage) {
   if (page.imageStatus === "complete" && page.imageUrl) {
@@ -27,16 +31,22 @@ function getIllustrationStatusLabel(page: StoryPage) {
  */
 export default function LibraryBookReader({
   title,
+  seriesTitle,
+  byline,
+  dedication,
+  initialEdition,
   pages,
   accent,
   pageIndex: controlledPageIndex,
   readerMode: controlledReaderMode,
+  languageMode = "zh-en",
   narrationHighlight = null,
   playbackActive = false,
   playbackPositionMs = 0,
   playbackDurationMs = 0,
   showToolbar = true,
   optimizeShelfLoad = false,
+  albumController,
   onRetryIllustration,
   isIllustrationRetryable,
   getIllustrationStatusDetail,
@@ -45,16 +55,22 @@ export default function LibraryBookReader({
   onReaderModeChange,
 }: {
   title: string;
+  seriesTitle?: string;
+  byline?: string;
+  dedication?: string;
+  initialEdition?: Partial<Edition>;
   pages: StoryPage[];
   accent: string;
   pageIndex?: number;
   readerMode?: ReaderMode;
+  languageMode?: BrowserNarrationMode;
   narrationHighlight?: BrowserNarrationMode | null;
   playbackActive?: boolean;
   playbackPositionMs?: number;
   playbackDurationMs?: number;
   showToolbar?: boolean;
   optimizeShelfLoad?: boolean;
+  albumController?: LibraryAlbumController;
   onRetryIllustration?: (pageNumber: number) => void;
   isIllustrationRetryable?: (page: StoryPage) => boolean;
   getIllustrationStatusDetail?: (page: StoryPage) => string | undefined;
@@ -240,10 +256,7 @@ export default function LibraryBookReader({
   }
 
   const lightboxPage = lightboxIndex !== null ? pages[lightboxIndex] : null;
-  const illustrationStatusAnnouncement =
-    readerMode === "turn"
-      ? getIllustrationStatusLabel(page)
-      : `插图状态：${pages.map(getIllustrationStatusLabel).join("；")}`;
+  const illustrationStatusAnnouncement = getIllustrationStatusLabel(page);
 
   function renderIllustrationControls(item: StoryPage) {
     if (!onRetryIllustration) return null;
@@ -302,7 +315,7 @@ export default function LibraryBookReader({
             <span>
               {readerMode === "turn"
                 ? "点击下方缩略图、使用键盘方向键或滑动翻页；点击插图可放大。"
-                : "平铺查看全部页面；点击任意插图可放大轮播。"}
+                : "精装成册阅读：含封面、封底与 3D 纸页翻动，可切换纸张配色与导出 PDF。"}
             </span>
           </div>
           <div
@@ -323,12 +336,12 @@ export default function LibraryBookReader({
             <button
               type="button"
               className={`library-reader-mode-btn ${
-                readerMode === "grid" ? "library-reader-mode-btn-active" : ""
+                readerMode === "album" ? "library-reader-mode-btn-active" : ""
               }`}
-              aria-pressed={readerMode === "grid"}
-              onClick={() => changeReaderMode("grid")}
+              aria-pressed={readerMode === "album"}
+              onClick={() => changeReaderMode("album")}
             >
-              平铺查看
+              成册模式
             </button>
           </div>
         </div>
@@ -482,54 +495,22 @@ export default function LibraryBookReader({
           </div>
         </>
       ) : (
-        <section className="pages-grid library-pages library-reader-grid" aria-label="平铺绘本正文">
-          {pages.map((item, index) => (
-            <article
-              key={item.page}
-              className="page-card"
-              aria-label={`第 ${item.page} 页，${getIllustrationStatusLabel(item)}`}
-            >
-              <div
-                className={`page-image-frame ${
-                  item.imageStatus === "pending" || item.imageStatus === "failed"
-                    ? "page-image-frame-loading"
-                    : ""
-                }`}
-              >
-                {item.imageUrl && item.imageStatus === "complete" ? (
-                  <button
-                    type="button"
-                    className="library-grid-image-btn"
-                    onClick={() => setLightboxIndex(index)}
-                    aria-label={`放大查看第 ${item.page} 页插图，${getIllustrationStatusLabel(item)}`}
-                    title="点击放大查看"
-                  >
-                    <img
-                      src={item.imageUrl}
-                      alt={`${title} 第 ${item.page} 页插图`}
-                      className="page-image"
-                      loading={item.page > 2 ? "lazy" : undefined}
-                    />
-                  </button>
-                ) : (
-                  <div
-                    className="library-page-fallback"
-                    style={{ backgroundColor: `${accent}18`, color: accent }}
-                    role="img"
-                    aria-label={getIllustrationStatusLabel(item)}
-                  >
-                    <span>{item.page}</span>
-                  </div>
-                )}
-                {renderIllustrationControls(item)}
-              </div>
-              <div className="page-copy">
-                <p className="page-zh">{item.zhText}</p>
-                <p className="page-en">{item.enText}</p>
-              </div>
-            </article>
-          ))}
-        </section>
+        <LibraryAlbumReader
+          title={title}
+          seriesTitle={seriesTitle}
+          byline={byline}
+          dedication={dedication}
+          initialEdition={initialEdition}
+          accent={accent}
+          pages={pages}
+          pageIndex={pageIndex}
+          languageMode={languageMode}
+          playbackActive={playbackActive}
+          playbackPositionMs={playbackPositionMs}
+          playbackDurationMs={playbackDurationMs}
+          albumController={albumController}
+          onPageIndexChange={goToPage}
+        />
       )}
 
       {typeof document !== "undefined" && lightboxPage
