@@ -102,10 +102,7 @@ describe("family story reader product boundaries", () => {
   });
 
   it("invalidates failed cloud audio before falling back", () => {
-    expect(narrationToolbarSource).toContain("deleteCachedNarrationAudio");
-    expect(narrationToolbarSource).toContain(
-      "cloudAudioCacheRef.current.delete",
-    );
+    expect(narrationToolbarSource).toContain("narration.invalidate(targetPageIndex)");
     expect(narrationToolbarSource).toContain("playBrowserFallback");
   });
 

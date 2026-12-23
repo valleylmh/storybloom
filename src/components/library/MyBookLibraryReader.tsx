@@ -10,6 +10,7 @@ import LibraryBookExperience from "@/components/library/LibraryBookExperience";
 import LibraryBookStickyTitle from "@/components/library/LibraryBookStickyTitle";
 import LibraryBookTools from "@/components/library/LibraryBookTools";
 import LibraryDetailBackLink from "@/components/library/LibraryDetailBackLink";
+import { defaultNarrationMode } from "@/lib/reader/page-narration";
 import { useAuth } from "@/hooks/useAuth";
 import { useMySavedStories } from "@/hooks/useMySavedStories";
 import { formatLocalizedSavedStorySubtitle } from "@/lib/i18n/locale";
@@ -179,6 +180,7 @@ export default function MyBookLibraryReader({ storyId }: { storyId: string }) {
         accent={MY_BOOKS_SERIES_ACCENT}
         storyKey={`my-book:${storyKey}`}
         contentType="personalized"
+        initialLanguageMode={defaultNarrationMode(story.result.input?.language)}
         contentId={storyKey}
         preferCloudTts
         playlist={playlist}

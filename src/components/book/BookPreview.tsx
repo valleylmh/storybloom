@@ -20,6 +20,7 @@ import SocialShareDialog, {
 } from "@/components/book/SocialShareDialog";
 import StoryVideoPanel from "@/components/video/StoryVideoPanel";
 import { createZipBlob } from "@/lib/client-zip";
+import { createPageNarration, defaultNarrationMode, openingPages } from "@/lib/reader/page-narration";
 import { normalizeEdition } from "@/lib/story-edition";
 import { downloadAlbum } from "@/lib/story-edition-canvas";
 import {
@@ -77,6 +78,7 @@ const STORY_VIDEO_ENABLED =
 
 interface Props {
   workspace?: WorkspaceControls;
+  prefetchNarration?: boolean;
   result: GenerateResponse;
   onBack: () => void;
   variant?: "own" | "sample" | "custom";
@@ -139,6 +141,7 @@ function restorePendingIllustrations(pages: StoryPage[]): StoryPage[] {
 }
 
 export default function BookPreview({
+  prefetchNarration = false,
   workspace,
   result,
   onBack,
@@ -198,6 +201,22 @@ export default function BookPreview({
   resultRef.current = result;
   const pagesRef = useRef(pages);
   pagesRef.current = pages;
+  // Only newly created, finalized text is eligible. Image updates, history
+  // views and opening a sample must not trigger speculative synthesis.
+  useEffect(() => {
+    if (!prefetchNarration || !openingPages || variant !== "own") return;
+    const book = resultRef.current;
+    const controller = new AbortController();
+    const narration = createPageNarration({
+      storyId: book.storyId,
+      pages: book.pages,
+      mode: defaultNarrationMode(book.input.language),
+      signal: controller.signal,
+    });
+    narration.warm();
+    return () => controller.abort();
+  }, [prefetchNarration, result.storyId, variant]);
+
   const workbenchRecoverySessionRef = useRef<Promise<string> | null>(null);
   const lastPublishedPagesRef = useRef<StoryPage[] | null>(null);
   const socialShareFilesRef = useRef<File[] | null>(null);
@@ -1041,6 +1060,7 @@ export default function BookPreview({
             pages={pages}
             accent="#df6d47"
             storyKey={edition}
+            initialLanguageMode={defaultNarrationMode(result.input.language)}
             contentType="personalized"
             contentId={result.storyId}
             preferCloudTts={true}

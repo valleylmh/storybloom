@@ -17,7 +17,7 @@ import {
 import { useAuth } from "@/hooks/useAuth";
 import { useUserFamilyVoices } from "@/hooks/useUserFamilyVoices";
 import type { FamilyVoiceOption } from "@/lib/family-voice-client";
-import { narrationForPage } from "@/lib/story-edition";
+import { createPageNarration, defaultNarrationMode, PageAudioError } from "@/lib/reader/page-narration";
 import { useTrialVoice } from "@/lib/trial-voice-client";
 import type { GenerateResponse } from "@/types";
 import StudioDialog from "./StudioDialog";
@@ -36,7 +36,7 @@ export default function StudioVoice({ book, selected, onSelect, en, stopKey }: {
   const [open, setOpen] = useState(false);
   const [recorderOpen, setRecorderOpen] = useState(false);
   const [recorderDefaultMode, setRecorderDefaultMode] = useState<"family" | "trial">("family");
-  const [mode, setMode] = useState<Mode>(book.input.language === "en" || book.input.language === "en-zh" ? "en" : "zh");
+  const [mode, setMode] = useState<Mode>(defaultNarrationMode(book.input.language));
   const [rate, setRate] = useState(1);
   const [voiceSource, setVoiceSource] = useState<VoiceSource>("narrator");
   const [selectedFamilyVoiceId, setSelectedFamilyVoiceId] = useState<string>("");
@@ -77,7 +77,7 @@ export default function StudioVoice({ book, selected, onSelect, en, stopKey }: {
     playing.current = 0;
     const player = audio.current;
     if (player) {
-      player.onended = player.onerror = null;
+      player.onended = player.onerror = player.onplaying = null;
       player.pause();
       player.removeAttribute("src");
       player.load();
@@ -123,7 +123,7 @@ export default function StudioVoice({ book, selected, onSelect, en, stopKey }: {
       setRecorderOpen(true);
       return;
     }
-    if (activeSource === "family" && !activeFamilyVoice) {
+    if (activeSource === "family" && (!activeFamilyVoice || !session)) {
       setRecorderDefaultMode("family");
       setRecorderOpen(true);
       return;
@@ -145,52 +145,35 @@ export default function StudioVoice({ book, selected, onSelect, en, stopKey }: {
       setOpen(true);
     }
 
+    const voice = activeSource === "family" && activeFamilyVoice && session
+      ? { familyCharacterId: activeFamilyVoice.characterId, familyVoiceRevision: activeFamilyVoice.revision,
+          accessToken: session.access_token }
+      : activeSource === "trial" && trial.sample
+        ? { voiceSampleToken: trial.sample.token }
+        : null;
+    const narration = createPageNarration({
+      storyId: book.storyId, pages: book.pages, mode, voice, signal: run.signal,
+    });
+
     async function read(n: number) {
       if (run.signal.aborted) return;
-      const text = narrationForPage(book.pages[n - 1], mode);
+      const index = n - 1;
       playing.current = n;
       onSelect(n);
       setState("loading");
-      const useFamily = activeSource === "family" && Boolean(activeFamilyVoice && session);
-      const useTrial = activeSource === "trial" && Boolean(trial.sample?.token);
       try {
-        const response = await fetch("/api/audio", {
-          method: "POST",
-          cache: "no-store",
-          headers: {
-            "Content-Type": "application/json",
-            ...(useFamily && session ? { Authorization: "Bearer " + session.access_token } : {}),
-          },
-          body: JSON.stringify({
-            text,
-            mode,
-            sampleRate: 24000,
-            ...(useFamily && activeFamilyVoice
-              ? {
-                  familyCharacterId: activeFamilyVoice.characterId,
-                  familyVoiceRevision: activeFamilyVoice.revision,
-                }
-              : {}),
-            ...(useTrial ? { voiceSampleToken: trial.sample!.token } : {}),
-          }),
-          signal: run.signal,
-        });
-        const data = await response.json().catch(() => null);
+        const data = narration.ready(index) ?? await narration.request(index);
         if (run.signal.aborted) return;
-        if (!response.ok || !data?.audioUrl) {
-          if (useTrial && response.status === 410) {
-            trial.markExpired();
-            setVoiceSource("narrator");
-          }
-          fail(
-            data?.error || t("朗读暂时不可用，请重试。", "Voice unavailable. Please try again."),
-            useTrial || useFamily,
-          );
-          return;
-        }
         player.src = data.audioUrl;
         player.playbackRate = rate;
-        player.onerror = () => fail(t("音频加载失败，请重试。", "Audio failed to load. Please retry."), useTrial || useFamily);
+        player.onerror = () => {
+          if (run.signal.aborted) return;
+          narration.invalidate(index);
+          fail(t("音频加载失败，请重试。", "Audio failed to load. Please retry."), Boolean(voice));
+        };
+        player.onplaying = () => {
+          if (continuous && !run.signal.aborted) narration.ahead(index);
+        };
         player.onended = () => {
           if (run.signal.aborted) return;
           if (continuous && n < book.pages.length) void read(n + 1);
@@ -202,8 +185,14 @@ export default function StudioVoice({ book, selected, onSelect, en, stopKey }: {
         } catch {
           if (!run.signal.aborted) setState("paused");
         }
-      } catch {
-        fail(t("没有连上语音服务，请检查网络后再试。", "Connection lost. Please try again."), useTrial || useFamily);
+      } catch (error) {
+        if (run.signal.aborted) return;
+        if (activeSource === "trial" && error instanceof PageAudioError && error.status === 410) {
+          trial.markExpired();
+          setVoiceSource("narrator");
+        }
+        fail(error instanceof PageAudioError ? error.message :
+          t("朗读暂时不可用，请重试。", "Voice unavailable. Please try again."), Boolean(voice));
       }
     }
     void read(from);

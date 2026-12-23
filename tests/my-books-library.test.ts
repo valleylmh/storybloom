@@ -345,7 +345,8 @@ describe("SeriesAudioPlayer per-page continuous playback and family voice", () =
     expect(player.getState().familyCharacterId).toBeNull();
     expect(player.getState().familyVoiceFailed).toBe(false);
     expect(requests[1].body.familyCharacterId).toBeUndefined();
-    expect(requests[1].body.model).toBe("qwen-audio-3.0-tts-plus");
+    // Standard narration follows the same server configuration as the studio.
+    expect(requests[1].body.model).toBeUndefined();
 
     // Re-enabling family voice succeeds when MiMo responds OK
     failFamilyVoice = false;

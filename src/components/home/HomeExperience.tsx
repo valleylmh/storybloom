@@ -455,6 +455,7 @@ export default function HomeExperience({ initialLocale, featuredBooks, children 
     versionCount?: number;
   } | null>(null);
   const [growthSaveError, setGrowthSaveError] = useState<string | null>(null);
+  const [newNarrationId, setNewNarrationId] = useState<string>();
   const historyPreviewOpenRef = useRef(false);
   const generationViewActiveRef = useRef(false);
   const latestGeneratedResultRef = useRef<GenerateResponse | null>(null);
@@ -504,6 +505,7 @@ export default function HomeExperience({ initialLocale, featuredBooks, children 
     targetMomentId?: string,
   ) {
     latestGeneratedResultRef.current = generatedResult;
+    setNewNarrationId(generatedResult.storyId);
     setResult(generatedResult);
 
     try {
@@ -1184,6 +1186,7 @@ export default function HomeExperience({ initialLocale, featuredBooks, children 
     setReadingIdea(record.result.input.customTheme || "");
     setReadingSeries("");
     historyPreviewOpenRef.current = true;
+    setNewNarrationId(undefined);
     setResult(record.result);
     setError(null);
     setGenerationStartedAtMs(null);
@@ -1499,6 +1502,7 @@ export default function HomeExperience({ initialLocale, featuredBooks, children 
             <BookPreview
               key={result.storyId}
               workspace={workspace}
+              prefetchNarration={newNarrationId === result.storyId}
               result={result}
               variant="own"
               waitingLibrary={waitingLibrary}

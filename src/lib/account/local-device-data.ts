@@ -1,5 +1,7 @@
 "use client";
 
+import { clearPageNarrationMemory } from "@/lib/reader/page-narration";
+
 /**
  * Local content is intentionally kept separate from Supabase auth storage.
  * Clearing this data must not silently sign the parent out or reset the
@@ -142,6 +144,7 @@ export async function clearCurrentDeviceData(userId?: string): Promise<LocalDevi
     return report;
   }
 
+  clearPageNarrationMemory();
   report.localStorageKeys = removeContentLocalStorage();
 
   if (!canUseBrowser()) return report;

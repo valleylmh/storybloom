@@ -1,13 +1,5 @@
-import {
-  getBrowserNarrationSegments,
-  type BrowserNarrationMode,
-} from "@/lib/browser-narration";
-import {
-  createNarrationCacheKey,
-  deleteCachedNarrationAudio,
-  getCachedNarrationAudio,
-  setCachedNarrationAudio,
-} from "@/lib/client-audio-cache";
+import type { BrowserNarrationMode } from "@/lib/browser-narration";
+import { createPageNarration, type PageAudio, type PageNarration } from "@/lib/reader/page-narration";
 import {
   calculateReadingProgressPercent,
   getReadingProgress,
@@ -48,34 +40,6 @@ import {
   type SleepTimerController,
 } from "@/lib/reader/sleep-timer";
 import type { StoryPage } from "@/types";
-
-const CLOUD_REQUEST_TIMEOUT_MS = 45_000;
-const INLINE_AUDIO_CACHE_TTL_MS = 7 * 24 * 60 * 60 * 1000;
-
-type PerPageCloudResult = {
-  audioUrl: string;
-  cacheKey: string;
-  model?: string;
-  voice?: string;
-  format?: string;
-  bytes?: number;
-  cached?: boolean;
-  signedUrlExpiresAt?: string;
-};
-
-function cachedPerPageAudioUsable(input: {
-  audioUrl: string;
-  signedUrlExpiresAt?: string;
-  updatedAt: number;
-}) {
-  if (input.audioUrl.startsWith("data:audio/")) {
-    return Date.now() - input.updatedAt < INLINE_AUDIO_CACHE_TTL_MS;
-  }
-  if (input.signedUrlExpiresAt) {
-    return new Date(input.signedUrlExpiresAt).getTime() > Date.now() + 60_000;
-  }
-  return input.audioUrl.startsWith("/") && Date.now() - input.updatedAt < 86_400_000;
-}
 
 export type SeriesFamilyVoiceConfig = {
   familyCharacterId: string;
@@ -266,8 +230,6 @@ export class SeriesAudioPlayer {
   private preferCloudTts = true;
   private transport: BookAudioTransport | null = null;
   private perPageAbort: AbortController | null = null;
-  private perPageCache = new Map<string, Promise<PerPageCloudResult>>();
-  private resolvedPerPageCache = new Map<string, PerPageCloudResult>();
   private perPageFinishedHandler: (() => boolean) | null = null;
   private sessionId = 0;
   private listeners = new Set<(state: SeriesPlayerState) => void>();
@@ -503,11 +465,7 @@ export class SeriesAudioPlayer {
     this.playlist = input.playlist;
     this.currentBookItem = input.book;
     this.activePages = input.pages;
-    if (this.activeStoryKey !== input.storyKey) {
-      this.activeStoryKey = input.storyKey;
-      this.perPageCache.clear();
-      this.resolvedPerPageCache.clear();
-    }
+    this.activeStoryKey = input.storyKey;
     this.voiceConfig = input.voiceConfig ?? null;
     this.state.familyCharacterId = this.voiceConfig?.familyCharacterId ?? null;
     this.state.voiceLabel = this.voiceConfig?.label ?? null;
@@ -543,11 +501,7 @@ export class SeriesAudioPlayer {
       const nextStoryKey = target.storyKey || target.id;
       this.currentBookItem = target;
       this.activePages = target.pages;
-      if (this.activeStoryKey !== nextStoryKey) {
-        this.activeStoryKey = nextStoryKey;
-        this.perPageCache.clear();
-        this.resolvedPerPageCache.clear();
-      }
+      this.activeStoryKey = nextStoryKey;
       return this.startPerPageInternal(
         target,
         target.pages,
@@ -764,180 +718,6 @@ export class SeriesAudioPlayer {
     return true;
   }
 
-  private getPerPageMemoryKey(
-    storyKey: string,
-    pageIndex: number,
-    mode: BrowserNarrationMode,
-    voice: SeriesFamilyVoiceConfig | null,
-  ) {
-    const voiceKey = voice
-      ? `family:${voice.familyCharacterId}:${voice.familyVoiceRevision ?? ""}`
-      : "default";
-    return `${storyKey}:${pageIndex}:${mode}:${voiceKey}`;
-  }
-
-  private requestPerPageAudio(
-    pages: StoryPage[],
-    storyKey: string,
-    pageIndex: number,
-    mode: BrowserNarrationMode,
-    signal: AbortSignal,
-    voice: SeriesFamilyVoiceConfig | null,
-  ): Promise<PerPageCloudResult> {
-    const page = pages[pageIndex];
-    const segments = page ? getBrowserNarrationSegments([page], mode) : [];
-    if (!segments.length) {
-      return Promise.reject(
-        new Error("当前页面在这个语言模式下没有可朗读文本。"),
-      );
-    }
-
-    const memoryKey = this.getPerPageMemoryKey(storyKey, pageIndex, mode, voice);
-    const existing = this.perPageCache.get(memoryKey);
-    if (existing) return existing;
-
-    const text = segments.map((segment) => segment.text).join("\n\n");
-    const fetchImpl = this.deps.fetchImpl ?? (typeof fetch === "function" ? fetch : undefined);
-    const request = (async (): Promise<PerPageCloudResult> => {
-      const pageStoryId = `${storyKey}:${pageIndex}`;
-      let cacheKey = "";
-      let textHash = "";
-      if (!voice) {
-        const keyResult = await createNarrationCacheKey(
-          pageStoryId,
-          mode,
-          "qwen-audio-3.0-tts-plus",
-          text,
-        );
-        cacheKey = keyResult.key;
-        textHash = keyResult.textHash;
-        const cached = await getCachedNarrationAudio(cacheKey);
-        if (cached?.model === "qwen-audio-3.0-tts-plus" && cachedPerPageAudioUsable(cached)) {
-          const normalizedCached: PerPageCloudResult = {
-            audioUrl: cached.audioUrl,
-            cacheKey,
-            model: cached.model,
-            voice: cached.voice,
-            format: cached.format,
-            bytes: cached.bytes,
-            cached: true,
-            signedUrlExpiresAt: cached.signedUrlExpiresAt,
-          };
-          this.resolvedPerPageCache.set(memoryKey, normalizedCached);
-          return normalizedCached;
-        }
-      }
-
-      if (!fetchImpl) {
-        throw new Error("云端朗读暂时不可用。");
-      }
-
-      const requestController = new AbortController();
-      let timedOut = false;
-      const abortRequest = () => requestController.abort();
-      signal.addEventListener("abort", abortRequest, { once: true });
-      const timeout = setTimeout(() => {
-        timedOut = true;
-        requestController.abort();
-      }, CLOUD_REQUEST_TIMEOUT_MS);
-
-      try {
-        const headers: Record<string, string> = {
-          "Content-Type": "application/json",
-        };
-        if (voice?.accessToken) {
-          headers.Authorization = `Bearer ${voice.accessToken}`;
-        }
-        const body = voice
-          ? {
-              text,
-              mode,
-              sampleRate: 24000,
-              familyCharacterId: voice.familyCharacterId,
-              ...(voice.familyVoiceRevision
-                ? { familyVoiceRevision: voice.familyVoiceRevision }
-                : {}),
-            }
-          : {
-              text,
-              mode,
-              model: "qwen-audio-3.0-tts-plus",
-              sampleRate: 24000,
-            };
-        const response = await fetchImpl("/api/audio", {
-          method: "POST",
-          headers,
-          body: JSON.stringify(body),
-          signal: requestController.signal,
-        });
-        const result = (await response.json().catch(() => null)) as {
-          audioUrl?: string;
-          model?: string;
-          voice?: string;
-          format?: string;
-          bytes?: number;
-          cached?: boolean;
-          signedUrlExpiresAt?: string;
-          error?: string;
-        } | null;
-        if (!response.ok || !result?.audioUrl) {
-          throw new Error(
-            result?.error ||
-              (voice ? "家庭声音朗读暂时不可用，可切回标准旁白继续。" : "云端朗读暂时不可用。"),
-          );
-        }
-        if (!voice && result.model !== "qwen-audio-3.0-tts-plus") {
-          throw new Error("百炼朗读返回异常，请重试。");
-        }
-        const normalized: PerPageCloudResult = {
-          audioUrl: result.audioUrl,
-          cacheKey,
-          model: result.model,
-          voice: result.voice,
-          format: result.format,
-          bytes: result.bytes,
-          cached: result.cached,
-          signedUrlExpiresAt: result.signedUrlExpiresAt,
-        };
-        if (!voice && cacheKey) {
-          void setCachedNarrationAudio({
-            key: cacheKey,
-            storyId: pageStoryId,
-            mode,
-            voice: "configured",
-            textHash,
-            audioUrl: normalized.audioUrl,
-            model: normalized.model,
-            format: normalized.format,
-            bytes: normalized.bytes,
-            signedUrlExpiresAt: normalized.signedUrlExpiresAt,
-            updatedAt: Date.now(),
-          });
-        }
-        this.resolvedPerPageCache.set(memoryKey, normalized);
-        return normalized;
-      } catch (error) {
-        if (timedOut) {
-          throw new Error(
-            voice ? "家庭声音准备超时，可重试或切回标准旁白。" : "云端朗读准备超时，请重试。",
-          );
-        }
-        throw error;
-      } finally {
-        clearTimeout(timeout);
-        signal.removeEventListener("abort", abortRequest);
-      }
-    })();
-
-    this.perPageCache.set(memoryKey, request);
-    void request.catch(() => {
-      if (this.perPageCache.get(memoryKey) === request) {
-        this.perPageCache.delete(memoryKey);
-      }
-    });
-    return request;
-  }
-
   private startPerPageInternal(
     book: SeriesPlaylistItem,
     pages: StoryPage[],
@@ -1006,73 +786,59 @@ export class SeriesAudioPlayer {
     this.refreshAdjacentFlags(book.id);
     this.emit();
 
-    const memoryKey = this.getPerPageMemoryKey(storyKey, safePageIndex, mode, activeVoice);
-    const ready = this.resolvedPerPageCache.get(memoryKey);
-    if (ready) {
-      this.playPerPageResolved(
-        currentSession,
-        book,
-        pages,
-        storyKey,
-        mode,
-        safePageIndex,
-        ready,
-        resumeFromMs,
-        controller.signal,
-        activeVoice,
-      );
-      return true;
-    }
-
-    void this.requestPerPageAudio(pages, storyKey, safePageIndex, mode, controller.signal, activeVoice)
-      .then((result) => {
-        if (this.sessionId !== currentSession) return;
-        this.playPerPageResolved(
-          currentSession,
-          book,
-          pages,
-          storyKey,
-          mode,
-          safePageIndex,
-          result,
-          resumeFromMs,
-          controller.signal,
-          activeVoice,
-        );
-      })
-      .catch((error) => {
-        if (this.sessionId !== currentSession) return;
-        if (error instanceof Error && error.name === "AbortError") return;
-        this.state.phase = "error";
-        this.state.message = null;
-        this.state.familyVoiceFailed = Boolean(activeVoice);
-        this.state.error = {
-          code: "audio_failed",
-          message:
-            error instanceof Error && error.message
-              ? error.message
-              : activeVoice
-                ? "家庭声音朗读暂不可用，可切回标准旁白继续。"
-                : "云端朗读暂不可用，请重试。",
-          retryable: true,
-        };
-        this.deps.clearMediaSession();
-        this.emit();
-      });
-
+    const personalized = book.contentType === "personalized";
+    const narration = createPageNarration({
+      storyId: personalized ? book.id : storyKey,
+      pages, mode, signal: controller.signal, voice: activeVoice,
+      library: !personalized, fetchImpl: this.deps.fetchImpl,
+    });
+    this.readPage(currentSession, book, pages, mode, safePageIndex, resumeFromMs, narration, activeVoice);
     return true;
+  }
+
+  private readPage(
+    currentSession: number,
+    book: SeriesPlaylistItem,
+    pages: StoryPage[],
+    mode: BrowserNarrationMode,
+    pageIndex: number,
+    resumeFromMs: number,
+    narration: PageNarration,
+    activeVoice: SeriesFamilyVoiceConfig | null,
+  ) {
+    const play = (result: PageAudio) => this.playPerPageResolved(
+      currentSession, book, pages, mode, pageIndex, result, resumeFromMs, narration, activeVoice,
+    );
+    const ready = narration.ready(pageIndex);
+    if (ready) return play(ready);
+    this.state.phase = "loading";
+    this.state.pageIndex = pageIndex;
+    this.state.message = `正在准备第 ${pageIndex + 1} 页…`;
+    this.emit();
+    void narration.request(pageIndex).then(play).catch(error => {
+      if (this.sessionId !== currentSession || error?.name === "AbortError") return;
+      this.state.phase = "error";
+      this.state.message = null;
+      this.state.familyVoiceFailed = Boolean(activeVoice);
+      this.state.error = {
+        code: "audio_failed",
+        message: error instanceof Error ? error.message : "朗读暂不可用，请重试。",
+        retryable: true,
+      };
+      this.deps.clearMediaSession();
+      this.emit();
+    });
   }
 
   private playPerPageResolved(
     currentSession: number,
     book: SeriesPlaylistItem,
     pages: StoryPage[],
-    storyKey: string,
     mode: BrowserNarrationMode,
     pageIndex: number,
-    result: PerPageCloudResult,
+    result: PageAudio,
     resumeFromMs: number,
-    signal: AbortSignal,
+    narration: PageNarration,
     activeVoice: SeriesFamilyVoiceConfig | null,
   ) {
     if (this.sessionId !== currentSession) return;
@@ -1116,11 +882,12 @@ export class SeriesAudioPlayer {
     };
     audio.onplay = () => {
       if (this.sessionId !== currentSession) return;
+      if (this.state.autoAdvance) narration.ahead(pageIndex);
       this.state.phase = "playing";
       this.state.familyVoiceFailed = false;
       this.state.message = activeVoice
         ? `第 ${pageIndex + 1} 页 · ${activeVoice.label}`
-        : `第 ${pageIndex + 1} 页 · 百炼 TTS${result.cached ? " · 已复用音频" : ""}`;
+        : `第 ${pageIndex + 1} 页 · 标准旁白${result.cached ? " · 已复用音频" : ""}`;
       this.state.error = null;
       this.syncBookMediaSession(book, "playing");
       this.emit();
@@ -1139,25 +906,7 @@ export class SeriesAudioPlayer {
       if (this.state.autoAdvance && pageIndex < totalPages - 1) {
         const nextPageIndex = pageIndex + 1;
         this.persistBookProgress(book.id, nextPageIndex, totalPages, 0, false, mode);
-        const nextReady = this.resolvedPerPageCache.get(
-          this.getPerPageMemoryKey(storyKey, nextPageIndex, mode, activeVoice),
-        );
-        if (nextReady) {
-          this.playPerPageResolved(
-            currentSession,
-            book,
-            pages,
-            storyKey,
-            mode,
-            nextPageIndex,
-            nextReady,
-            0,
-            signal,
-            activeVoice,
-          );
-          return;
-        }
-        this.startPerPageInternal(book, pages, storyKey, mode, nextPageIndex, 0);
+        this.readPage(currentSession, book, pages, mode, nextPageIndex, 0, narration, activeVoice);
         return;
       }
 
@@ -1239,12 +988,7 @@ export class SeriesAudioPlayer {
       if (this.sessionId !== currentSession) return;
       audio.onerror = null;
       audio.pause();
-      const failedKey = this.getPerPageMemoryKey(storyKey, pageIndex, mode, activeVoice);
-      this.perPageCache.delete(failedKey);
-      this.resolvedPerPageCache.delete(failedKey);
-      if (result.cacheKey) {
-        void deleteCachedNarrationAudio(result.cacheKey);
-      }
+      narration.invalidate(pageIndex);
       this.state.phase = "error";
       this.state.message = null;
       this.state.familyVoiceFailed = Boolean(activeVoice);
@@ -1252,7 +996,7 @@ export class SeriesAudioPlayer {
         code: "audio_failed",
         message: activeVoice
           ? "家庭声音音频加载失败，可重试或切回标准旁白。"
-          : "百炼音频加载失败，请重试。",
+          : "音频加载失败，请重试。",
         retryable: true,
       };
       this.deps.clearMediaSession();
@@ -1265,11 +1009,6 @@ export class SeriesAudioPlayer {
 
     this.persistBookProgress(book.id, pageIndex, totalPages, resumeFromMs, false, mode);
 
-    if (pageIndex + 1 < totalPages) {
-      void this.requestPerPageAudio(pages, storyKey, pageIndex + 1, mode, signal, activeVoice).catch(
-        () => undefined,
-      );
-    }
     this.prefetchUpcomingAnnouncement();
 
     try {

@@ -92,6 +92,7 @@ export default function LibraryBookExperience({
   contentId = storyKey,
   preferCloudTts = true,
   initialReaderMode = "turn",
+  initialLanguageMode = "zh",
   onRetryIllustration,
   isIllustrationRetryable,
   getIllustrationStatusDetail,
@@ -116,6 +117,7 @@ export default function LibraryBookExperience({
   contentId?: string;
   preferCloudTts?: boolean;
   initialReaderMode?: ReaderMode;
+  initialLanguageMode?: BrowserNarrationMode;
   onRetryIllustration?: (pageNumber: number) => void;
   isIllustrationRetryable?: (page: StoryPage) => boolean;
   getIllustrationStatusDetail?: (page: StoryPage) => string | undefined;
@@ -134,7 +136,7 @@ export default function LibraryBookExperience({
   const [readerMode, setReaderMode] =
     useState<ReaderMode>(initialReaderMode);
   const [languageMode, setLanguageMode] =
-    useState<BrowserNarrationMode>("zh");
+    useState<BrowserNarrationMode>(initialLanguageMode);
   const [autoAdvance, setAutoAdvance] = useState(true);
   const [narrationHighlight, setNarrationHighlight] =
     useState<BrowserNarrationMode | null>(null);
@@ -260,7 +262,7 @@ export default function LibraryBookExperience({
       setPendingUpcoming(null);
       setPageIndex(0);
       setReaderMode(initialReaderMode);
-      setLanguageMode("zh");
+      setLanguageMode(initialLanguageMode);
       setAutoAdvance(true);
       setNarrationHighlight(null);
       setInitialPositionMs(0);
@@ -304,7 +306,7 @@ export default function LibraryBookExperience({
       active = false;
       seriesAudioPlayer.releaseBook(contentId);
     };
-  }, [autoStartOnMount, contentId, contentType, initialReaderMode, pages.length, storyKey]);
+  }, [autoStartOnMount, contentId, contentType, initialLanguageMode, initialReaderMode, pages.length, storyKey]);
 
   useEffect(() => {
     const syncSeriesSnapshot = (snapshot: SeriesPlayerState, preferReplace = false) => {
@@ -750,6 +752,7 @@ export default function LibraryBookExperience({
             storyKey={storyKey}
             contentId={contentId}
             bookTitle={title}
+            personalized={contentType === "personalized"}
             bookHref={currentBookHref}
             bookCover={currentBookCover}
             seriesTitle={seriesTitle}

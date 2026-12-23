@@ -25,11 +25,9 @@ import {
   type BrowserNarrationSegment,
 } from "@/lib/browser-narration";
 import {
-  createNarrationCacheKey,
-  deleteCachedNarrationAudio,
-  getCachedNarrationAudio,
-  setCachedNarrationAudio,
-} from "@/lib/client-audio-cache";
+  createPageNarration, AudioRequestTimeoutError,
+  type PageAudio as CloudNarrationResult, type PageNarration,
+} from "@/lib/reader/page-narration";
 import {
   createInitialPlaybackState,
   playbackReducer,
@@ -73,52 +71,16 @@ const NARRATION_OPTIONS: Array<{
 
 const ALBUM_THEME_KEYS = Object.keys(paperThemes) as PaperTheme[];
 
-const CLOUD_REQUEST_TIMEOUT_MS = 45_000;
-const INLINE_AUDIO_CACHE_TTL_MS = 7 * 24 * 60 * 60 * 1000;
-
-type CloudNarrationResult = {
-  audioUrl: string;
-  cacheKey: string;
-  model?: string;
-  voice?: string;
-  format?: string;
-  bytes?: number;
-  cached?: boolean;
-  signedUrlExpiresAt?: string;
-};
-
-class AudioRequestTimeoutError extends Error {
-  constructor() {
-    super("云端朗读准备超时。");
-    this.name = "AudioRequestTimeoutError";
-  }
-}
-
 function isAbortError(error: unknown) {
   return error instanceof Error && error.name === "AbortError";
 }
 
 function providerLabel(model?: string) {
   if (model === "qwen-audio-3.0-tts-plus") return "百炼 TTS";
+  if (model?.startsWith("mimo-")) return "MiMo TTS";
   if (model?.startsWith("gemini-")) return "备用 Gemini TTS";
   if (model === "edge-tts") return "备用 Edge TTS";
   return "云端 TTS";
-}
-
-function cachedAudioIsUsable(input: {
-  audioUrl: string;
-  signedUrlExpiresAt?: string;
-  updatedAt: number;
-}) {
-  if (input.audioUrl.startsWith("data:audio/")) {
-    return Date.now() - input.updatedAt < INLINE_AUDIO_CACHE_TTL_MS;
-  }
-  if (input.signedUrlExpiresAt) {
-    return (
-      new Date(input.signedUrlExpiresAt).getTime() > Date.now() + 60_000
-    );
-  }
-  return input.audioUrl.startsWith("/") && Date.now() - input.updatedAt < 86_400_000;
 }
 
 function toPlaybackError(error: unknown): PlaybackError {
@@ -149,6 +111,7 @@ export default function LibraryNarrationToolbar({
   englishAudio,
   bilingualAudio,
   storyKey,
+  personalized = false,
   contentId,
   bookTitle,
   bookHref,
@@ -186,6 +149,7 @@ export default function LibraryNarrationToolbar({
   englishAudio?: BookAudio;
   bilingualAudio?: BookAudio;
   storyKey: string;
+  personalized?: boolean;
   contentId?: string;
   bookTitle?: string;
   bookHref?: string;
@@ -236,12 +200,6 @@ export default function LibraryNarrationToolbar({
   const browserHighlightRef = useRef<BrowserNarrationMode | null>(null);
   const pausedBrowserHighlightRef = useRef<BrowserNarrationMode | null>(null);
   const sessionAbortRef = useRef<AbortController | null>(null);
-  const cloudAudioCacheRef = useRef(
-    new Map<string, Promise<CloudNarrationResult>>(),
-  );
-  const resolvedCloudAudioRef = useRef(
-    new Map<string, CloudNarrationResult>(),
-  );
   const previousPageIndexRef = useRef(currentPageIndex);
   const previousLanguageModeRef = useRef(languageMode);
   const languageRestartRef = useRef(false);
@@ -365,121 +323,11 @@ export default function LibraryNarrationToolbar({
     [clearMedia, contentId, setHighlight],
   );
 
-  const requestCloudAudio = useCallback(
-    (pageIndex: number, mode: BrowserNarrationMode, signal: AbortSignal) => {
-      const page = pages[pageIndex];
-      const segments = page ? getBrowserNarrationSegments([page], mode) : [];
-      if (!segments.length) {
-        return Promise.reject(
-          new Error("当前页面在这个语言模式下没有可朗读文本。"),
-        );
-      }
-
-      const memoryKey = `${storyKey}:${pageIndex}:${mode}`;
-      const existing = cloudAudioCacheRef.current.get(memoryKey);
-      if (existing) return existing;
-
-      const text = segments.map((segment) => segment.text).join("\n\n");
-      const request = (async () => {
-        const pageStoryId = `${storyKey}:${pageIndex}`;
-        const { key, textHash } = await createNarrationCacheKey(
-          pageStoryId,
-          mode,
-          "qwen-audio-3.0-tts-plus",
-          text,
-        );
-        const cached = await getCachedNarrationAudio(key);
-        if (cached?.model === "qwen-audio-3.0-tts-plus" && cachedAudioIsUsable(cached)) {
-          const normalizedCached = {
-            audioUrl: cached.audioUrl,
-            cacheKey: key,
-            model: cached.model,
-            voice: cached.voice,
-            format: cached.format,
-            bytes: cached.bytes,
-            cached: true,
-            signedUrlExpiresAt: cached.signedUrlExpiresAt,
-          } satisfies CloudNarrationResult;
-          resolvedCloudAudioRef.current.set(memoryKey, normalizedCached);
-          return normalizedCached;
-        }
-
-        const requestController = new AbortController();
-        let timedOut = false;
-        const abortRequest = () => requestController.abort();
-        signal.addEventListener("abort", abortRequest, { once: true });
-        const timeout = window.setTimeout(() => {
-          timedOut = true;
-          requestController.abort();
-        }, CLOUD_REQUEST_TIMEOUT_MS);
-
-        try {
-          const response = await fetch("/api/audio", {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({ text, mode, model: "qwen-audio-3.0-tts-plus", sampleRate: 24000 }),
-            signal: requestController.signal,
-          });
-          const result = (await response.json().catch(() => null)) as {
-            audioUrl?: string;
-            model?: string;
-            voice?: string;
-            format?: string;
-            bytes?: number;
-            cached?: boolean;
-            signedUrlExpiresAt?: string;
-            error?: string;
-          } | null;
-          if (!response.ok || !result?.audioUrl) {
-            throw new Error(result?.error || "云端朗读暂时不可用。");
-          }
-          if (result.model !== "qwen-audio-3.0-tts-plus") {
-            throw new Error("百炼朗读返回异常，请重试。");
-          }
-          const normalized = {
-            audioUrl: result.audioUrl,
-            cacheKey: key,
-            model: result.model,
-            voice: result.voice,
-            format: result.format,
-            bytes: result.bytes,
-            cached: result.cached,
-            signedUrlExpiresAt: result.signedUrlExpiresAt,
-          } satisfies CloudNarrationResult;
-          void setCachedNarrationAudio({
-            key,
-            storyId: pageStoryId,
-            mode,
-            voice: "configured",
-            textHash,
-            audioUrl: normalized.audioUrl,
-            model: normalized.model,
-            format: normalized.format,
-            bytes: normalized.bytes,
-            signedUrlExpiresAt: normalized.signedUrlExpiresAt,
-            updatedAt: Date.now(),
-          });
-          resolvedCloudAudioRef.current.set(memoryKey, normalized);
-          return normalized;
-        } catch (error) {
-          if (timedOut) throw new AudioRequestTimeoutError();
-          throw error;
-        } finally {
-          window.clearTimeout(timeout);
-          signal.removeEventListener("abort", abortRequest);
-        }
-      })();
-
-      cloudAudioCacheRef.current.set(memoryKey, request);
-      void request.catch(() => {
-        if (cloudAudioCacheRef.current.get(memoryKey) === request) {
-          cloudAudioCacheRef.current.delete(memoryKey);
-        }
-      });
-      return request;
-    },
-    [pages, storyKey],
-  );
+  const pageNarration = useCallback((mode: BrowserNarrationMode, signal: AbortSignal) =>
+    createPageNarration({
+      storyId: personalized && contentId ? contentId : storyKey,
+      pages, mode, signal, library: !personalized, voice: activeFamilyVoiceRef.current,
+    }), [contentId, pages, personalized, storyKey]);
 
   const speakSegment = useCallback((segment: BrowserNarrationSegment) => {
     return new Promise<void>((resolve, reject) => {
@@ -612,6 +460,7 @@ export default function LibraryNarrationToolbar({
       mode: BrowserNarrationMode,
       result: CloudNarrationResult,
       resumeFromMs: number,
+      narration: PageNarration,
       signal: AbortSignal,
     ) => void
   >(() => undefined);
@@ -623,6 +472,7 @@ export default function LibraryNarrationToolbar({
       mode: BrowserNarrationMode,
       result: CloudNarrationResult,
       resumeFromMs: number,
+      narration: PageNarration,
       signal: AbortSignal,
     ) => {
       if (runRef.current !== runId) return;
@@ -672,6 +522,7 @@ export default function LibraryNarrationToolbar({
       };
       audio.onplay = () => {
         if (runRef.current !== runId) return;
+        if (stateRef.current.autoAdvance) narration.ahead(targetPageIndex);
         dispatch({
           type: "PLAY_STARTED",
           source: "cloud",
@@ -726,25 +577,23 @@ export default function LibraryNarrationToolbar({
         if (runRef.current !== runId) return;
         if (stateRef.current.autoAdvance && targetPageIndex < pages.length - 1) {
           const nextPageIndex = targetPageIndex + 1;
-          const nextResolved = resolvedCloudAudioRef.current.get(
-            `${storyKey}:${nextPageIndex}:${mode}`,
-          );
-          if (nextResolved) {
-            // Chain synchronously inside `onended` on the same unlocked <audio>
-            // element so mobile screen-off playback keeps its OS audio session.
+          const continueWith = (next: CloudNarrationResult) => {
+            if (runRef.current !== runId) return;
             previousPageIndexRef.current = nextPageIndex;
             dispatch({ type: "PAGE_ENDED", nextPageIndex });
             onPageIndexChange(nextPageIndex);
-            playResolvedCloudPageRef.current(
-              runId,
-              nextPageIndex,
-              mode,
-              nextResolved,
-              0,
-              signal,
-            );
-            return;
+            playResolvedCloudPageRef.current(runId, nextPageIndex, mode, next, 0, narration, signal);
+          };
+          // Chain synchronously when ready, or join a still-running prefetch.
+          const next = narration.ready(nextPageIndex);
+          if (next) continueWith(next);
+          else {
+            dispatch({ type: "PLAY_REQUESTED", message: `正在准备第 ${nextPageIndex + 1} 页…` });
+            void narration.request(nextPageIndex).then(continueWith, error => {
+              if (runRef.current === runId) failPlayback(error);
+            });
           }
+          return;
         }
         finishPage(runId, targetPageIndex);
       };
@@ -752,18 +601,11 @@ export default function LibraryNarrationToolbar({
         if (runRef.current !== runId) return;
         audio.onerror = null;
         audio.pause();
-        const failedKey = `${storyKey}:${targetPageIndex}:${mode}`;
-        cloudAudioCacheRef.current.delete(failedKey);
-        resolvedCloudAudioRef.current.delete(failedKey);
-        void deleteCachedNarrationAudio(result.cacheKey);
-        failPlayback(new Error("百炼音频加载失败，请重试。"));
+        narration.invalidate(targetPageIndex);
+        failPlayback(new Error("音频加载失败，请重试。"));
       };
       audio.load();
 
-      const nextPageIndex = targetPageIndex + 1;
-      if (nextPageIndex < pages.length) {
-        void requestCloudAudio(nextPageIndex, mode, signal).catch(() => undefined);
-      }
       if (continuousActive && contentId && playlist.length > 0 && preferCloudTts) {
         const upcoming = nextSeriesBook(playlist, contentId);
         if (upcoming) {
@@ -794,10 +636,8 @@ export default function LibraryNarrationToolbar({
       pages.length,
       playlist,
       preferCloudTts,
-      requestCloudAudio,
       seriesTitle,
       setHighlight,
-      storyKey,
     ],
   );
   playResolvedCloudPageRef.current = playResolvedCloudPage;
@@ -960,31 +800,11 @@ export default function LibraryNarrationToolbar({
         return;
       }
 
-      const memoryKey = `${storyKey}:${pageIndex}:${mode}`;
-      const preResolved = resolvedCloudAudioRef.current.get(memoryKey);
-      if (preResolved) {
-        playResolvedCloudPage(
-          runId,
-          pageIndex,
-          mode,
-          preResolved,
-          resumeFromMs,
-          controller.signal,
-        );
-        return;
-      }
-
+      const narration = pageNarration(mode, controller.signal);
       try {
-        const result = await requestCloudAudio(pageIndex, mode, controller.signal);
+        const result = narration.ready(pageIndex) ?? await narration.request(pageIndex);
         if (runRef.current !== runId) return;
-        playResolvedCloudPage(
-          runId,
-          pageIndex,
-          mode,
-          result,
-          resumeFromMs,
-          controller.signal,
-        );
+        playResolvedCloudPage(runId, pageIndex, mode, result, resumeFromMs, narration, controller.signal);
       } catch (error) {
         if (runRef.current !== runId || isAbortError(error)) return;
         const reason =
@@ -1016,7 +836,7 @@ export default function LibraryNarrationToolbar({
       playResolvedCloudPage,
       playlist,
       preferCloudTts,
-      requestCloudAudio,
+      pageNarration,
       seriesTitle,
       setHighlight,
       storyKey,
@@ -1400,8 +1220,6 @@ export default function LibraryNarrationToolbar({
     const activeHandoff = Boolean(
       contentId && seriesAudioPlayer.isPlayingHandoffFor(contentId),
     );
-    cloudAudioCacheRef.current.clear();
-    resolvedCloudAudioRef.current.clear();
     lastSeriesPhaseRef.current = null;
     lastSeriesPositionSecondRef.current = -1;
     lastSeriesPageRef.current = -1;
@@ -1509,10 +1327,10 @@ export default function LibraryNarrationToolbar({
     autoStartedRef.current = true;
     initialPositionConsumedRef.current = true;
     if (contentId && seriesAudioPlayer.isPlayingHandoffFor(contentId)) {
-      if (preferCloudTts && !currentWholeBookAudio) {
+      if (preferCloudTts && !currentWholeBookAudio && !activeFamilyVoiceRef.current) {
         const prefetchController = new AbortController();
         sessionAbortRef.current = prefetchController;
-        void requestCloudAudio(0, languageMode, prefetchController.signal).catch(
+        void pageNarration(languageMode, prefetchController.signal).request(0).catch(
           () => undefined,
         );
       }
@@ -1533,7 +1351,7 @@ export default function LibraryNarrationToolbar({
     currentWholeBookAudio,
     languageMode,
     preferCloudTts,
-    requestCloudAudio,
+    pageNarration,
     startPagePlayback,
     turnModeActive,
   ]);
