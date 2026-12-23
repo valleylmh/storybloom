@@ -1,0 +1,30 @@
+<!doctype html><html lang="zh"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>StoryBloom · 本地成书 / Local export</title>
+<style>
+body{margin:8vh auto;padding:0 6vw;max-width:660px;background:#faf5e9;color:#1d5148;font:17px/1.7 system-ui}
+h1{font-family:Georgia,serif}label{display:block;margin:20px 0;padding:18px 20px;background:#fffdf8;border-radius:16px;border:1px solid #e7dfd0}
+input,select{display:block;margin-top:8px;width:100%;font:inherit}select{padding:8px 10px;border-radius:10px;border:1px solid #d5cab6;background:#fff}
+.row{display:flex;flex-wrap:wrap;gap:10px;margin:18px 0 10px}
+button,a{display:inline-block;border:0;background:#196655;color:white;padding:12px 20px;border-radius:24px;font:inherit;text-decoration:none;cursor:pointer}
+button.alt{background:#fffdf8;color:#196655;border:1px solid #196655}
+button:disabled{opacity:.5;cursor:not-allowed}output{display:block;white-space:pre-wrap;margin:12px 0}
+#links{display:flex;flex-wrap:wrap;gap:10px}
+</style><h1>StoryBloom · 本地成书</h1>
+<p>选择同一本书的故事文件和全部插画。文件仅在本机处理。<br>Select book.json and all illustrations. Files stay on this device.</p>
+<label>1　故事 / Story <input id="story" type="file" accept=".json"></label>
+<label>2　封面和内页 / Cover & pages <input id="images" type="file" multiple accept="image/jpeg,image/webp,image/png"></label>
+<label>3　朗读音频（可选） / Narration (optional) <input id="audio" type="file" multiple accept=".mp3,.wav,.m4a"></label>
+<label>4　视频配音模式 / Video narration
+  <select id="video-lang">
+    <option value="zh">中文配音 / Chinese</option>
+    <option value="en">英文配音 / English</option>
+    <option value="zh-en">中英双语 / Bilingual</option>
+    <option value="none">静音翻页 / Silent</option>
+  </select>
+</label>
+<div class="row">
+  <button id="go">生成 PDF 与翻页书 · Export PDF & Reader</button>
+  <button id="go-video" class="alt">导出翻页视频 · Export Video</button>
+</div>
+<output id="status" role="status"></output><div id="links"></div>
+<script src="reader.js"></script><script src="export.js"></script></html>

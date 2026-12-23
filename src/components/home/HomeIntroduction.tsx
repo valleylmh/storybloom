@@ -52,6 +52,11 @@ export default function HomeIntroduction({ locale = "zh" }: { locale?: SiteLocal
       aria-labelledby="home-introduction-title"
       lang={en ? "en" : "zh-CN"}
     >
+      <Link className={styles.skill} href={localizedPath("/skill", locale)}>
+        <strong>StoryBloom Skill</strong>
+        <span>{en ? "Make bilingual picture books locally with your own AI agent" : "用自己的 AI Agent 在本地创作双语绘本"}</span>
+        <b>{en ? "Get the skill" : "下载技能"} →</b>
+      </Link>
       <header className={styles.header}>
         <p className={styles.eyebrow}>STORIES FOR EVERY LITTLE MOMENT</p>
         <h2 id="home-introduction-title">

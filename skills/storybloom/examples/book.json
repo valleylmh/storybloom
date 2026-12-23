@@ -1,0 +1,13 @@
+{
+  "zh":"小兔子第一次坐高铁","en":"Bunny’s First Train Ride","image":"images/1.webp",
+  "pages":[
+    {"id":1,"zh":"小兔攥着车票。长长的列车，装得下我的紧张吗？","en":"Bunny held her ticket tight. Was this train long enough to hold all her worries?","image":"images/1.webp"},
+    {"id":2,"zh":"妈妈牵起她的手。一步，两步，找到靠窗的座位。","en":"Mum took her hand. One step, two steps, all the way to the window seat.","image":"images/2.webp"},
+    {"id":3,"zh":"车站往后滑。小兔的耳朵竖起来了。","en":"The station slid backwards. Up went Bunny’s ears.","image":"images/3.webp"},
+    {"id":4,"zh":"一棵树，十棵树，一片绿油油的海！","en":"One tree, ten trees, a whole sea of green!","image":"images/4.webp"},
+    {"id":5,"zh":"呼——窗外黑了。玻璃里多了一只小兔。","en":"Whoosh! It went dark. Another bunny appeared in the glass.","image":"images/5.webp"},
+    {"id":6,"zh":"她朝小兔眨眨眼。呀，原来是我！","en":"She winked back. Oh, that’s me!","image":"images/6.webp"},
+    {"id":7,"zh":"阳光又回来了。小兔把车票轻轻收进口袋。","en":"Back came the sun. Bunny tucked the ticket into her pocket.","image":"images/7.webp"},
+    {"id":8,"zh":"到站啦！下一次，我还要坐在窗边。","en":"Here we are! Next time, I want the window seat again.","image":"images/8.webp"}
+  ]
+}

@@ -11,6 +11,7 @@ const EN_TO_ZH_ROUTE: Record<string, string> = {
   "/en": "/",
   "/en/library": "/library",
   "/en/library/topics": "/library/topics",
+  "/en/skill": "/skill",
   "/en/about": "/about",
   "/en/inspiration": "/inspiration",
 };

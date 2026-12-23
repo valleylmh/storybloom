@@ -93,6 +93,9 @@ importers:
       autoprefixer:
         specifier: ^10.4.0
         version: 10.5.0(postcss@8.5.10)
+      esbuild:
+        specifier: 0.27.3
+        version: 0.27.3
       eslint:
         specifier: ^9.0.0
         version: 9.39.4(jiti@1.21.7)(supports-color@10.2.2)

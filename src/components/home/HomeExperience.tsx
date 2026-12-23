@@ -15,6 +15,7 @@ import {
   BookOpenText,
   CalendarDots,
   GithubLogo,
+  PuzzlePiece,
   Gift,
   Plant,
 } from "@phosphor-icons/react";
@@ -1321,6 +1322,10 @@ export default function HomeExperience({ initialLocale, featuredBooks, children 
               <Link href={localizedPath("/library", locale)}>
                 <BookOpenText aria-hidden="true" />
                 <span>{locale === "zh" ? "绘本馆" : "Library"}</span>
+              </Link>
+              <Link href={localizedPath("/skill", locale)} className="home-skill-nav" title="StoryBloom Skill">
+                <PuzzlePiece aria-hidden="true" />
+                <span>{locale === "zh" ? "绘本 Skill" : "Skill"}</span>
               </Link>
               <Link href="/gifts" className="home-gifts-nav">
                 <Gift aria-hidden="true" />

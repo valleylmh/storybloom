@@ -13409,3 +13409,17 @@ body:has(#story-cast-title, .studio-shell) .family-platform-nav { display:none; 
     font-size: 14px;
   }
 }
+
+@media (max-width: 720px) {
+  .home-primary-nav > a.home-skill-nav:not(.account-entry-button) {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-width: 34px;
+    width: 34px;
+    min-height: 34px;
+    margin-right: 6px;
+    border-radius: 999px;
+    -webkit-tap-highlight-color: transparent;
+  }
+}

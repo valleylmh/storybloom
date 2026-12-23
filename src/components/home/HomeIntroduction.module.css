@@ -318,3 +318,79 @@
     padding: 18px;
   }
 }
+
+.skill {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 18px;
+  padding: 18px 22px;
+  color: #235347;
+  text-decoration: none;
+  border: 1px solid rgba(35, 83, 71, 0.14);
+  background: linear-gradient(110deg, #e7f1e6 0%, #fff4d8 100%);
+  box-shadow: 0 8px 24px rgba(42, 76, 61, 0.06);
+  border-radius: 20px;
+  -webkit-tap-highlight-color: transparent;
+  transition: transform 0.15s ease, border-color 0.18s ease, box-shadow 0.18s ease;
+}
+
+.skill:hover {
+  border-color: rgba(35, 83, 71, 0.28);
+  box-shadow: 0 12px 28px rgba(42, 76, 61, 0.1);
+}
+
+.skill:active {
+  transform: scale(0.988);
+}
+
+.skill strong {
+  font: 700 20px/1.25 Georgia, "Songti SC", serif;
+  color: #1f4b40;
+}
+
+.skill span {
+  flex: 1 1 240px;
+  font-size: 14px;
+  color: #3d564c;
+  line-height: 1.55;
+}
+
+.skill b {
+  display: inline-flex;
+  align-items: center;
+  padding: 7px 14px;
+  border-radius: 999px;
+  background: #245949;
+  color: #fff;
+  font-size: 13px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.skill:hover b {
+  background: #1b4639;
+}
+
+@media (max-width: 640px) {
+  .skill {
+    padding: 15px 16px;
+    gap: 6px 12px;
+    border-radius: 18px;
+  }
+
+  .skill strong {
+    font-size: 17px;
+  }
+
+  .skill span {
+    flex-basis: 100%;
+    font-size: 13.5px;
+  }
+
+  .skill b {
+    margin-top: 4px;
+    padding: 6px 13px;
+    font-size: 12.5px;
+  }
+}
