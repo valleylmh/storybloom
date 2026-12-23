@@ -1615,7 +1615,7 @@ export default function LibraryNarrationToolbar({
             aria-pressed={readerMode === "album"}
             onClick={() => onReaderModeChange?.("album")}
           >
-            成册模式
+            精装阅读
           </button>
         </div>
 
@@ -1712,10 +1712,10 @@ export default function LibraryNarrationToolbar({
                     {readerMode === "album" && albumSettings ? (
                       <section
                         className="library-reader-settings-section"
-                        aria-label="成册外观与导出"
+                        aria-label="精装外观与导出"
                       >
                         <span className="library-reader-settings-label">
-                          成册纸张配色
+                          精装纸张配色
                         </span>
                         <div
                           className="library-reader-album-themes"
@@ -1757,7 +1757,7 @@ export default function LibraryNarrationToolbar({
                           onClick={albumSettings.onExportPdf}
                           title={
                             albumSettings.allImagesReady
-                              ? "导出高清精装成册 PDF"
+                              ? "导出高清精装 PDF"
                               : "全部插图加载完成后可导出 PDF"
                           }
                         >
@@ -1775,7 +1775,7 @@ export default function LibraryNarrationToolbar({
                           ) : (
                             <>
                               <DownloadSimple aria-hidden="true" />
-                              <span>导出成册 PDF</span>
+                              <span>导出精装 PDF</span>
                             </>
                           )}
                         </button>

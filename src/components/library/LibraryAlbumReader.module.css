@@ -104,6 +104,9 @@
   display: flex;
   align-items: center;
   gap: 8px;
+  width: fit-content;
+  max-width: 100%;
+  margin-inline: auto;
   overflow-x: auto;
   padding: 4px 2px 6px;
   scrollbar-width: none;

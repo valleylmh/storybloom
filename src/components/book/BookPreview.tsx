@@ -1003,7 +1003,7 @@ export default function BookPreview({
               <MagicWand/>{t("沿用角色创作下一本","Create another story with this character")}
             </button>}
             {sourceLibraryHref && <Link href={sourceLibraryHref}><BookOpenText/>{t("查看原始馆藏故事","Read the original book")}</Link>}
-            <button onClick={() => setTool("reader")}><BookOpenText/>{t("打开阅读器","Open reader")}<small>{t("睡前模式 · 成册阅读","Bedtime and album view")}</small></button>
+            <button onClick={() => setTool("reader")}><BookOpenText/>{t("打开阅读器","Open reader")}<small>{t("睡前模式 · 精装阅读","Bedtime and album view")}</small></button>
             {STORY_VIDEO_ENABLED && allImagesReady && <button onClick={() => setTool("video")}><FilmSlate/>{t("生成绘本视频","Create a video")}</button>}
             {illustrationQualitySummary && <>
               <div className={studio.quality}>

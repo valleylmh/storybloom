@@ -315,7 +315,7 @@ export default function LibraryBookReader({
             <span>
               {readerMode === "turn"
                 ? "点击下方缩略图、使用键盘方向键或滑动翻页；点击插图可放大。"
-                : "精装成册阅读：含封面、封底与 3D 纸页翻动，可切换纸张配色与导出 PDF。"}
+                : "精装阅读：含封面、封底与 3D 纸页翻动，可切换纸张配色与导出 PDF。"}
             </span>
           </div>
           <div
@@ -341,7 +341,7 @@ export default function LibraryBookReader({
               aria-pressed={readerMode === "album"}
               onClick={() => changeReaderMode("album")}
             >
-              成册模式
+              精装阅读
             </button>
           </div>
         </div>

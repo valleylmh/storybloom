@@ -38,20 +38,9 @@ export type LibraryAlbumController = {
   settings: LibraryAlbumSettings;
 };
 
-function pickDefaultTheme(accent?: string, existing?: PaperTheme): PaperTheme {
+function pickDefaultTheme(existing?: PaperTheme): PaperTheme {
   if (existing && Object.hasOwn(paperThemes, existing)) return existing;
-  const hex = (accent || "").toLowerCase();
-  // Map warm terracotta/rose accents to cherry/cocoa, blue/indigo to ocean, green/teal to pine.
-  if (hex.includes("3b") || hex.includes("2b") || hex.includes("4a") || hex.includes("274")) {
-    return "ocean";
-  }
-  if (hex.includes("b9") || hex.includes("c8") || hex.includes("d9") || hex.includes("df6")) {
-    return "cherry";
-  }
-  if (hex.includes("a6") || hex.includes("8c") || hex.includes("9a") || hex.includes("b07")) {
-    return "cocoa";
-  }
-  return "pine";
+  return "cocoa";
 }
 
 function formatLanguagePages(
@@ -73,7 +62,6 @@ export function useLibraryAlbumControls({
   byline,
   dedication,
   initialEdition,
-  accent,
   pages,
   languageMode,
 }: {
@@ -89,15 +77,15 @@ export function useLibraryAlbumControls({
   const totalPages = pages.length;
   const en = languageMode === "en";
   const [theme, setTheme] = useState<PaperTheme>(() =>
-    pickDefaultTheme(accent, initialEdition?.theme),
+    pickDefaultTheme(initialEdition?.theme),
   );
   const [pdfPage, setPdfPage] = useState<number | null>(null);
   const [pdfError, setPdfError] = useState<string | null>(null);
 
   useEffect(() => {
-    setTheme(pickDefaultTheme(accent, initialEdition?.theme));
+    setTheme(pickDefaultTheme(initialEdition?.theme));
     setPdfError(null);
-  }, [title, accent, initialEdition?.theme]);
+  }, [title, initialEdition?.theme]);
 
   const edition = useMemo<Edition>(() => {
     const fallbackByline =
@@ -319,7 +307,7 @@ export default function LibraryAlbumReader({
       : pages[0]?.imageUrl;
 
   return (
-    <div className={styles.albumShell} aria-label="成册阅读视图">
+    <div className={styles.albumShell} aria-label="精装阅读视图">
       <div className={styles.stageWrap}>
         {playbackDurationMs > 0 && !isBoard ? (
           <progress
@@ -404,7 +392,7 @@ export default function LibraryAlbumReader({
         </div>
       </div>
 
-      <nav className={styles.rail} ref={railRef} aria-label="成册书页导航">
+      <nav className={styles.rail} ref={railRef} aria-label="精装书页导航">
         <button
           type="button"
           className={styles.railBoard}
