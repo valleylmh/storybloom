@@ -414,7 +414,7 @@ export default function HomeExperience({ initialLocale, featuredBooks, children 
   children: ReactNode;
 }) {
   const locale = initialLocale;
-  const [personalizationEntry, setPersonalizationEntry] = useState(false);
+  const [personalizationEntry, setPersonalizationEntry] = useState("");
   const [creationEntryKey, setCreationEntryKey] = useState("");
   const [step, setStep] = useState<AppStep>("form");
   const [activeTaskId, setActiveTaskId] = useState<string | null>(null);
@@ -759,7 +759,7 @@ export default function HomeExperience({ initialLocale, featuredBooks, children 
       const parameters = readStoryCreationParameters(new URL(window.location.href));
       const idea = parameters.get("idea");
       const book = parameters.get("personalize");
-      setPersonalizationEntry(Boolean(book?.trim()));
+      setPersonalizationEntry(book?.trim() || "");
       // An empty preset must keep the server-rendered input mounted during hydration.
       setCreationEntryKey(idea || book ? JSON.stringify([idea, book]) : "");
     };
@@ -912,7 +912,9 @@ export default function HomeExperience({ initialLocale, featuredBooks, children 
     };
 
     const handleHashChange = () => {
-      if (window.location.hash.startsWith(STORY_CREATION_FRAGMENT)) handlePopState();
+      if (window.location.hash === "#story-creation" || window.location.hash.startsWith(STORY_CREATION_FRAGMENT)) {
+        handlePopState();
+      }
     };
     window.addEventListener("popstate", handlePopState);
     window.addEventListener("hashchange", handleHashChange);
@@ -1430,7 +1432,9 @@ export default function HomeExperience({ initialLocale, featuredBooks, children 
                 locale={locale}
                 freeGenerationLimit={FREE_GENERATION_DAILY_LIMIT}
                 remainingFreeGenerations={remainingFreeGenerations}
-                initialGrowthEnabled
+                homeHero={Boolean(personalizationEntry && !growthVersionPreset)}
+                sourceBookId={growthVersionPreset ? undefined : personalizationEntry || undefined}
+                initialGrowthEnabled={Boolean(growthVersionPreset)}
                 initialGrowthVersion={growthVersionPreset || undefined}
                 onSubmit={handleGenerate}
               />
@@ -1440,7 +1444,7 @@ export default function HomeExperience({ initialLocale, featuredBooks, children 
                 {growthVersionIntentError} <Link href="/me">返回成长书架</Link>
               </div>
             ) : null}
-            {historyPanel}
+            {!personalizationEntry && historyPanel}
             {!personalizationEntry && !growthVersionPreset && !growthVersionIntentLoading ? children : null}
           </>
         ) : null}

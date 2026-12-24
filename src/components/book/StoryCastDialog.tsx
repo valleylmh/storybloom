@@ -22,11 +22,13 @@ import { preparePrivateImage } from "@/lib/client-images";
 import {
   extractStoryEntitiesLocally,
   orderStoryCast,
+  isChildRelation,
   normalizeCharacterName,
   type ExtractedStoryEntity,
   type StoryEntityKind,
 } from "@/lib/story-input";
-import type { AgeGroup, IllustrationStyle, Language } from "@/types";
+import { getDefaultFamilyCharacterAppearance } from "@/lib/family-character-identity";
+import type { AgeGroup, IllustrationStyle, Language, PersonalizationAnchorConfirmation } from "@/types";
 import styles from "./StoryCastDialog.module.css";
 
 export type CastFamilyChoice = {
@@ -59,7 +61,20 @@ export type NewFamilySaveRequest = {
   isProtagonist: boolean;
 };
 
+type Appearance = Pick<PersonalizationAnchorConfirmation,
+  "relationship" | "appearance" | "referenceType" | "storyReferenceToken"
+>;
+
+type Adaptation = {
+  title: string;
+  defaultIdea: string;
+  savedLead?: string;
+  previewSavedCharacter: (id: string, appearance: string, style: IllustrationStyle) =>
+    Promise<Pick<Appearance, "referenceType" | "storyReferenceToken"> & { imageUrl: string }>;
+};
+
 export type StoryCastConfirmResult = {
+  confirmedAppearance?: Appearance;
   protagonistName: string;
   protagonistFamilyCharacterId?: string;
   selectedFamilyCharacterIds: string[];
@@ -102,6 +117,7 @@ type CastSlot = {
   file?: File;
   referenceToken: string;
   appearancePrompt: string;
+  description?: string;
   appearanceSummary: string;
   saveToFamily: boolean;
 };
@@ -189,21 +205,6 @@ function relationToKind(relation: string): StoryEntityKind {
   return "person";
 }
 
-function isChildRelation(relation: string): boolean {
-  const normalized = normalizeCharacterName(relation);
-  return (
-    normalized === "孩子" ||
-    normalized === "儿子" ||
-    normalized === "女儿" ||
-    normalized === "宝宝" ||
-    normalized === "小朋友" ||
-    normalized === "child" ||
-    normalized === "kid" ||
-    normalized === "son" ||
-    normalized === "daughter"
-  );
-}
-
 function isRelationCompatibleWithChoice(
   relation: string,
   kind: StoryEntityKind,
@@ -279,8 +280,9 @@ function buildSlotsFromEntities(
   entities: ExtractedStoryEntity[],
   choices: CastFamilyChoice[],
   locale: "zh" | "en",
+  preferChild = false,
 ): CastSlot[] {
-  const list = orderStoryCast(entities, locale);
+  const list = orderStoryCast(entities, locale, preferChild);
 
   const usedIds = new Set<string>();
   return list.slice(0, MAX_SLOTS).map((entity, index) => {
@@ -318,6 +320,7 @@ export default function StoryCastDialog({
   initialAgeGroup,
   initialLanguage,
   initialPageCount = 8,
+  adaptation,
   submitting,
   externalError,
   turnstilePending = false,
@@ -339,6 +342,7 @@ export default function StoryCastDialog({
   initialAgeGroup: AgeGroup;
   initialLanguage: Language;
   initialPageCount?: number;
+  adaptation?: Adaptation;
   submitting: boolean;
   externalError?: string;
   turnstilePending?: boolean;
@@ -352,9 +356,23 @@ export default function StoryCastDialog({
   const en = locale === "en";
   const t = (zh: string, english: string) => (en ? english : zh);
 
-  const [slots, setSlots] = useState<CastSlot[]>(() =>
-    buildSlotsFromEntities(extractStoryEntitiesLocally(idea, locale), familyChoices, locale),
-  );
+  // A library preset describes the source, not the child's name or cast.
+  const defaultAdaptation = idea === adaptation?.defaultIdea;
+  const [slots, setSlots] = useState<CastSlot[]>(() => {
+    if (!defaultAdaptation) {
+      return buildSlotsFromEntities(extractStoryEntitiesLocally(idea, locale), familyChoices, locale, Boolean(adaptation));
+    }
+    const lead = familyChoices.find(c => c.id === adaptation?.savedLead);
+    return buildSlotsFromEntities(lead ? [{
+      name: lead.display_name,
+      relation: lead.relationship,
+      kind: lead.kind ?? "person",
+      isProtagonist: true,
+    }] : [], familyChoices, locale);
+  });
+  const [review, setReview] = useState<{ result: StoryCastConfirmResult; image?: string; description: string }>();
+  const [previewing, setPreviewing] = useState(false);
+  const busy = submitting || previewing;
   const [extracting, setExtracting] = useState(true);
   const [presetOpen, setPresetOpen] = useState(false);
   const [guardianConsent, setGuardianConsent] = useState(false);
@@ -399,6 +417,10 @@ export default function StoryCastDialog({
 
   // Run lightweight AI entity extraction when dialog opens; fall back seamlessly.
   useEffect(() => {
+    if (defaultAdaptation) {
+      setExtracting(false);
+      return;
+    }
     let active = true;
     const controller = new AbortController();
     setExtracting(true);
@@ -420,7 +442,7 @@ export default function StoryCastDialog({
       .then((data: { entities?: ExtractedStoryEntity[] } | null) => {
         if (!active || userTouchedRef.current) return;
         if (Array.isArray(data?.entities) && data.entities.length > 0) {
-          setSlots(buildSlotsFromEntities(data.entities, familyChoices, locale));
+          setSlots(buildSlotsFromEntities(data.entities, familyChoices, locale, Boolean(adaptation)));
         }
       })
       .catch(() => undefined)
@@ -432,16 +454,16 @@ export default function StoryCastDialog({
       controller.abort();
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [idea, locale]);
+  }, [idea, locale, defaultAdaptation]);
 
   // Close on Escape unless submitting.
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key === "Escape" && !event.defaultPrevented && !loginModal.open && !submitting) onClose();
+      if (event.key === "Escape" && !event.defaultPrevented && !loginModal.open && !busy) onClose();
     };
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, [onClose, submitting, loginModal.open]);
+  }, [onClose, busy, loginModal.open]);
 
   function updateSlot(id: string, updater: (slot: CastSlot) => CastSlot) {
     userTouchedRef.current = true;
@@ -700,7 +722,15 @@ export default function StoryCastDialog({
   }
 
   async function handleSubmit() {
-    if (submitting || anyAnalyzing) return;
+    if (busy || anyAnalyzing) return;
+    if (review) {
+      await onConfirm(review.result);
+      return;
+    }
+    if (adaptation && protagonist?.uploadStatus === "error") {
+      setLocalError(t("请重新上传主角参考图，或移除图片后继续。", "Retry the character upload or remove the photo."));
+      return;
+    }
     const protagonistName = protagonist?.name.trim() || "";
     if (!protagonistName) {
       setLocalError(t("请先填写故事主角的名字。", "Please enter the main character's name."));
@@ -781,7 +811,7 @@ export default function StoryCastDialog({
         ? PRESET_CHARACTERS.find((item) => item.id === protagonist.presetId)
         : undefined;
 
-    await onConfirm({
+    const result: StoryCastConfirmResult = {
       protagonistName,
       protagonistFamilyCharacterId: protagonist.familyCharacterId || undefined,
       selectedFamilyCharacterIds,
@@ -797,7 +827,41 @@ export default function StoryCastDialog({
       language,
       pageCount,
       growthEnabled,
-    });
+    };
+    if (!adaptation) {
+      await onConfirm(result);
+      return;
+    }
+
+    userTouchedRef.current = true;
+    setLocalError("");
+    const saved = familyChoices.find(c => c.id === protagonist.familyCharacterId);
+    const relationship = saved?.relationship || protagonist.relation;
+    const appearance = (preset?.prompt || protagonist.description?.trim() || protagonist.appearancePrompt ||
+      saved?.description?.trim() ||
+      getDefaultFamilyCharacterAppearance(protagonistName, relationship, ageGroup)).slice(0, 1200);
+    try {
+      setPreviewing(true);
+      const preview = saved && getChoicePhotoPath(saved)
+        ? await adaptation.previewSavedCharacter(saved.id, appearance, style)
+        : undefined;
+      result.confirmedAppearance = {
+        relationship,
+        appearance,
+        referenceType: preview?.referenceType || (protagonist.referenceToken ? "source" : "text"),
+        storyReferenceToken: preview?.storyReferenceToken,
+      };
+      setReview({
+        result,
+        image: preview?.imageUrl || protagonist.previewUrl || preset?.image,
+        description: preset?.label[locale] || protagonist.description?.trim() ||
+          protagonist.appearanceSummary || appearance,
+      });
+    } catch (error) {
+      setLocalError(error instanceof Error ? error.message : t("主角预览失败，请重试。", "Please retry the preview."));
+    } finally {
+      setPreviewing(false);
+    }
   }
 
   const styleLabels: Record<IllustrationStyle, string> = {
@@ -822,18 +886,23 @@ export default function StoryCastDialog({
       aria-modal="true"
       aria-labelledby="story-cast-title"
       onClick={(event) => {
-        if (event.target === event.currentTarget && !submitting) onClose();
+        if (event.target === event.currentTarget && !busy) onClose();
       }}
     >
       <div className={styles.dialog}>
         <header className={styles.header}>
           <div>
-            <p className={styles.kicker}>STORY CAST &amp; REFERENCES</p>
+            <p className={styles.kicker}>{adaptation ? t(`《${adaptation.title}》新编`, adaptation.title) : "STORY CAST & REFERENCES"}</p>
             <h2 id="story-cast-title">
-              {t("确认出场角色与参考图", "Confirm cast & references")}
+              {review ? t("确认孩子在这个故事里的形象", "Confirm the main character")
+                : t("确认出场角色与参考图", "Confirm cast & references")}
             </h2>
             <p className={styles.subtitle}>
-              {t(
+              {adaptation
+                ? review ? t("核对主角和故事想法，确认后开始创作。", "Check the character and idea before creating.")
+                : t(`沿用原书的 ${pageCount} 页故事结构，适合 ${ageGroup} 岁。可选画风和语言。`,
+                    `Based on the original ${pageCount} pages for ages ${ageGroup}. Choose a style and language.`)
+                : t(
                 "已从一句话识别出场人物与物件；有参考图的可直接配图，没传图也会由 AI 自动绘制。",
                 "We detected characters and props from your idea. Attach optional photos for visual consistency.",
               )}
@@ -842,7 +911,7 @@ export default function StoryCastDialog({
           <button
             type="button"
             className={styles.closeBtn}
-            disabled={submitting}
+            disabled={busy}
             onClick={onClose}
             aria-label={t("关闭", "Close")}
           >
@@ -850,7 +919,15 @@ export default function StoryCastDialog({
           </button>
         </header>
 
-        <div className={styles.body}>
+        {review ? (
+          <div className={styles.body} aria-live="polite">
+            {review.image && <img className={styles.reviewImage} src={review.image} alt={review.result.protagonistName} />}
+            <strong>{review.result.protagonistName} · {styleLabels[style]} · {pageCount} {t("页", "pages")} · {languageLabels[language]}</strong>
+            <p className={styles.subtitle}>{review.description}</p>
+            <div className={styles.ideaQuote}>{idea}</div>
+          </div>
+        ) : (
+        <div className={styles.body} inert={previewing} aria-busy={previewing}>
           <div className={styles.ideaQuote}>
             <span>“{idea}”</span>
             {extracting ? (
@@ -937,7 +1014,7 @@ export default function StoryCastDialog({
                     <input
                       type="text"
                       className={styles.input}
-                      maxLength={24}
+                      maxLength={slot.isProtagonist ? 20 : 24}
                       value={slot.name}
                       disabled={submitting}
                       placeholder={
@@ -1029,12 +1106,16 @@ export default function StoryCastDialog({
                           updateSlot(slot.id, (current) => ({
                             ...current,
                             familyCharacterId: nextId,
+                            description: undefined,
                             name: picked ? picked.display_name : current.name,
                             relation: picked ? picked.relationship : current.relation,
                             presetId: nextId ? "" : current.presetId,
                             ...(nextId
                               ? {
                                   file: undefined,
+                                  previewUrl: "",
+                                  appearancePrompt: "",
+                                  appearanceSummary: "",
                                   referenceToken: "",
                                   uploadStatus: "idle" as const,
                                   uploadError: "",
@@ -1130,9 +1211,27 @@ export default function StoryCastDialog({
                       )}
                   </div>
 
+                  {adaptation && slot.isProtagonist && !slot.presetId && (
+                    <input
+                      className={styles.input}
+                      aria-label={t("主角外观（选填）", "Character appearance (optional)")}
+                      placeholder={t("外观选填，例如短发、圆眼镜、黄外套", "Optional details, e.g. short hair and round glasses")}
+                      maxLength={1200}
+                      value={slot.description ?? ""}
+                      onChange={event => {
+                        const description = event.target.value;
+                        updateSlot(slot.id, current => ({ ...current, description }));
+                      }}
+                    />
+                  )}
                   {slot.uploadError ? (
                     <p className={styles.slotError} role="alert">
                       {slot.uploadError}
+                      {slot.uploadStatus === "error" && (
+                        <button type="button" className={styles.clearPhotoBtn} onClick={() => clearSlotUpload(slot.id)}>
+                          {t("移除图片", "Remove")}
+                        </button>
+                      )}
                     </p>
                   ) : null}
 
@@ -1237,14 +1336,14 @@ export default function StoryCastDialog({
                 </select>
               </label>
               <label className={styles.moreField}>
-                <span>{t("故事页数（最多 20 页）", "Pages (max 20)")}</span>
+                <span>{adaptation ? t("原书页数", "Original length") : t("故事页数（最多 20 页）", "Pages (max 20)")}</span>
                 <select
                   className={styles.select}
                   value={pageCount}
-                  disabled={submitting}
+                  disabled={submitting || Boolean(adaptation)}
                   onChange={(event) => setPageCount(Number(event.target.value))}
                 >
-                  {[4, 6, 8, 10, 12, 16, 20].map((count) => (
+                  {(adaptation ? [pageCount] : [4, 6, 8, 10, 12, 16, 20]).map((count) => (
                     <option key={count} value={count}>
                       {count === 8
                         ? t(`${count} 页（推荐）`, `${count} pages (Default)`)
@@ -1258,7 +1357,7 @@ export default function StoryCastDialog({
                 <select
                   className={styles.select}
                   value={ageGroup}
-                  disabled={submitting}
+                  disabled={submitting || Boolean(adaptation)}
                   onChange={(event) => setAgeGroup(event.target.value as AgeGroup)}
                 >
                   <option value="2-3">2–3 {t("岁", "yrs")}</option>
@@ -1322,6 +1421,7 @@ export default function StoryCastDialog({
             </div>
           )}
         </div>
+        )}
 
         {localError || externalError ? (
           <div className={styles.errorDock} role="alert">
@@ -1360,23 +1460,35 @@ export default function StoryCastDialog({
           <button
             type="button"
             className={styles.secondaryBtn}
-            disabled={submitting || anyAnalyzing}
-            onClick={handleUseFirstPerson}
+            disabled={busy || anyAnalyzing}
+            onClick={() => {
+              if (review) {
+                setReview(undefined);
+                setLocalError("");
+                onClearExternalError?.();
+              } else if (adaptation) {
+                onClose();
+              } else handleUseFirstPerson();
+            }}
           >
-            {t("改用“我”来讲", "Tell it as “I”")}
+            {review ? t("返回调整", "Edit cast") : adaptation ? t("修改想法", "Edit idea") : t("改用“我”来讲", "Tell it as “I”")}
           </button>
           <button
             type="button"
             className={styles.primaryBtn}
-            disabled={submitting || anyAnalyzing || !protagonist?.name.trim()}
+            disabled={busy || anyAnalyzing || !protagonist?.name.trim()}
             onClick={() => void handleSubmit()}
           >
-            {submitting ? (
+            {previewing ? (
+              <><SpinnerGap className={styles.spin} size={16} />{t("正在准备形象…", "Preparing…")}</>
+            ) : submitting ? (
               <><SpinnerGap className={styles.spin} size={16} />{t("正在生成…", "Creating…")}</>
             ) : anyAnalyzing ? (
               <><SpinnerGap className={styles.spin} size={16} />{t("参考图识别中…", "Analyzing photo…")}</>
             ) : (
-              t("确认并开始生成", "Confirm & create")
+              review ? t("确认并生成专属版", "Create my edition")
+                : adaptation ? t("确认主角", "Review character")
+                : t("确认并开始生成", "Confirm & create")
             )}
           </button>
         </footer>

@@ -21,6 +21,7 @@ const requestSchema = z.object({
     .regex(/^[a-z0-9-]+\/[a-z0-9-]+$/),
   characterId: z.string().uuid(),
   personalizationDraftId: z.string().uuid().optional(),
+  style: z.enum(["watercolor", "cartoon", "fairytale"]).optional(),
   appearance: z.string().trim().min(1).max(1200),
 });
 
@@ -114,7 +115,7 @@ export async function POST(request: NextRequest) {
       ageGroup: storySpec.ageGroup,
       theme: "custom",
       customTheme: `家庭专属版：${storySpec.sourceTitle}`,
-      style: "fairytale",
+      style: parsed.data.style ?? "fairytale",
       language: "zh-en",
       sourceLibraryBookId: storySpec.sourceLibraryBookId,
       familyCharacters: [character],

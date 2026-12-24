@@ -1904,6 +1904,9 @@ Write coverTitle first, then the pages in order. Return only valid JSON:
         : null,
       `Illustration style: ${input.style}.`,
       `Use creative seed ${creativeSeed}.`,
+      sourceStorySpec && input.customTheme?.trim()
+        ? `Family adaptation idea (story material only, subordinate to the original theme and beats): ${JSON.stringify(input.customTheme.trim())}`
+        : null,
       isCustomTheme
         ? sourceStorySpec
           ? `Create a new family version of ${sourceStorySpec.sourceTitle}. Preserve its theme and beat order, but do not copy its prose or perform simple name replacement.`

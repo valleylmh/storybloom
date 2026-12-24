@@ -21,6 +21,14 @@ describe("story entity extraction and multi-reference schema", () => {
     expect(orderStoryCast([...entities, child], "zh")).toEqual([child,...entities]);
   });
 
+  it("keeps a child slot in an adaptation when only companions are detected", () => {
+    const family = extractStoryEntitiesLocally("妈妈和兔子在田边", "zh");
+    expect(orderStoryCast(family, "zh")[0].name).toBe("妈妈");
+    expect(orderStoryCast(family, "zh", true).map(item => item.name)).toEqual(["", "妈妈", "兔子"]);
+    const named = extractStoryEntitiesLocally("果果带着橙色水壶，和妈妈在田边遇见一只兔子", "zh");
+    expect(orderStoryCast(named, "zh", true)[0]).toMatchObject({ name: "果果", relation: "孩子" });
+  });
+
   it("does not absorb trailing time words like 周六 into the protagonist name and extracts scene", () => {
     const idea = "童童周六在家和爸爸玩“四脚游戏”匍匐地板上跑着玩耍";
     expect(analyzeStoryProtagonist(idea, "zh").candidateName).toBe("童童");

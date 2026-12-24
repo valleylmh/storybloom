@@ -6,35 +6,36 @@ const globalStyles = readFileSync(
   fileURLToPath(new URL("../src/app/globals.css", import.meta.url)),
   "utf8",
 );
-const minimalStoryEntrySource = readFileSync(
+const castSource = readFileSync(
   fileURLToPath(
-    new URL("../src/components/book/MinimalStoryEntry.tsx", import.meta.url),
+    new URL("../src/components/book/StoryCastDialog.tsx", import.meta.url),
   ),
   "utf8",
 );
 
-function readCssBlock(selector: string) {
+const castStyles = readFileSync(new URL("../src/components/book/StoryCastDialog.module.css", import.meta.url), "utf8");
+
+function readCssBlock(selector: string, css = globalStyles) {
   const marker = `\n${selector} {`;
-  const markerStart = globalStyles.indexOf(marker);
+  const markerStart = css.lastIndexOf(marker);
   const start = markerStart < 0 ? -1 : markerStart + 1;
   if (start < 0) throw new Error(`Missing CSS selector: ${selector}`);
-  const end = globalStyles.indexOf("\n}", start);
-  return globalStyles.slice(start, end);
+  const end = css.indexOf("\n}", start);
+  return css.slice(start, end);
 }
 
 describe("mobile icon-only controls", () => {
   it("uses an SVG and a square iOS-reset close button in the protagonist dialog", () => {
-    expect(minimalStoryEntrySource).toContain(
-      '<X aria-hidden="true" weight="bold" />',
+    expect(castSource).toContain(
+      '<X size={18} />',
     );
 
-    const closeButton = readCssBlock(".minimal-identity-close");
-    expect(closeButton).toContain("width: 34px;");
-    expect(closeButton).toContain("height: 34px;");
+    const closeButton = readCssBlock(".closeBtn", castStyles);
+    expect(closeButton).toContain("width: 36px;");
+    expect(closeButton).toContain("height: 36px;");
     expect(closeButton).toContain("padding: 0;");
     expect(closeButton).toContain("-webkit-appearance: none;");
-    expect(closeButton).toContain("align-items: center;");
-    expect(closeButton).toContain("justify-content: center;");
+    expect(closeButton).toContain("place-items: center;");
   });
 
   it("keeps previous and next page icons inside fixed square controls", () => {
@@ -55,15 +56,11 @@ describe("mobile icon-only controls", () => {
 
 describe("mobile protagonist relationship control", () => {
   it("keeps the native picker semantics with a custom closed-state appearance", () => {
-    expect(minimalStoryEntrySource).toContain(
-      'className="minimal-identity-select-wrap"',
-    );
-    expect(minimalStoryEntrySource).toContain(
-      '<CaretDown aria-hidden="true" weight="bold" />',
-    );
-
-    const select = readCssBlock(".minimal-identity-select-wrap select");
+    expect(castSource).toContain('aria-label={t("角色类型", "Role")}');
+    expect(castSource).toContain('className={styles.select}');
+    const select = readCssBlock(".select", castStyles);
     expect(select).toContain("-webkit-appearance: none;");
-    expect(select).toContain("padding: 0 42px 0 14px;");
+    expect(select).toContain("padding-right: 28px;");
+    expect(select).toContain("background-image:");
   });
 });

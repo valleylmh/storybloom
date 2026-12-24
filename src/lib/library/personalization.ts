@@ -75,10 +75,12 @@ export function getLibraryPersonalizationContext(contentId: string) {
   const storySpec = getLibraryStorySpecByContentId(contentId);
   if (!storySpec) return null;
 
+  const [seriesId, bookId] = contentId.split("/");
   return {
     storySpec,
+    coverUrl: getBook(seriesId, bookId)?.pages[0]?.imageUrl,
     suggestedPrompt: compact(
-      `让孩子成为《${storySpec.sourceTitle}》的主角，保留原故事主题和结构，用我家的角色重新讲`,
+      `用我家的角色重新讲《${storySpec.sourceTitle}》，让孩子当主角。`,
       100,
     ),
   };

@@ -42,6 +42,7 @@ describe("library story personalization", () => {
 
     expect(response.status).toBe(200);
     expect(body?.storySpec.sourceTitle).toBe("守株待兔");
+    expect(body?.coverUrl).toContain("/library/chengyu/shou-zhu-dai-tu/1.webp");
     expect(body?.suggestedPrompt).toContain("用我家的角色重新讲");
     expect(response.headers.get("cache-control")).toContain("max-age=300");
   });

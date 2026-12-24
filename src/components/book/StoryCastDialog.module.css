@@ -63,6 +63,8 @@
 }
 
 .closeBtn {
+  padding: 0;
+  -webkit-appearance: none;
   flex: none;
   width: 36px;
   height: 36px;
@@ -714,3 +716,12 @@
 .backdrop[data-compact] .header h2 { font-size: 17px; }
 .backdrop[data-compact] :is(.kicker, .subtitle) { display: none; }
 .backdrop[data-compact] .footer { padding-block: 6px max(8px, env(safe-area-inset-bottom)); }
+
+.reviewImage {
+  display: block;
+  width: min(260px, 100%);
+  max-height: 32dvh;
+  margin-inline: auto;
+  object-fit: contain;
+  border-radius: 16px;
+}

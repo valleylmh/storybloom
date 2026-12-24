@@ -6,12 +6,10 @@ import Link from "next/link";
 import { FormEvent, useEffect, useRef, useState } from "react";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import {
-  CaretDown,
   DeviceMobile,
   Gift,
   MagicWand,
   ShieldCheck,
-  X,
 } from "@phosphor-icons/react";
 import {
   analyzeStoryProtagonist,
@@ -61,11 +59,6 @@ import StoryCastDialog, {
 import { HOME_STORY_STARTER_GROUPS } from "@/lib/home-story-starters";
 import { recordGuardianConsent } from "@/lib/auth/guardian-consent";
 import {
-  MAX_FAMILY_CHARACTER_GENERATIONS,
-  getRemainingFamilyCharacterGenerations,
-  normalizeFamilyCharacterGenerationCount,
-} from "@/lib/family-character-generation";
-import {
   dedupeFamilyCharacters,
   findReusableFamilyCharacter,
 } from "@/lib/family-character-dedupe";
@@ -73,7 +66,6 @@ import {
   createFamilyPhotoUrls,
   ensureFamilyProfile,
   listFamilyCharacters,
-  removeFamilyPhotos,
   uploadFamilyPhoto,
   upsertFamilyCharacter,
 } from "@/lib/repositories/family-character-repository";
@@ -85,7 +77,6 @@ import {
 import { getStoryContinuationDraft } from "@/lib/story-continuation-drafts";
 import { readStoryCreationParameters } from "@/lib/story-creation-url";
 import {
-  getDefaultFamilyCharacterAppearance as getDefaultAnchorAppearance,
   normalizeFamilyCharacterAppearance,
 } from "@/lib/family-character-identity";
 
@@ -116,6 +107,7 @@ interface Props {
   initialGrowthEnabled?: boolean;
   initialGrowthVersion?: GrowthVersionCreationPreset;
   homeHero?: boolean;
+  sourceBookId?: string;
   onSubmit: (data: Record<string, unknown>, generationId?: string) => Promise<void> | void;
 }
 
@@ -136,21 +128,11 @@ type FamilyChoice = {
 type LibraryPersonalizationContext = {
   storySpec: LibraryStorySpec;
   suggestedPrompt: string;
-};
-
-type IdentityAnchorPreview = {
-  choice?: FamilyChoice;
-  displayName: string;
-  relationship: string;
-  appearance: string;
-  imageUrl?: string;
-  referenceType: PersonalizationAnchorConfirmation["referenceType"];
-  storyReferenceToken?: string;
+  coverUrl?: string;
 };
 
 const TURNSTILE_SITE_KEY = process.env.NEXT_PUBLIC_TURNSTILE_SITE_KEY || "";
 const DAILY_IDEA_QUERY_KEY = "idea";
-const PERSONALIZATION_QUERY_KEY = "personalize";
 const CONTINUATION_QUERY_KEY = "continue";
 const PENDING_IDENTITY_KEY = "storybloom:minimal-identity-draft";
 const GROWTH_PREFERENCES_KEY = "storybloom.growthStoryPreferences";
@@ -186,14 +168,6 @@ function isGrowthPreferences(value: unknown): value is GrowthPreferences {
   );
 }
 
-async function cleanFamilyPhoto(file: File): Promise<Blob> {
-  try {
-    return await preparePrivateImage(file);
-  } catch {
-    throw new Error("请选择 8MB 内的 JPG、PNG 或 WebP 图片");
-  }
-}
-
 function getLocalDateValue() {
   const now = new Date();
   const offset = now.getTimezoneOffset() * 60_000;
@@ -202,10 +176,6 @@ function getLocalDateValue() {
 
 function isChildRelationship(relationship: string) {
   return relationship === "孩子" || relationship === "Child";
-}
-
-function isPetRelationship(relationship: string) {
-  return relationship === "宠物" || relationship === "Pet";
 }
 
 function getFamilyChoicePhotoPath(choice: FamilyChoice) {
@@ -263,30 +233,6 @@ const COPY = {
     familyEmpty: "添加孩子和家人的形象，让故事真正属于你们",
     familyManage: "管理家庭角色",
     familySelected: (count: number) => `已选择 ${count} 位角色`,
-    confirmTitle: "确认故事主角",
-    confirmHint: "确认姓名后，标题和人物形象会使用这个名字；你也可以选择用姓名或“我”来讲。",
-    nameLabel: "主角姓名",
-    relationLabel: "角色身份",
-    continueOnce: "确认主角并继续",
-    saveAndContinue: "保存角色并继续",
-    saveCharacter: "保存为家庭角色，下次自动匹配",
-    saveCharacterHint: "取消勾选时，姓名只用于这一本绘本。",
-    savedCharacter: "已选择保存过的家庭角色",
-    useCharacter: "使用这个角色继续",
-    useMe: "改用“我”来讲",
-    photoTitle: "添加参考照片（可选）",
-    photoHint: "JPG / PNG / WebP，最大 8MB",
-    photoChoose: "选择照片",
-    photoChange: "更换照片",
-    cartoonizePerson: "将照片转换成统一的卡通绘本形象",
-    cartoonizePet: "将照片转换成统一的卡通拟人形象",
-    cartoonizeUsage: (remaining: number) =>
-      `每个家庭角色最多生成 ${MAX_FAMILY_CHARACTER_GENERATIONS} 次，还剩 ${remaining} 次`,
-    loginHint: "登录是可选的；需要跨设备保存姓名、私密照片或家庭角色时再登录。",
-    loginAction: "前往登录",
-    previewTitle: "确认绘本形象",
-    previewUse: "使用这个形象生成绘本",
-    previewRetry: "重新生成形象",
     growthTool: "成长记录",
     growthPageTitle: "把今天的小成长，写进故事里",
     growthTitle: "把这件小事放进孩子的成长书架",
@@ -385,30 +331,6 @@ const COPY = {
     familyEmpty: "Add family characters to make every story truly yours",
     familyManage: "Manage family characters",
     familySelected: (count: number) => `${count} characters selected`,
-    confirmTitle: "Confirm the main character",
-    confirmHint: "The title and character use this name; choose whether the story is told with the name or as “I”.",
-    nameLabel: "Main character name",
-    relationLabel: "Character role",
-    continueOnce: "Confirm and continue",
-    saveAndContinue: "Save character and continue",
-    saveCharacter: "Save as a family character for next time",
-    saveCharacterHint: "Turn this off to use the name for this book only.",
-    savedCharacter: "Using a saved family character",
-    useCharacter: "Use this character and continue",
-    useMe: "Tell it as “I” instead",
-    photoTitle: "Add a reference photo (optional)",
-    photoHint: "JPG / PNG / WebP, up to 8 MB",
-    photoChoose: "Choose photo",
-    photoChange: "Change photo",
-    cartoonizePerson: "Turn the photo into a consistent storybook character",
-    cartoonizePet: "Turn the photo into a consistent anthropomorphic character",
-    cartoonizeUsage: (remaining: number) =>
-      `Up to ${MAX_FAMILY_CHARACTER_GENERATIONS} generations per character · ${remaining} left`,
-    loginHint: "Sign-in is optional. Use it when you want names, private photos, or family characters across devices.",
-    loginAction: "Go to sign in",
-    previewTitle: "Confirm the storybook character",
-    previewUse: "Use this character",
-    previewRetry: "Generate another version",
     growthTool: "Growth record",
     growthPageTitle: "Turn today's little milestone into a story",
     growthTitle: "Keep this moment in the child's growth shelf",
@@ -489,6 +411,7 @@ export default function MinimalStoryEntry({
   initialGrowthEnabled = false,
   initialGrowthVersion,
   homeHero = false,
+  sourceBookId,
   onSubmit: submitGeneration,
 }: Props) {
   // One form activation can open a cast dialog before the actual request.
@@ -575,30 +498,18 @@ export default function MinimalStoryEntry({
     ? assessGrowthStorageCapacity(growthStorageCapacity, growthPhotoWriteBytes)
     : null;
   const [identityOpen, setIdentityOpen] = useState(false);
-  const [identityPhase, setIdentityPhase] = useState<
-    "confirm" | "generating" | "preview"
-  >("confirm");
   const [pendingIdea, setPendingIdea] = useState("");
-  const [identityName, setIdentityName] = useState("");
-  const [identityRelationship, setIdentityRelationship] = useState("孩子");
-  const [identitySelectedId, setIdentitySelectedId] = useState("");
-  const [identityMatchingIds, setIdentityMatchingIds] = useState<string[]>([]);
-  const [identitySave, setIdentitySave] = useState(false);
-  const [identityFile, setIdentityFile] = useState<File>();
-  const [identityCartoonize, setIdentityCartoonize] = useState(true);
-  const [identityGuardianConsent, setIdentityGuardianConsent] = useState(false);
-  const [identityAppearance, setIdentityAppearance] = useState("");
-  const [identityAnchorPreview, setIdentityAnchorPreview] =
-    useState<IdentityAnchorPreview | null>(null);
   const [identityError, setIdentityError] = useState("");
   const [personalizationContext, setPersonalizationContext] =
     useState<LibraryPersonalizationContext | null>(null);
   const [personalizationDraft, setPersonalizationDraft] =
     useState<PersonalizationDraft | null>(null);
-  const [personalizationError, setPersonalizationError] = useState("");
+  const [sourceRetry, setSourceRetry] = useState(0);
+  const [personalizationError, setPersonalizationError] = useState(false);
   const [continuationStyle, setContinuationStyle] =
     useState<IllustrationStyle>();
   const activePersonalizationDraftId = personalizationDraft?.id || "";
+  const sourceSpec = personalizationContext?.storySpec;
   const continuationLoadedRef = useRef("");
 
   const homeHint = HOME_STORY_STARTER_GROUPS[homePrompt.group][homePrompt.hint][locale].hint;
@@ -705,21 +616,14 @@ export default function MinimalStoryEntry({
   }, [homeHero, initialGrowthVersion]);
 
   useEffect(() => {
-    if (initialGrowthVersion) return;
-    const contentId = readStoryCreationParameters(new URL(window.location.href))
-      .get(PERSONALIZATION_QUERY_KEY)
-      ?.trim();
-    if (!contentId) {
-      setPersonalizationContext(null);
-      setPersonalizationDraft(null);
-      setPersonalizationError("");
-      return;
-    }
-
+    if (!sourceBookId) return;
     const controller = new AbortController();
-    setPersonalizationError("");
+    setPersonalizationError(false);
+    setPersonalizationContext(null);
+    setPersonalizationDraft(null);
+    setIdentityOpen(false);
     void fetch(
-      `/api/library/personalization?book=${encodeURIComponent(contentId)}`,
+      `/api/library/personalization?book=${encodeURIComponent(sourceBookId)}`,
       { signal: controller.signal },
     )
       .then(async (response) => {
@@ -738,12 +642,11 @@ export default function MinimalStoryEntry({
       .then((context) => {
         if (controller.signal.aborted) return;
         setPersonalizationContext(context);
-        setIdea((current) => current.trim() || context.suggestedPrompt);
         const existing = getLatestPersonalizationDraft(
           context.storySpec.sourceLibraryBookId,
         );
         const draft =
-          existing && !existing.generatedStoryId
+          existing && !existing.generatedStoryId && existing.userId === (familyUserId || undefined)
             ? existing
             : createPersonalizationDraft({
                 sourceLibraryBookId:
@@ -753,22 +656,21 @@ export default function MinimalStoryEntry({
                 ageGroup: context.storySpec.ageGroup,
                 userId: familyUserId || undefined,
               });
+        setIdea(current => current.trim() || draft.storySettings.prompt || context.suggestedPrompt);
         setPersonalizationDraft(draft);
         if (draft.selectedCharacterIds.length > 0) {
           setSelectedFamilyIds(draft.selectedCharacterIds);
         }
       })
-      .catch((error) => {
+      .catch(() => {
         if (controller.signal.aborted) return;
         setPersonalizationContext(null);
         setPersonalizationDraft(null);
-        setPersonalizationError(
-          error instanceof Error ? error.message : "来源绘本暂时无法读取。",
-        );
+        setPersonalizationError(true);
       });
 
     return () => controller.abort();
-  }, [familyUserId, initialGrowthVersion]);
+  }, [familyUserId, sourceBookId, sourceRetry]);
 
   useEffect(() => {
     if (!activePersonalizationDraftId || !personalizationContext) return;
@@ -840,14 +742,14 @@ export default function MinimalStoryEntry({
   useEffect(() => {
     let active = true;
 
-    if (!supabase || !session) {
+    if (!supabase || !familyUserId) {
       setFamilyChoices([]);
       setFamilyUrls({});
       setSelectedFamilyIds([]);
       return;
     }
 
-    void fetchFamilyChoices(supabase, session.user.id)
+    void fetchFamilyChoices(supabase, familyUserId)
       .then((family) => {
         if (!active) return;
         setFamilyChoices(family.choices);
@@ -866,7 +768,7 @@ export default function MinimalStoryEntry({
     return () => {
       active = false;
     };
-  }, [session?.user.id, supabase]);
+  }, [familyUserId, supabase]);
 
   useEffect(() => {
     const sourceStoryId = new URL(window.location.href).searchParams
@@ -892,26 +794,16 @@ export default function MinimalStoryEntry({
     continuationLoadedRef.current = sourceStoryId;
     setIdea((current) => current.trim() || draft.suggestedIdea);
     setSelectedFamilyIds([character.id]);
-    setIdentitySelectedId(character.id);
-    setIdentityName(character.display_name || draft.characterName);
-    setIdentityRelationship(character.relationship || draft.relationship);
-    // Reuse the durable family identity, not story-specific clothes or scene
-    // details that may have been present in the previous Anchor description.
-    setIdentityAppearance(character.description || "");
     setContinuationStyle(draft.style);
     setMessage("已沿用家庭角色和画风。请修改新冒险内容后生成；旧服装和场景不会自动带入。");
   }, [familyChoices]);
 
   useEffect(() => {
+    if (sourceBookId || readStoryCreationParameters(new URL(window.location.href)).get("personalize")) return;
     try {
       const raw = window.localStorage.getItem(PENDING_IDENTITY_KEY);
       if (!raw) return;
-      const draft = JSON.parse(raw) as {
-        savedAt?: number;
-        idea?: string;
-        name?: string;
-        relationship?: string;
-      };
+      const draft = JSON.parse(raw) as { savedAt?: number; idea?: string };
       if (!draft.savedAt || Date.now() - draft.savedAt > 30 * 60 * 1000) {
         window.localStorage.removeItem(PENDING_IDENTITY_KEY);
         return;
@@ -919,182 +811,15 @@ export default function MinimalStoryEntry({
       if (draft.idea) {
         setIdea(draft.idea);
         setPendingIdea(draft.idea);
-        setIdentityName(draft.name || "");
-        setIdentityRelationship(draft.relationship || "孩子");
-        setIdentitySave(true);
         setIdentityOpen(true);
       }
     } catch {
       window.localStorage.removeItem(PENDING_IDENTITY_KEY);
     }
-  }, []);
+  }, [sourceBookId]);
 
-  async function refreshFamilyChoices() {
-    if (!familyUserId || !supabase) return familyChoices;
-    const family = await fetchFamilyChoices(supabase, familyUserId);
-    setFamilyChoices(family.choices);
-    setFamilyUrls(family.urls);
-    const availableIds = new Set(family.choices.map((choice) => choice.id));
-    setSelectedFamilyIds((current) =>
-      current.filter((id) => availableIds.has(id)),
-    );
-    return family.choices;
-  }
-
-  async function saveIdentityCharacter() {
-    if (!familyUserId || !supabase) throw new Error(text.loginHint);
-    const client = supabase;
-    const existing =
-      familyChoices.find((choice) => choice.id === identitySelectedId) ||
-      findReusableFamilyCharacter(
-        familyChoices,
-        identityName,
-        identityRelationship,
-      );
-    const profileId = await ensureFamilyProfile(client, familyUserId, {
-      locale: locale === "zh" ? "zh-CN" : "en",
-    });
-    const id = existing?.id || crypto.randomUUID();
-    const currentGenerationCount = normalizeFamilyCharacterGenerationCount(
-      existing?.canonical_generation_count,
-    );
-    const needsNewCanonical = Boolean(
-      identityCartoonize &&
-      (identityFile || existing?.source_photo_path) &&
-      (identityFile || !existing?.canonical_photo_path),
-    );
-    if (
-      needsNewCanonical &&
-      currentGenerationCount >= MAX_FAMILY_CHARACTER_GENERATIONS
-    ) {
-      throw new Error(
-        locale === "zh"
-          ? "这个角色已经用完 5 次卡通形象生成机会，请关闭卡通化后使用真实照片。"
-          : "This character has used all 5 cartoon generations. Turn off cartoonization to use the real photo.",
-      );
-    }
-    let sourcePath = existing?.source_photo_path || null;
-    const uploadsPhoto = Boolean(identityFile);
-    const uploadsPersonPhoto = uploadsPhoto && !isPetRelationship(identityRelationship);
-    if (uploadsPersonPhoto && !identityGuardianConsent) {
-      throw new Error(
-        locale === "zh"
-          ? "上传人物照片前，请确认你已获得本人或监护人的明确授权。"
-          : "Confirm permission from the person shown or their guardian before uploading.",
-      );
-    }
-    if (identityFile) {
-      const photo = await cleanFamilyPhoto(identityFile);
-      if (uploadsPersonPhoto) {
-        await recordGuardianConsent(client, familyUserId);
-      }
-      sourcePath = `${familyUserId}/${id}/source.webp`;
-      await uploadFamilyPhoto(client, sourcePath, photo);
-    }
-    const canonicalPath = uploadsPhoto
-      ? null
-      : existing?.canonical_photo_path || null;
-    const payload = {
-      id,
-      profile_id: profileId,
-      user_id: familyUserId,
-      display_name: identityName.trim(),
-      relationship: identityRelationship,
-      kind: isPetRelationship(identityRelationship) ? "pet" : "person",
-      description:
-        identityAppearance.trim() || existing?.description || "",
-      source_photo_path: sourcePath,
-      canonical_photo_path: canonicalPath,
-      cartoonize: identityCartoonize,
-      status: sourcePath
-        ? identityCartoonize
-          ? canonicalPath
-            ? "ready"
-            : "source_uploaded"
-          : "ready"
-        : "draft",
-      sort_order: existing?.sort_order ?? familyChoices.length,
-    };
-    await upsertFamilyCharacter(client, payload);
-    if (uploadsPhoto && existing?.canonical_photo_path) {
-      await removeFamilyPhotos(client, [existing.canonical_photo_path]);
-    }
-    const choices = await refreshFamilyChoices();
-    return choices.find((choice) => choice.id === id) || ({
-      ...payload,
-      canonical_generation_count:
-        existing?.canonical_generation_count || 0,
-    } as FamilyChoice);
-  }
-
-  async function generateCanonicalPreview(choice: FamilyChoice) {
-    if (getRemainingFamilyCharacterGenerations(choice.canonical_generation_count) === 0) {
-      throw new Error(
-        locale === "zh"
-          ? "这个家庭角色已经用完 5 次卡通形象生成机会。"
-          : "This family character has used all 5 cartoon generations.",
-      );
-    }
-    setIdentityPhase("generating");
-    setIdentityError("");
-    const response = await fetch(`/api/family/characters/${choice.id}/generate`, {
-      method: "POST",
-      headers: { Authorization: `Bearer ${familyAccessToken}` },
-    });
-    const body = (await response.json().catch(() => ({}))) as { error?: string };
-    if (!response.ok) throw new Error(body.error || "绘本形象生成失败");
-    const choices = await refreshFamilyChoices();
-    const refreshed = choices.find((item) => item.id === choice.id);
-    if (!refreshed?.canonical_photo_path) {
-      throw new Error("绘本形象已经生成，但暂时无法加载预览。");
-    }
-    if (personalizationContext) {
-      await generateStoryAnchorPreview(refreshed);
-      return;
-    }
-    if (!supabase) throw new Error("账户服务尚未准备好，请稍后再试。");
-    const { data } = await supabase.storage
-      .from("family-photos")
-      .createSignedUrl(refreshed.canonical_photo_path, 3600);
-    if (!data?.signedUrl) throw new Error("绘本形象预览加载失败。");
-    setIdentityAnchorPreview({
-      choice: refreshed,
-      displayName: refreshed.display_name,
-      relationship: refreshed.relationship,
-      appearance:
-        identityAppearance.trim() ||
-        refreshed.description?.trim() ||
-        getDefaultAnchorAppearance(
-          refreshed.display_name,
-          refreshed.relationship,
-        ),
-      imageUrl: `${data.signedUrl}#${Date.now()}`,
-      referenceType: "canonical",
-    });
-    if (personalizationDraft) {
-      const updated = updatePersonalizationDraft(personalizationDraft.id, {
-        selectedCharacterIds: [refreshed.id],
-        anchorStatus: "preview",
-      });
-      if (updated) setPersonalizationDraft(updated);
-    }
-    setIdentityPhase("preview");
-  }
-
-  async function generateStoryAnchorPreview(choice: FamilyChoice) {
-    if (!personalizationContext || !familyAccessToken) {
-      throw new Error("请先登录并选择一个已有家庭角色。");
-    }
-    setIdentityPhase("generating");
-    setIdentityError("");
-    const appearance =
-      identityAppearance.trim() ||
-      choice.description?.trim() ||
-      getDefaultAnchorAppearance(
-        choice.display_name,
-        choice.relationship,
-        personalizationContext.storySpec.ageGroup,
-      );
+  async function previewSavedCharacter(characterId: string, appearance: string, style: IllustrationStyle) {
+    if (!sourceSpec || !familyAccessToken) throw new Error("请重新登录后再选择家庭角色。");
     const response = await fetch("/api/library/personalization/anchor", {
       method: "POST",
       headers: {
@@ -1102,43 +827,19 @@ export default function MinimalStoryEntry({
         Authorization: `Bearer ${familyAccessToken}`,
       },
       body: JSON.stringify({
-        sourceLibraryBookId:
-          personalizationContext.storySpec.sourceLibraryBookId,
-        characterId: choice.id,
-        personalizationDraftId: personalizationDraft?.id,
-        appearance,
+        sourceLibraryBookId: sourceSpec.sourceLibraryBookId,
+        characterId, appearance, style, personalizationDraftId: personalizationDraft?.id,
       }),
     });
-    const body = (await response.json().catch(() => ({}))) as {
-      error?: string;
-      storyReferenceToken?: string;
-      imageDataUrl?: string;
-      referenceType?: "canonical" | "source";
+    const body = await response.json().catch(() => null);
+    if (!response.ok || !body?.storyReferenceToken || !body.imageDataUrl) {
+      throw new Error(locale === "zh" ? "主角形象预览失败，请重试。" : "Could not preview the character. Please try again.");
+    }
+    return {
+      imageUrl: body.imageDataUrl as string,
+      storyReferenceToken: body.storyReferenceToken as string,
+      referenceType: body.referenceType as "source" | "canonical",
     };
-    if (
-      !response.ok ||
-      !body.storyReferenceToken ||
-      !body.imageDataUrl
-    ) {
-      throw new Error(body.error || "角色 Anchor 生成失败，请重试。");
-    }
-    setIdentityAnchorPreview({
-      choice,
-      displayName: choice.display_name,
-      relationship: choice.relationship,
-      appearance,
-      imageUrl: body.imageDataUrl,
-      referenceType: body.referenceType || "canonical",
-      storyReferenceToken: body.storyReferenceToken,
-    });
-    if (personalizationDraft) {
-      const updated = updatePersonalizationDraft(personalizationDraft.id, {
-        selectedCharacterIds: [choice.id],
-        anchorStatus: "preview",
-      });
-      if (updated) setPersonalizationDraft(updated);
-    }
-    setIdentityPhase("preview");
   }
 
   async function handleGrowthPhotoFiles(files: File[]) {
@@ -1246,7 +947,7 @@ export default function MinimalStoryEntry({
       : undefined;
     const avatarUrl = imagePath
       ? familyUrls[imagePath]
-      : identityAnchorPreview?.imageUrl;
+      : undefined;
     const normalizedPhotos = await normalizeAndDedupeGrowthAssets(growthPhotos, {
       verifyExisting: true,
       strict: true,
@@ -1301,24 +1002,12 @@ export default function MinimalStoryEntry({
     storyIdea: string,
     childName: string,
     protagonist?: FamilyChoice,
-    anchorConfirmation?: PersonalizationAnchorConfirmation,
   ) {
     if (turnstileEnabled && !turnstileToken) {
       setIdentityError(
         locale === "zh"
           ? "登录后请先关闭弹窗完成安全验证，再重新点击生成。人物信息已经保留。"
           : "Close this dialog, complete the security check, then create again. Your character details are saved.",
-      );
-      return;
-    }
-    if (
-      personalizationContext &&
-      (!personalizationDraft || !anchorConfirmation)
-    ) {
-      setIdentityError(
-        locale === "zh"
-          ? "请先确认角色 Anchor，再生成完整绘本。"
-          : "Confirm the character Anchor before creating the full book.",
       );
       return;
     }
@@ -1331,7 +1020,7 @@ export default function MinimalStoryEntry({
           protagonistId,
           ...availableSelectedFamilyIds.filter((id) => id !== protagonistId),
         ].slice(0, 4)
-      : availableSelectedFamilyIds.filter((id) => id !== identitySelectedId);
+      : availableSelectedFamilyIds;
     let growthRecordDraft: GrowthRecordDraft | undefined;
     try {
       growthRecordDraft = await buildGrowthRecordDraft(storyIdea, childName, protagonist);
@@ -1347,33 +1036,17 @@ export default function MinimalStoryEntry({
     setMessage(null);
     let generateRequestSent = false;
     try {
-      if (personalizationDraft && anchorConfirmation) {
-        const updated = updatePersonalizationDraft(personalizationDraft.id, {
-          selectedCharacterIds: protagonist?.id ? [protagonist.id] : [],
-          anchorStatus: "confirmed",
-          anchor: anchorConfirmation,
-        });
-        if (updated) setPersonalizationDraft(updated);
-      }
       generateRequestSent = true;
       await onSubmit({
         childName: childName.trim() || (locale === "zh" ? "我" : "I"),
         narrativePerspective: growthEnabled ? "third-person" : "first-person",
         protagonistFamilyCharacterId: protagonistId || undefined,
-        ageGroup: personalizationContext
-          ? personalizationContext.storySpec.ageGroup
-          : growthEnabled
-            ? growthReadingStage
-            : "4-5",
+        ageGroup: growthEnabled ? growthReadingStage : "4-5",
         theme: "custom",
         customTheme: storyIdea,
         style: growthEnabled
           ? growthIllustrationStyle
           : continuationStyle || "fairytale",
-        characterDescription:
-          personalizationContext && !protagonist
-            ? anchorConfirmation?.appearance
-            : undefined,
         parentFacts: growthEnabled ? growthParentFacts.trim() || undefined : undefined,
         allowedImaginations: growthEnabled
           ? growthAllowedImaginations.trim() || undefined
@@ -1381,10 +1054,6 @@ export default function MinimalStoryEntry({
         storyTreatment: growthEnabled ? growthStoryTreatment : undefined,
         language: locale === "zh" ? "zh-en" : "en-zh",
         familyCharacterIds: nextFamilyIds.length > 0 ? nextFamilyIds : undefined,
-        sourceLibraryBookId:
-          personalizationContext?.storySpec.sourceLibraryBookId,
-        personalizationDraftId: personalizationDraft?.id,
-        personalizationAnchor: anchorConfirmation,
         supabaseAccessToken: familyAccessToken || undefined,
         turnstileToken: turnstileEnabled ? turnstileToken : undefined,
         growthRecordDraft,
@@ -1394,7 +1063,6 @@ export default function MinimalStoryEntry({
       });
       if (growthRecordDraft) resetGrowthDraft();
       setIdentityOpen(false);
-      setIdentityPhase("confirm");
       window.localStorage.removeItem(PENDING_IDENTITY_KEY);
     } finally {
       setSubmitting(false);
@@ -1420,6 +1088,10 @@ export default function MinimalStoryEntry({
       return;
     }
 
+    if (sourceBookId && (!sourceSpec || !personalizationDraft || !result.confirmedAppearance)) {
+      setIdentityError(locale === "zh" ? "请先确认主角形象。" : "Please confirm the main character.");
+      return;
+    }
     startGenerationClick(clickId);
     setIdentityError("");
     setSubmitting(true);
@@ -1494,9 +1166,11 @@ export default function MinimalStoryEntry({
         ? latestChoices.find((choice) => choice.id === nextProtagonistId)
         : undefined;
 
-      setGrowthEnabled(result.growthEnabled);
-      setGrowthIllustrationStyle(result.style);
-      setGrowthReadingStage(result.ageGroup);
+      if (!sourceBookId) {
+        setGrowthEnabled(result.growthEnabled);
+        setGrowthIllustrationStyle(result.style);
+        setGrowthReadingStage(result.ageGroup);
+      }
 
       let growthRecordDraft: GrowthRecordDraft | undefined;
       if (result.growthEnabled) {
@@ -1512,10 +1186,33 @@ export default function MinimalStoryEntry({
         );
       }
 
+      const anchor: PersonalizationAnchorConfirmation | undefined = result.confirmedAppearance && personalizationDraft
+        ? {
+            ...result.confirmedAppearance,
+            version: 1,
+            displayName: result.protagonistName,
+            characterId: nextProtagonistId || undefined,
+            confirmedAt: new Date().toISOString(),
+          }
+        : undefined;
+      if (personalizationDraft && anchor) {
+        updatePersonalizationDraft(personalizationDraft.id, {
+          selectedCharacterIds: orderedFamilyIds,
+          selectedStyle: result.style,
+          anchorStatus: "confirmed",
+          anchor,
+        });
+      }
       const preset = result.presetReference;
       generateRequestSent = true;
       await onSubmit({
         childName: result.protagonistName,
+        ...(anchor && personalizationDraft ? {
+          sourceLibraryBookId: personalizationDraft.sourceLibraryBookId,
+          personalizationDraftId: personalizationDraft.id,
+          personalizationAnchor: anchor,
+          characterDescription: !nextProtagonistId ? anchor.appearance : undefined,
+        } : {}),
         narrativePerspective: result.growthEnabled ? "third-person" : "first-person",
         protagonistFamilyCharacterId: nextProtagonistId || undefined,
         ageGroup: result.ageGroup,
@@ -1552,7 +1249,6 @@ export default function MinimalStoryEntry({
       });
       if (growthRecordDraft) resetGrowthDraft();
       setIdentityOpen(false);
-      setIdentityPhase("confirm");
       window.localStorage.removeItem(PENDING_IDENTITY_KEY);
     } catch (error) {
       setIdentityError(
@@ -1573,47 +1269,14 @@ export default function MinimalStoryEntry({
     }
   }
 
-  function openIdentityConfirmation(
-    storyIdea: string,
-    candidateName: string | null,
-    matchingCharacterIds: string[],
-  ) {
-    const matchedChoice =
-      matchingCharacterIds.length === 1
-        ? familyChoices.find((choice) => choice.id === matchingCharacterIds[0])
-        : undefined;
+  function openIdentityConfirmation(storyIdea: string) {
     setPendingIdea(storyIdea);
-    setIdentityName(candidateName || "");
-    setIdentityMatchingIds(matchingCharacterIds);
-    setIdentitySelectedId(matchingCharacterIds.length === 1 ? matchingCharacterIds[0] : "");
-    setIdentityRelationship(matchedChoice?.relationship || (locale === "zh" ? "孩子" : "Child"));
-    setIdentitySave(Boolean(familyUserId));
-    setIdentityFile(undefined);
-    setIdentityCartoonize(matchedChoice?.cartoonize ?? true);
-    setIdentityGuardianConsent(false);
-    setIdentityAppearance(
-      matchedChoice?.description?.trim() ||
-        getDefaultAnchorAppearance(
-          candidateName || matchedChoice?.display_name || "孩子",
-          matchedChoice?.relationship || (locale === "zh" ? "孩子" : "Child"),
-          personalizationContext?.storySpec.ageGroup,
-        ),
-    );
-    setIdentityAnchorPreview(null);
     setIdentityError("");
     if (homeHero && growthEnabled) {
       setGrowthParentFacts((current) => current.trim() || storyIdea);
       setGrowthFactsConfirmed(true);
     }
-    setIdentityPhase("confirm");
     setIdentityOpen(true);
-    if (personalizationDraft) {
-      const updated = updatePersonalizationDraft(personalizationDraft.id, {
-        selectedCharacterIds: matchingCharacterIds,
-        anchorStatus: "pending",
-      });
-      if (updated) setPersonalizationDraft(updated);
-    }
   }
 
   async function handleGenerate(event: FormEvent<HTMLFormElement>) {
@@ -1630,23 +1293,9 @@ export default function MinimalStoryEntry({
     }
     if (remainingFreeGenerations <= 0) return;
     if (homeHero) {
-      startGenerationClick(clickId);
-      const analysis = analyzeStoryProtagonist(storyIdea, locale);
-      const match = matchStoryProtagonist(analysis, familyChoices);
-      if (match.status === "matched") {
-        const choice = familyChoices.find((item) => item.id === match.characterId);
-        openIdentityConfirmation(
-          storyIdea,
-          choice?.display_name || analysis.candidateName,
-          choice ? [choice.id] : [match.characterId],
-        );
-      } else {
-        openIdentityConfirmation(
-          storyIdea,
-          analysis.candidateName,
-          match.matchingCharacterIds,
-        );
-      }
+      if (sourceBookId && (!personalizationContext || !personalizationDraft)) return;
+      if (!sourceBookId) startGenerationClick(clickId);
+      openIdentityConfirmation(storyIdea);
       return;
     }
     if (growthEnabled && !growthFactsConfirmed) {
@@ -1669,14 +1318,6 @@ export default function MinimalStoryEntry({
         selectedFamilyIds.includes(choice.id) && isChildRelationship(choice.relationship),
     );
     if (explicitlySelectedChild) {
-      if (personalizationContext) {
-        openIdentityConfirmation(
-          storyIdea,
-          explicitlySelectedChild.display_name,
-          [explicitlySelectedChild.id],
-        );
-        return;
-      }
       if (
         !explicitlySelectedChild.source_photo_path ||
         explicitlySelectedChild.canonical_photo_path ||
@@ -1685,11 +1326,7 @@ export default function MinimalStoryEntry({
         await submitStory(storyIdea, explicitlySelectedChild.display_name, explicitlySelectedChild);
         return;
       }
-      openIdentityConfirmation(
-        storyIdea,
-        explicitlySelectedChild.display_name,
-        [explicitlySelectedChild.id],
-      );
+      openIdentityConfirmation(storyIdea);
       return;
     }
 
@@ -1705,10 +1342,6 @@ export default function MinimalStoryEntry({
     const match = matchStoryProtagonist(analysis, familyChoices);
     if (match.status === "matched") {
       const choice = familyChoices.find((item) => item.id === match.characterId)!;
-      if (personalizationContext) {
-        openIdentityConfirmation(storyIdea, choice.display_name, [choice.id]);
-        return;
-      }
       if (
         !choice.source_photo_path ||
         choice.canonical_photo_path ||
@@ -1717,113 +1350,10 @@ export default function MinimalStoryEntry({
         await submitStory(storyIdea, choice.display_name, choice);
         return;
       }
-      openIdentityConfirmation(storyIdea, choice.display_name, [choice.id]);
+      openIdentityConfirmation(storyIdea);
       return;
     }
-    openIdentityConfirmation(storyIdea, analysis.candidateName, match.matchingCharacterIds);
-  }
-
-  async function handleIdentityContinue() {
-    setIdentityError("");
-    const trimmedName = identityName.trim();
-    const selected = familyChoices.find((choice) => choice.id === identitySelectedId);
-    if (!trimmedName && !selected) {
-      if (growthEnabled) {
-        setIdentityError(text.growthNameRequired);
-        return;
-      }
-      await submitStory(pendingIdea, locale === "zh" ? "我" : "I");
-      return;
-    }
-    if (!trimmedName) {
-      setIdentityError("请确认人物名称，或选择继续用“我”叙述。");
-      return;
-    }
-    if (growthEnabled && !isChildRelationship(identityRelationship)) {
-      setIdentityError(text.growthChildRequired);
-      return;
-    }
-
-    try {
-      let choice = selected;
-      if (
-        identityFile &&
-        !isPetRelationship(identityRelationship) &&
-        !identityGuardianConsent
-      ) {
-        throw new Error(
-          locale === "zh"
-            ? "上传人物照片前，请勾选并确认已获得本人或监护人的明确授权。"
-            : "Confirm permission from the person shown or their guardian before uploading.",
-        );
-      }
-      if ((identitySave || identityFile) && familyUserId) {
-        choice = await saveIdentityCharacter();
-      }
-      const wantsCanonical = identityCartoonize && Boolean(
-        identityFile || (choice?.source_photo_path && !choice.canonical_photo_path),
-      );
-      if (wantsCanonical) {
-        if (!choice) throw new Error("请先登录并保存角色，再生成绘本形象。");
-        await generateCanonicalPreview(choice);
-        return;
-      }
-      if (personalizationContext) {
-        if (
-          choice &&
-          (choice.canonical_photo_path || choice.source_photo_path)
-        ) {
-          await generateStoryAnchorPreview(choice);
-          return;
-        }
-        const path = choice ? getFamilyChoicePhotoPath(choice) : null;
-        const appearance =
-          identityAppearance.trim() ||
-          choice?.description?.trim() ||
-          getDefaultAnchorAppearance(
-            trimmedName,
-            identityRelationship,
-            personalizationContext.storySpec.ageGroup,
-          );
-        const referenceType = choice?.canonical_photo_path
-          ? "canonical"
-          : choice?.source_photo_path
-            ? "source"
-            : "text";
-        setIdentityAnchorPreview({
-          ...(choice ? { choice } : {}),
-          displayName: choice?.display_name || trimmedName,
-          relationship: choice?.relationship || identityRelationship,
-          appearance,
-          ...(path && familyUrls[path]
-            ? { imageUrl: familyUrls[path] }
-            : {}),
-          referenceType,
-        });
-        if (personalizationDraft) {
-          const updated = updatePersonalizationDraft(personalizationDraft.id, {
-            selectedCharacterIds: choice?.id ? [choice.id] : [],
-            anchorStatus: "preview",
-          });
-          if (updated) setPersonalizationDraft(updated);
-        }
-        setIdentityPhase("preview");
-        return;
-      }
-      await submitStory(
-        pendingIdea,
-        trimmedName,
-        choice &&
-          (!choice.source_photo_path ||
-            choice.canonical_photo_path ||
-            choice.cartoonize === false)
-          ? choice
-          : undefined,
-      );
-    } catch (error) {
-      setIdentityPhase("confirm");
-      setIdentityError(error instanceof Error ? error.message : "人物保存失败，请稍后重试。");
-    }
+    openIdentityConfirmation(storyIdea);
   }
 
   async function handleSubscribe(event: FormEvent<HTMLFormElement>) {
@@ -1868,19 +1398,9 @@ export default function MinimalStoryEntry({
   const selectedGrowthChildPath = selectedGrowthChild
     ? getFamilyChoicePhotoPath(selectedGrowthChild)
     : null;
-  const selectedIdentityChoice = familyChoices.find(
-    (choice) => choice.id === identitySelectedId,
-  );
-  const identityRemainingGenerations = getRemainingFamilyCharacterGenerations(
-    selectedIdentityChoice?.canonical_generation_count,
-  );
   const analyzedGrowthName = idea.trim()
     ? analyzeStoryProtagonist(idea.trim(), locale).candidateName
     : null;
-  const analyzedIdentityName = pendingIdea.trim()
-    ? analyzeStoryProtagonist(pendingIdea, locale).candidateName
-    : null;
-
   function changeHomeGroup(group: number) {
     setHomePrompt(previous => {
       if (previous.group === group) return previous;
@@ -1903,20 +1423,27 @@ export default function MinimalStoryEntry({
   useEffect(() => {
     const el = ideaInputRef.current;
     if (!el) return;
-    if (!idea) {
-      el.style.height = "";
-      el.style.overflowY = "hidden";
-      return;
+    function fitIdea(field: HTMLTextAreaElement) {
+      field.style.height = "auto";
+      const height = field.scrollHeight;
+      field.style.height = height ? `${Math.min(height, 120)}px` : "";
+      field.style.overflowY = height > 120 ? "auto" : "hidden";
     }
-    el.style.height = "auto";
-    const nextHeight = Math.min(el.scrollHeight, 120);
-    el.style.height = `${nextHeight}px`;
-    el.style.overflowY = el.scrollHeight > 120 ? "auto" : "hidden";
+    fitIdea(el);
+    if (typeof ResizeObserver === "undefined") return;
+    let width = el.clientWidth;
+    const observer = new ResizeObserver(() => {
+      if (el.clientWidth === width) return;
+      width = el.clientWidth;
+      fitIdea(el);
+    });
+    observer.observe(el);
+    return () => observer.disconnect();
   }, [idea]);
 
   return (
     <section
-      className={`minimal-entry${homeHero ? " minimal-entry-home" : ""}`}
+      className={`minimal-entry${homeHero ? " minimal-entry-home" : ""}${sourceBookId ? " adaptation-entry" : ""}`}
       aria-labelledby="minimal-entry-title"
     >
       {turnstileEnabled ? (
@@ -1940,30 +1467,61 @@ export default function MinimalStoryEntry({
           </div>
         </>
       )}
-      <h1 id="minimal-entry-title">
-        {homeHero
-          ? locale === "zh"
-            ? (
-                <>
-                  <span>把成长写成 AI 绘本，</span>
-                  <span>让孩子听见自己的故事</span>
-                </>
-              )
-            : (
-                <>
-                  <span>Make a family storybook.</span>{" "}
-                  <span>Let them hear their story.</span>
-                </>
-              )
-          : personalizationContext
-          ? locale === "zh"
-            ? `让孩子成为《${personalizationContext.storySpec.sourceTitle}》的主角`
-            : `Make your child the hero of ${personalizationContext.storySpec.sourceTitle}`
-          : growthEnabled
-            ? text.growthPageTitle
-            : text.title}
-      </h1>
-      {homeHero ? (
+      {sourceBookId ? (
+        sourceSpec ? (
+          <div className="adaptation-source">
+            {personalizationContext?.coverUrl && (
+              <img src={personalizationContext.coverUrl} alt="" width={128} height={128} />
+            )}
+            <div>
+              <Link href={`/library/${sourceSpec.sourceLibraryBookId}`}>
+                {locale === "zh" ? "← 返回原绘本" : "← Back to the original"}
+              </Link>
+              <h1 id="minimal-entry-title">
+                {locale === "zh" ? <>让孩子成为<span>《{sourceSpec.sourceTitle}》的主角</span></>
+                  : `Make your child the hero of ${sourceSpec.sourceTitle}`}
+              </h1>
+              <small>{sourceSpec.sourceSeriesTitle} · {sourceSpec.storyBeats.length}
+                {locale === "zh" ? " 页" : " pages"} · {sourceSpec.ageGroup}
+                {locale === "zh" ? " 岁" : " years"}</small>
+            </div>
+          </div>
+        ) : (
+          <div role="status">
+            <h1 id="minimal-entry-title">{personalizationError
+              ? (locale === "zh" ? "暂时无法读取原绘本" : "Could not load the book")
+              : (locale === "zh" ? "正在打开绘本…" : "Opening the book…")}</h1>
+            {personalizationError && <button type="button" onClick={() => setSourceRetry(n => n + 1)}>
+              {locale === "zh" ? "重新加载" : "Retry"}
+            </button>}
+          </div>
+        )
+      ) : (
+        <h1 id="minimal-entry-title">
+          {homeHero
+            ? locale === "zh"
+              ? (
+                  <>
+                    <span>把成长写成 AI 绘本，</span>
+                    <span>让孩子听见自己的故事</span>
+                  </>
+                )
+              : (
+                  <>
+                    <span>Make a family storybook.</span>{" "}
+                    <span>Let them hear their story.</span>
+                  </>
+                )
+            : growthEnabled
+              ? text.growthPageTitle
+              : text.title}
+        </h1>
+      )}
+      {sourceBookId ? sourceSpec && (
+        <p className="minimal-home-description">{locale === "zh"
+          ? "可以直接选择角色，也可以先写下孩子想在故事里做的事。"
+          : "Use the idea below or add a wish. Next, choose your cast and art style."}</p>
+      ) : homeHero ? (
         <p className="minimal-home-description">
           {locale === "zh"
             ? "写下一件家里的小事，就能生成双语绘本。"
@@ -1983,35 +1541,7 @@ export default function MinimalStoryEntry({
         </div>
       ) : null}
 
-      {personalizationContext ? (
-        <section className="minimal-personalization-source" aria-label="来源绘本改编">
-          <div>
-            <span>来源绘本</span>
-            <strong>{personalizationContext.storySpec.sourceTitle}</strong>
-            <small>
-              已继承主题、8 页结构、适龄阶段和内容基调；不会只做名字替换。
-            </small>
-          </div>
-          <ol>
-            <li>选择家庭角色</li>
-            <li>确认角色 Anchor</li>
-            <li>生成并保存到书架</li>
-          </ol>
-          <Link
-            href={`/library/${personalizationContext.storySpec.sourceLibraryBookId}`}
-          >
-            返回原始绘本
-          </Link>
-        </section>
-      ) : null}
-
-      {personalizationError ? (
-        <p className="minimal-entry-message" role="alert">
-          {personalizationError} 你仍可以按普通创作继续。
-        </p>
-      ) : null}
-
-      <form className="story-search" onSubmit={handleGenerate}>
+      <form className="story-search" onSubmit={handleGenerate} hidden={Boolean(sourceBookId && !sourceSpec)}>
         {homeHero ? null : <span className="story-search-icon" aria-hidden="true">⌁</span>}
         <textarea
           ref={ideaInputRef}
@@ -2019,7 +1549,7 @@ export default function MinimalStoryEntry({
           rows={1}
           enterKeyHint="send"
           value={idea}
-          readOnly={creatingGrowthVersion}
+          readOnly={creatingGrowthVersion || Boolean(sourceBookId && !sourceSpec)}
           onChange={(event) => changeIdea(event.target.value)}
           onKeyDown={(event) => {
             if (
@@ -2033,25 +1563,22 @@ export default function MinimalStoryEntry({
           }}
           onFocus={homeHero ? () => setIdeaFocused(true) : undefined}
           onBlur={homeHero ? () => setIdeaFocused(false) : undefined}
-          placeholder={homeHero
+          placeholder={sourceBookId ? (locale === "zh" ? "你想让孩子在故事里做什么？" : "What should your child do in this story?") : homeHero
             ? (locale === "zh" ? "例如：" : "") + homeHint
             : growthEnabled ? text.growthPlaceholder : text.placeholder}
           maxLength={100}
-          aria-label={text.title}
+          aria-label={sourceBookId ? (locale === "zh" ? "改编想法" : "Adaptation idea") : text.title}
           autoFocus={!homeHero}
         />
         <button
           type="submit"
-          disabled={submitting || growthPhotoBusy || remainingFreeGenerations <= 0}
+          disabled={submitting || growthPhotoBusy || remainingFreeGenerations <= 0 || Boolean(sourceBookId && !personalizationDraft)}
           aria-label={
+            sourceBookId ? (locale === "zh" ? "选择角色和画风" : "Choose cast and style") :
             homeHero
               ? locale === "zh"
                 ? "AI 生成绘本"
                 : "Create with AI"
-              : personalizationContext
-              ? locale === "zh"
-                ? "选择家庭角色"
-                : "Choose a family character"
               : growthEnabled
                 ? text.growthAction
                 : text.action
@@ -2060,7 +1587,10 @@ export default function MinimalStoryEntry({
           {submitting ? (
             <span className="story-search-loader" />
           ) : homeHero ? (
-            <MagicWand aria-hidden="true" weight="fill" />
+            <>
+              <MagicWand aria-hidden="true" weight="fill" />
+              {sourceBookId && (locale === "zh" ? "选择角色" : "Choose cast")}
+            </>
           ) : (
             <span aria-hidden="true">→</span>
           )}
@@ -2068,10 +1598,6 @@ export default function MinimalStoryEntry({
             <span className="story-search-action-label">
               {submitting
                 ? text.generating
-                : personalizationContext
-                  ? locale === "zh"
-                    ? "选择角色"
-                    : "Choose character"
                 : growthEnabled
                   ? text.growthAction
                   : text.action}
@@ -2080,7 +1606,7 @@ export default function MinimalStoryEntry({
         </button>
       </form>
 
-      {homeHero && (
+      {homeHero && !sourceBookId && (
         <>
           <p className="minimal-home-model-note">
             {locale === "zh"
@@ -2104,7 +1630,7 @@ export default function MinimalStoryEntry({
           </span>
           <span>
             <ShieldCheck aria-hidden="true" />
-            {locale === "zh"
+            {sourceBookId ? (locale === "zh" ? "改编故事不记入成长记录" : "Not saved as a Moment") : locale === "zh"
               ? "成长照片不会进入故事生成请求"
               : "Moment photos stay out of story generation"}
           </span>
@@ -2125,6 +1651,12 @@ export default function MinimalStoryEntry({
           </Link>
         </p>
       ) : null}
+
+      {sourceBookId && (
+        <a className="adaptation-free" href="#story-creation">
+          {locale === "zh" ? "不改编原书，另写一个故事 →" : "Start an original story →"}
+        </a>
+      )}
 
       {message ? <p className="minimal-entry-message" role="alert">{message}</p> : null}
 
@@ -2556,17 +2088,25 @@ export default function MinimalStoryEntry({
         </div>
       ) : null}
 
-      {identityOpen && !personalizationContext ? (
+      {identityOpen && (!sourceBookId || (personalizationContext && personalizationDraft)) ? (
         <StoryCastDialog
+          key={personalizationDraft?.id}
           idea={pendingIdea}
           locale={locale}
           isLoggedIn={Boolean(familyUserId)}
           familyChoices={familyChoices}
           familyUrls={familyUrls}
-          showGrowthOption={Boolean(homeHero)}
+          adaptation={personalizationContext && personalizationDraft ? {
+            title: personalizationContext.storySpec.sourceTitle,
+            defaultIdea: personalizationContext.suggestedPrompt,
+            savedLead: personalizationDraft.anchor?.characterId,
+            previewSavedCharacter,
+          } : undefined}
+          showGrowthOption={Boolean(homeHero && !sourceBookId)}
           initialGrowthEnabled={growthEnabled}
-          initialStyle={growthEnabled ? growthIllustrationStyle : continuationStyle || "watercolor"}
-          initialAgeGroup={growthEnabled ? growthReadingStage : "4-5"}
+          initialStyle={personalizationDraft?.selectedStyle ?? (growthEnabled ? growthIllustrationStyle : continuationStyle || "watercolor")}
+          initialAgeGroup={sourceSpec?.ageGroup ?? (growthEnabled ? growthReadingStage : "4-5")}
+          initialPageCount={sourceSpec?.storyBeats.length}
           initialLanguage={locale === "zh" ? "zh-en" : "en-zh"}
           submitting={submitting}
           externalError={identityError}
@@ -2623,7 +2163,6 @@ export default function MinimalStoryEntry({
                   turnstileToken: turnstileEnabled ? turnstileToken : undefined,
                 });
                 setIdentityOpen(false);
-                setIdentityPhase("confirm");
                 window.localStorage.removeItem(PENDING_IDENTITY_KEY);
               } catch (error) {
                 setIdentityError(
@@ -2644,506 +2183,6 @@ export default function MinimalStoryEntry({
           }}
           onConfirm={handleCastConfirm}
         />
-      ) : identityOpen ? (
-        <div
-          className="minimal-identity-modal"
-          role="dialog"
-          aria-modal="true"
-          aria-labelledby="minimal-identity-title"
-          onMouseDown={(event) => {
-            if (event.target === event.currentTarget && identityPhase === "confirm") {
-              setIdentityOpen(false);
-            }
-          }}
-        >
-          <div className="minimal-identity-dialog">
-            {identityPhase !== "generating" ? (
-              <button
-                type="button"
-                className="minimal-identity-close"
-                aria-label="关闭"
-                onClick={() => setIdentityOpen(false)}
-              >
-                <X aria-hidden="true" weight="bold" />
-              </button>
-            ) : null}
-            {identityPhase === "preview" && identityAnchorPreview ? (
-              <>
-                <p className="family-kicker">CHARACTER ANCHOR</p>
-                <h2 id="minimal-identity-title">
-                  {personalizationContext
-                    ? "确认孩子在这个故事里的形象"
-                    : text.previewTitle}
-                </h2>
-                <p>
-                  {personalizationContext
-                    ? "确认后才会生成完整绘本，减少整本完成后再重画的浪费。"
-                    : text.confirmHint}
-                </p>
-                <div className="minimal-identity-preview">
-                  {identityAnchorPreview.imageUrl ? (
-                    <img
-                      src={identityAnchorPreview.imageUrl}
-                      alt={identityAnchorPreview.displayName}
-                    />
-                  ) : (
-                    <div className="minimal-identity-preview-placeholder" aria-hidden="true">
-                      <span>{identityAnchorPreview.displayName.slice(0, 1)}</span>
-                      <small>文字 Anchor</small>
-                    </div>
-                  )}
-                </div>
-                <div className="minimal-anchor-summary">
-                  <strong>{identityAnchorPreview.displayName}</strong>
-                  <span>{identityAnchorPreview.appearance}</span>
-                  <ul>
-                    <li>发型与脸型</li>
-                    <li>年龄感</li>
-                    <li>眼镜等显著特征</li>
-                    <li>服装与鞋子</li>
-                  </ul>
-                  {!identityAnchorPreview.imageUrl ? (
-                    <small>
-                      未上传照片，将只按家长确认的文字特征生成，不会假装还原真实长相。
-                    </small>
-                  ) : null}
-                </div>
-                {identityAnchorPreview.choice?.source_photo_path &&
-                identityAnchorPreview.choice.cartoonize ? (
-                  <p className="minimal-identity-generation-usage">
-                    {text.cartoonizeUsage(
-                      getRemainingFamilyCharacterGenerations(
-                        identityAnchorPreview.choice.canonical_generation_count,
-                      ),
-                    )}
-                  </p>
-                ) : null}
-                {identityError ? <p className="minimal-identity-error">{identityError}</p> : null}
-                <div className="minimal-identity-actions">
-                  <button
-                    type="button"
-                    className="secondary"
-                    disabled={submitting}
-                    onClick={() => {
-                      setIdentityError("");
-                      const choice = identityAnchorPreview.choice;
-                      if (
-                        personalizationContext &&
-                        choice &&
-                        (choice.canonical_photo_path ||
-                          choice.source_photo_path)
-                      ) {
-                        void generateStoryAnchorPreview(choice).catch((error) => {
-                          setIdentityPhase("preview");
-                          setIdentityError(
-                            error instanceof Error
-                              ? error.message
-                              : "角色 Anchor 生成失败。",
-                          );
-                        });
-                        return;
-                      }
-                      if (
-                        choice?.source_photo_path &&
-                        choice.cartoonize &&
-                        getRemainingFamilyCharacterGenerations(
-                          choice.canonical_generation_count,
-                        ) > 0
-                      ) {
-                        void generateCanonicalPreview(choice).catch((error) => {
-                          setIdentityPhase("preview");
-                          setIdentityError(
-                            error instanceof Error
-                              ? error.message
-                              : "形象重新生成失败。",
-                          );
-                        });
-                        return;
-                      }
-                      setIdentityPhase("confirm");
-                    }}
-                  >
-                    {personalizationContext &&
-                    identityAnchorPreview.choice &&
-                    (identityAnchorPreview.choice.canonical_photo_path ||
-                      identityAnchorPreview.choice.source_photo_path)
-                      ? "重新生成 Anchor"
-                      : identityAnchorPreview.choice?.source_photo_path &&
-                    identityAnchorPreview.choice.cartoonize &&
-                    getRemainingFamilyCharacterGenerations(
-                      identityAnchorPreview.choice.canonical_generation_count,
-                    ) > 0
-                      ? text.previewRetry
-                      : "返回调整"}
-                  </button>
-                  <button
-                    type="button"
-                    className="primary"
-                    disabled={submitting}
-                    onClick={() => {
-                      const anchor: PersonalizationAnchorConfirmation = {
-                        version: 1,
-                        displayName: identityAnchorPreview.displayName,
-                        relationship: identityAnchorPreview.relationship,
-                        appearance: identityAnchorPreview.appearance,
-                        referenceType: identityAnchorPreview.referenceType,
-                        ...(identityAnchorPreview.choice?.id
-                          ? { characterId: identityAnchorPreview.choice.id }
-                          : {}),
-                        ...(identityAnchorPreview.storyReferenceToken
-                          ? {
-                              storyReferenceToken:
-                                identityAnchorPreview.storyReferenceToken,
-                            }
-                          : {}),
-                        confirmedAt: new Date().toISOString(),
-                      };
-                      void submitStory(
-                        pendingIdea,
-                        identityAnchorPreview.displayName,
-                        identityAnchorPreview.choice,
-                        personalizationContext ? anchor : undefined,
-                      );
-                    }}
-                  >
-                    {submitting
-                      ? text.generating
-                      : personalizationContext
-                        ? "确认并生成专属版"
-                        : text.previewUse}
-                  </button>
-                </div>
-              </>
-            ) : identityPhase === "generating" ? (
-              <div className="minimal-identity-generating">
-                <span className="story-search-loader" />
-                <h2 id="minimal-identity-title">
-                  {locale === "zh" ? "正在生成统一绘本形象…" : "Creating the storybook character…"}
-                </h2>
-                <p>{locale === "zh" ? "完成后请确认形象，再开始生成整本。" : "You can review it before creating the book."}</p>
-              </div>
-            ) : (
-              <>
-                <p className="family-kicker">STORY PROTAGONIST</p>
-                <h2 id="minimal-identity-title">{text.confirmTitle}</h2>
-                <p>
-                  {homeHero && growthEnabled
-                    ? locale === "zh"
-                      ? "确认孩子姓名；本次会生成绘本并保存为成长记录，正文会使用孩子姓名进行第三人称叙述。"
-                      : "Confirm the child's name. This book will also be saved as a Moment, using the child's name in third-person narration."
-                    : text.confirmHint}
-                </p>
-                <p className="minimal-identity-perspective" aria-live="polite">
-                  {growthEnabled
-                    ? locale === "zh"
-                      ? `叙事方式：用“${identityName.trim() || "孩子姓名"}”来讲（第三人称）`
-                      : `Narration: tell it with “${identityName.trim() || "the child's name"}” (third person)`
-                    : locale === "zh"
-                      ? "叙事方式：用“我”来讲（第一人称）"
-                      : "Narration: tell it as “I” (first person)"}
-                </p>
-
-                {familyChoices.length > 0 ? (
-                  <div className="minimal-identity-existing">
-                    {familyChoices.map((choice) => {
-                      const path = getFamilyChoicePhotoPath(choice);
-                      const selected = identitySelectedId === choice.id;
-                      const suggested = identityMatchingIds.includes(choice.id);
-                      return (
-                        <button
-                          type="button"
-                          key={choice.id}
-                          className={selected ? "selected" : ""}
-                          onClick={() => {
-                            setIdentitySelectedId(choice.id);
-                            setIdentityName(choice.display_name);
-                            setIdentityRelationship(choice.relationship);
-                            setIdentitySave(true);
-                            setIdentityFile(undefined);
-                            setIdentityCartoonize(choice.cartoonize ?? true);
-                            setIdentityAppearance(
-                              choice.description?.trim() ||
-                                getDefaultAnchorAppearance(
-                                  choice.display_name,
-                                  choice.relationship,
-                                  personalizationContext?.storySpec.ageGroup,
-                                ),
-                            );
-                          }}
-                        >
-                          {path && familyUrls[path] ? (
-                            <img src={familyUrls[path]} alt="" />
-                          ) : (
-                            <span>{choice.display_name.slice(0, 1)}</span>
-                          )}
-                          <em>{choice.display_name}</em>
-                          {suggested ? <small>{locale === "zh" ? "识别匹配" : "Suggested"}</small> : null}
-                        </button>
-                      );
-                    })}
-                  </div>
-                ) : null}
-
-                <div className="minimal-identity-fields">
-                  <label>
-                    <span className="minimal-identity-field-heading">
-                      {text.nameLabel}
-                      {analyzedIdentityName &&
-                      normalizeCharacterName(analyzedIdentityName) ===
-                        normalizeCharacterName(identityName) ? (
-                        <small>
-                          {locale === "zh" ? "已从一句话识别" : "Detected from your idea"}
-                        </small>
-                      ) : null}
-                    </span>
-                    <input
-                      maxLength={40}
-                      value={identityName}
-                      onChange={(event) => {
-                        setIdentityName(event.target.value);
-                        if (
-                          identitySelectedId &&
-                          normalizeCharacterName(event.target.value) !==
-                            normalizeCharacterName(
-                              familyChoices.find((choice) => choice.id === identitySelectedId)
-                                ?.display_name || "",
-                            )
-                        ) {
-                          setIdentitySelectedId("");
-                        }
-                      }}
-                      placeholder={locale === "zh" ? "例如：童童" : "Example: Emma"}
-                    />
-                  </label>
-                  <label>
-                    <span>{text.relationLabel}</span>
-                    <span className="minimal-identity-select-wrap">
-                      <select
-                        value={identityRelationship}
-                        onChange={(event) => setIdentityRelationship(event.target.value)}
-                      >
-                        {(locale === "zh"
-                          ? ["孩子", "我", "爸爸", "妈妈", "其他家人", "宠物"]
-                          : ["Child", "Me", "Parent", "Family", "Pet"]
-                        ).map((relation) => <option key={relation}>{relation}</option>)}
-                      </select>
-                      <CaretDown aria-hidden="true" weight="bold" />
-                    </span>
-                  </label>
-                  {personalizationContext ? (
-                    <label className="minimal-identity-appearance-field">
-                      <span>角色外观特征</span>
-                      <textarea
-                        maxLength={1200}
-                        value={identityAppearance}
-                        onChange={(event) =>
-                          setIdentityAppearance(event.target.value)
-                        }
-                        placeholder="例如：齐耳短发、圆框眼镜、6 岁年龄感、黄色外套和白色运动鞋"
-                      />
-                      <small>
-                        请只填写你确认过的外观；不填写现实经历、学校或住址。
-                      </small>
-                    </label>
-                  ) : null}
-                </div>
-
-                {familyUserId ? (
-                  <>
-                    {identitySelectedId ? (
-                      <div className="minimal-identity-saved-status">
-                        <span aria-hidden="true">✓</span>
-                        <strong>{text.savedCharacter}</strong>
-                      </div>
-                    ) : (
-                      <label className="minimal-identity-check minimal-identity-save-check">
-                        <input
-                          type="checkbox"
-                          checked={identitySave}
-                          onChange={(event) => setIdentitySave(event.target.checked)}
-                        />
-                        <span>
-                          <strong>{text.saveCharacter}</strong>
-                          <small>{text.saveCharacterHint}</small>
-                        </span>
-                      </label>
-                    )}
-                    <label className="minimal-identity-upload">
-                      <input
-                        className="minimal-identity-file-input"
-                        type="file"
-                        accept="image/jpeg,image/png,image/webp"
-                        onChange={(event) => {
-                          setIdentityFile(event.target.files?.[0]);
-                          setIdentityGuardianConsent(false);
-                          if (event.target.files?.[0]) setIdentitySave(true);
-                        }}
-                      />
-                      <span className="minimal-identity-upload-icon" aria-hidden="true">＋</span>
-                      <span className="minimal-identity-upload-copy">
-                        <strong>{text.photoTitle}</strong>
-                        <small>{identityFile?.name || text.photoHint}</small>
-                      </span>
-                      <span className="minimal-identity-upload-action">
-                        {identityFile ? text.photoChange : text.photoChoose}
-                      </span>
-                    </label>
-                    {(identityFile || familyChoices.find((choice) => choice.id === identitySelectedId)?.source_photo_path) ? (
-                      <label className="minimal-identity-check">
-                        <input
-                          type="checkbox"
-                          checked={identityCartoonize}
-                          onChange={(event) => setIdentityCartoonize(event.target.checked)}
-                        />
-                        <span>
-                          <strong>
-                            {identityRelationship === "宠物" || identityRelationship === "Pet"
-                              ? text.cartoonizePet
-                              : text.cartoonizePerson}
-                          </strong>
-                          <small>{text.cartoonizeUsage(identityRemainingGenerations)}</small>
-                        </span>
-                      </label>
-                    ) : null}
-                    {identityFile && !isPetRelationship(identityRelationship) ? (
-                      <label className="minimal-identity-check minimal-identity-consent-check">
-                        <input
-                          type="checkbox"
-                          checked={identityGuardianConsent}
-                          onChange={(event) => setIdentityGuardianConsent(event.target.checked)}
-                        />
-                        <span>
-                          {locale === "zh"
-                            ? "我确认自己是照片中的本人或其监护人，已获得明确授权，并同意将照片用于生成私密家庭绘本形象。"
-                            : "I confirm I am the person shown or their guardian, have explicit permission, and consent to private storybook generation."}
-                        </span>
-                      </label>
-                    ) : null}
-                  </>
-                ) : (
-                  <div className="minimal-identity-login">
-                    <p>{text.loginHint}</p>
-                    <Link
-                      href="/login"
-                      onClick={(event) =>
-                        openLoginModalFromLink(event, openLoginModal, {
-                          locale,
-                          variant: "family",
-                        })
-                      }
-                    >
-                      {text.loginAction} →
-                    </Link>
-                  </div>
-                )}
-
-                {homeHero ? (
-                  <div className="minimal-identity-growth-option">
-                    <div>
-                      <strong>
-                        {locale === "zh"
-                          ? "同时生成绘本并保存为成长记录（默认开启）"
-                          : "Create the book and save it as a Moment (on by default)"}
-                      </strong>
-                      <span>
-                        {growthEnabled
-                          ? locale === "zh"
-                            ? "故事想法会作为家长确认的事实，登录后成长记录随账号同步。"
-                            : "Your idea becomes a parent-confirmed fact. Sign in to sync the growth record across devices."
-                          : locale === "zh"
-                            ? "当前开关已关闭；只生成纯绘本，正文用第一人称，不保存成长记录。"
-                            : "This is off. Create an imagination-first book in first person without saving a Moment."}
-                      </span>
-                      <Link href="/child-family-data">
-                        {locale === "zh" ? "了解数据边界" : "Data details"}
-                      </Link>
-                    </div>
-                    <button
-                      type="button"
-                      role="switch"
-                      aria-checked={growthEnabled}
-                      aria-label={
-                        locale === "zh"
-                          ? "同时生成绘本并保存为成长记录"
-                          : "Create the book and save it as a Moment"
-                      }
-                      className={growthEnabled ? "active" : ""}
-                      onClick={() => {
-                        const nextEnabled = !growthEnabled;
-                        setGrowthEnabled(nextEnabled);
-                        setGrowthError("");
-                        setIdentityError("");
-                        if (nextEnabled) {
-                          setGrowthParentFacts(
-                            (current) => current.trim() || pendingIdea.trim(),
-                          );
-                          setGrowthFactsConfirmed(true);
-                        } else {
-                          setGrowthFactsConfirmed(false);
-                        }
-                      }}
-                    >
-                      <span aria-hidden="true" />
-                    </button>
-                  </div>
-                ) : null}
-
-                {identityError ? <p className="minimal-identity-error">{identityError}</p> : null}
-                <div className="minimal-identity-actions">
-                  <button
-                    type="button"
-                    className="secondary"
-                    disabled={submitting}
-                    onClick={() => {
-                      if (growthEnabled) {
-                        setGrowthEnabled(false);
-                        setGrowthFactsConfirmed(false);
-                        setGrowthError("");
-                        setIdentityError("");
-                        return;
-                      }
-                      if (personalizationContext) {
-                        const displayName = locale === "zh" ? "我" : "I";
-                        const appearance =
-                          identityAppearance.trim() ||
-                          getDefaultAnchorAppearance(
-                            displayName,
-                            locale === "zh" ? "孩子" : "Child",
-                            personalizationContext.storySpec.ageGroup,
-                          );
-                        setIdentityAnchorPreview({
-                          displayName,
-                          relationship: locale === "zh" ? "孩子" : "Child",
-                          appearance,
-                          referenceType: "text",
-                        });
-                        setIdentityPhase("preview");
-                        return;
-                      }
-                      void submitStory(pendingIdea, locale === "zh" ? "我" : "I");
-                    }}
-                  >
-                    {text.useMe}
-                  </button>
-                  <button
-                    type="button"
-                    className="primary"
-                    disabled={submitting || (!identityName.trim() && !identitySelectedId)}
-                    onClick={() => void handleIdentityContinue()}
-                  >
-                    {submitting
-                      ? text.generating
-                      : identitySelectedId
-                        ? text.useCharacter
-                        : identitySave && familyUserId
-                          ? text.saveAndContinue
-                          : text.continueOnce}
-                  </button>
-                </div>
-              </>
-            )}
-          </div>
-        </div>
       ) : null}
 
     </section>

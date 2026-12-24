@@ -33,7 +33,7 @@ const CHINESE_TIME_PREFIX = new RegExp(
 const CHINESE_NAME_TRAILING_TIME = new RegExp(`${CHINESE_TIME_WORD}$`);
 
 const CHINESE_VERB_OR_BOUNDARY =
-  `(?=${CHINESE_TIME_WORD}|第一次|快开学|即将|想要|想|正在|在|和|跟|与|陪|学会|害怕|喜欢|要去|去|参加|开始|发现|遇到|帮助|玩|跑|画|唱|跳|看|吃|买|拿|抱|骑|爬|[，,。.!！?？、：:\\s]|$)`;
+  `(?=${CHINESE_TIME_WORD}|第一次|快开学|即将|想要|想|正在|在|和|跟|与|陪|学会|害怕|喜欢|要去|去|参加|开始|发现|遇到|帮助|带着|玩|跑|画|唱|跳|看|吃|买|拿|抱|骑|爬|[，,。.!！?？、：:\\s]|$)`;
 
 const NON_NAME_PROTAGONISTS = new Set([
   "我",
@@ -115,7 +115,7 @@ function findChineseProtagonistName(idea: string): ChineseNameMatch | null {
     `^([\\u4e00-\\u9fff]{1,4})${CHINESE_VERB_OR_BOUNDARY.replace("\\|[，,。.!！?？、：:\\s]\\|$", "")}`,
   );
   const leadingSafePattern = new RegExp(
-    `^([\\u4e00-\\u9fff]{1,4})(?=${CHINESE_TIME_WORD}|第一次|快开学|即将|想要|想|正在|在|和|跟|与|陪|学会|害怕|喜欢|要去|去|参加|开始|发现|遇到|帮助|玩|跑|画|唱|跳|看|吃|买|拿|抱|骑|爬)`,
+    `^([\\u4e00-\\u9fff]{1,4})(?=${CHINESE_TIME_WORD}|第一次|快开学|即将|想要|想|正在|在|和|跟|与|陪|学会|害怕|喜欢|要去|去|参加|开始|发现|遇到|帮助|带着|玩|跑|画|唱|跳|看|吃|买|拿|抱|骑|爬)`,
   );
   void leadingPattern;
 
@@ -287,12 +287,35 @@ const EN_SCENE_PATTERNS: Array<{ pattern: RegExp; name: string }> = [
   { pattern: /\bat home|home\b/i, name: "Home" },
 ];
 
+export function isChildRelation(relation: string): boolean {
+  const normalized = normalizeCharacterName(relation);
+  return (
+    normalized === "孩子" ||
+    normalized === "儿子" ||
+    normalized === "女儿" ||
+    normalized === "宝宝" ||
+    normalized === "小朋友" ||
+    normalized === "child" ||
+    normalized === "kid" ||
+    normalized === "son" ||
+    normalized === "daughter"
+  );
+}
+
 // Props and locations can be the only matches for an idea without a name.
 // Keep them as references and ask for a protagonist in a separate slot.
-export function orderStoryCast(entities: ExtractedStoryEntity[], locale: StoryInputLocale) {
-  const lead = entities.find(e => e.isProtagonist && (e.kind === "person" || e.kind === "pet"))
-    ?? entities.find(e => e.kind === "person")
-    ?? entities.find(e => e.kind === "pet");
+export function orderStoryCast(
+  entities: ExtractedStoryEntity[],
+  locale: StoryInputLocale,
+  preferChild = false,
+) {
+  // A family adaptation needs a place for the child even if only a parent or pet was detected.
+  const candidates = preferChild
+    ? entities.filter(e => e.kind === "person" && isChildRelation(e.relation))
+    : entities;
+  const lead = candidates.find(e => e.isProtagonist && (e.kind === "person" || e.kind === "pet"))
+    ?? candidates.find(e => e.kind === "person")
+    ?? candidates.find(e => e.kind === "pet");
   const first: ExtractedStoryEntity = lead ?? {
     name: "", relation: locale === "zh" ? "孩子" : "Child", kind: "person", isProtagonist: true,
   };
@@ -317,7 +340,9 @@ export function extractStoryEntitiesLocally(
   };
 
   const protagonist = analyzeStoryProtagonist(trimmed, locale);
-  if (protagonist.candidateName) {
+  const petMistakenForName = protagonist.source === "context-name" &&
+    ZH_PET_PATTERNS.some(pattern => protagonist.candidateName?.match(pattern)?.includes(protagonist.candidateName));
+  if (protagonist.candidateName && !petMistakenForName) {
     add({
       name: protagonist.candidateName,
       relation: locale === "zh" ? "孩子" : "Child",

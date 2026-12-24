@@ -928,7 +928,7 @@ describe("custom story generation", () => {
 
     await generateStoryText({
       ...soloSleepInput,
-      customTheme: "让孩子成为《石猴出世》的主角",
+      customTheme: "让孩子成为《石猴出世》的主角，带上橙色水壶",
       sourceLibraryBookId: "xiyouji/shi-hou-chu-shi",
       personalizationDraftId: "123e4567-e89b-42d3-a456-426614174000",
       personalizationAnchor: {
@@ -947,6 +947,7 @@ describe("custom story generation", () => {
     };
     const prompt = body.messages.map((message) => message.content).join("\n");
     expect(prompt).toContain("source book id=xiyouji/shi-hou-chu-shi");
+    expect(prompt).toContain("带上橙色水壶");
     expect(prompt).toContain("Do not mechanically replace names");
     expect(prompt).toContain("花果山");
     expect(prompt).toContain("Parent-confirmed character Anchor");

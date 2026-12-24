@@ -32,7 +32,7 @@ describe("family story platform navigation", () => {
     expect(starters).not.toContain("home-starter-rotation");
     expect(home).not.toContain("home-header-mode-toggle");
     expect(creation).toContain("生成绘本并保存为成长记录");
-    expect(creation).toContain('role="switch"');
+    expect(source("../src/components/book/StoryCastDialog.tsx")).toContain('role="switch"');
     expect(creation).not.toContain("minimal-home-growth-option");
     expect(home).toContain('localizedPath("/library", locale)');
     expect(home).toContain("href={PROJECT_REPOSITORY}");
@@ -113,10 +113,11 @@ describe("family story platform navigation", () => {
       "../src/components/book/MinimalStoryEntry.tsx",
     );
     const preview = source("../src/components/book/BookPreview.tsx");
-    expect(detail).toContain("personalize=");
+    const cast = source("../src/components/book/StoryCastDialog.tsx");
+    expect(detail).toContain("storyCreationHref({ personalize:");
     expect(detail).toContain("让孩子成为故事主角");
-    expect(creation).toContain("确认孩子在这个故事里的形象");
-    expect(creation).toContain("确认并生成专属版");
+    expect(cast).toContain("确认孩子在这个故事里的形象");
+    expect(cast).toContain("确认并生成专属版");
     expect(creation).toContain("sourceLibraryBookId");
     expect(preview).toContain("查看原始馆藏故事");
   });
