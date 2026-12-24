@@ -14,8 +14,8 @@ export function skillMetadata(locale: SiteLocale) {
       ? "StoryBloom Skill | Create bilingual picture books with your AI agent"
       : "StoryBloom 绘本 Skill｜用自己的 AI Agent 在本地制作双语绘本",
     description: en
-      ? "Download the local picture book skill for Codex, Claude Code and OpenClaw. Create bilingual stories, import artwork and export printable PDFs, offline flipbooks and narrated MP4 videos."
-      : "下载适用于 Codex、Claude Code 和 OpenClaw 的绘本创作技能。用自己的模型写中英双语故事，自动配图或导入插画，本地导出 PDF、离线翻页绘本和有声翻页视频 MP4。",
+      ? "Download the local picture book skill for Codex, Claude Code and WorkBuddy. Create bilingual stories, import artwork and export printable PDFs, offline flipbooks and narrated MP4 videos."
+      : "下载适用于 Codex、Claude Code 和 WorkBuddy 的绘本创作技能。用自己的模型写中英双语故事，自动配图或导入插画，本地导出 PDF、离线翻页绘本和有声翻页视频 MP4。",
   });
 }
 
@@ -42,7 +42,7 @@ export default function SkillPage({ locale }: { locale: SiteLocale }) {
     ? [
         [
           "Install the skill",
-          "Paste the install prompt into your agent, or unpack the ZIP and put the storybloom folder in the location below. Start a new session.",
+          "Paste the install prompt into your agent or follow the steps below. In WorkBuddy, upload the ZIP directly.",
         ],
         [
           "Share a story idea",
@@ -56,7 +56,7 @@ export default function SkillPage({ locale }: { locale: SiteLocale }) {
     : [
         [
           "装进你的 Agent",
-          "粘贴安装指令，或手动解压 ZIP，把整个 storybloom 文件夹放到下方对应位置，再开启新会话。",
+          "粘贴安装指令，或按下方说明手动安装。WorkBuddy 可直接上传 ZIP，无需解压。",
         ],
         [
           "说出一个故事点子",
@@ -79,7 +79,7 @@ export default function SkillPage({ locale }: { locale: SiteLocale }) {
   const installPaths = [
     ["Codex", "~/.agents/skills/storybloom/"],
     ["Claude Code", "~/.claude/skills/storybloom/"],
-    ["OpenClaw", "<workspace>/skills/storybloom/"],
+    ["WorkBuddy", en ? "Skills → Add skill → Upload skill → Select ZIP" : "技能 → 添加技能 → 上传技能 → 选择 ZIP 文件"],
   ];
 
   return (
@@ -194,7 +194,7 @@ export default function SkillPage({ locale }: { locale: SiteLocale }) {
           <h2 className={styles.sectionTitle}>{en ? "Setup & export" : "安装与导出"}</h2>
           <div className={styles.accordion}>
             <details open className={styles.faqItem}>
-              <summary>{en ? "Manual installation paths" : "手动安装位置"}</summary>
+              <summary>{en ? "Manual installation" : "手动安装方式"}</summary>
               <div className={styles.faqBody}>
                 <div className={styles.pathList}>
                   {installPaths.map(([agent, path]) => (
@@ -206,8 +206,8 @@ export default function SkillPage({ locale }: { locale: SiteLocale }) {
                 </div>
                 <p>
                   {en
-                    ? "Each folder should contain SKILL.md. Save books separately."
-                    : "确认目录中包含 SKILL.md，作品请另存到技能目录外。"}
+                    ? "For Codex and Claude Code, extract the folder containing SKILL.md. Save books separately."
+                    : "Codex 和 Claude Code 请解压并确认目录中包含 SKILL.md。作品请另存到技能目录外。"}
                 </p>
               </div>
             </details>

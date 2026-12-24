@@ -1,12 +1,13 @@
 # 安装 / Installation
 
-解压后将整个 storybloom 文件夹放到下列位置。若已存在，先比较版本并保留自己的修改。新开会话，试说“用 StoryBloom 为五岁孩子创作一本关于高铁的双语绘本”。
+Codex 和 Claude Code 用户请解压后将整个 storybloom 文件夹放到下列位置。若已存在，先比较版本并保留自己的修改。新开会话，试说“用 StoryBloom 为五岁孩子创作一本关于高铁的双语绘本”。
 
-Extract the whole storybloom directory. Preserve local edits when upgrading. Open a new session and ask “Use StoryBloom to create a bilingual picture book about a train ride.”
+For Codex and Claude Code, extract the whole storybloom directory. Preserve local edits when upgrading. Open a new session and ask “Use StoryBloom to create a bilingual picture book about a train ride.”
 
 - Codex: ~/.agents/skills/storybloom/SKILL.md
 - Claude Code: ~/.claude/skills/storybloom/SKILL.md
-- OpenClaw: <workspace>/skills/storybloom/SKILL.md
+- WorkBuddy 使用「技能 → 添加技能 → 上传技能」，直接选择下载的 ZIP，无需解压。
+- In WorkBuddy, choose Skills → Add skill → Upload skill and select the downloaded ZIP without extracting it.
 
 Use Node.js 18+ and Chrome or Edge for automatic export. Set STORYBLOOM_BROWSER to the absolute browser executable path if needed. Run node scripts/check-env.mjs from the skill directory. No npm install required. For manual export open templates/export.html locally. Use a browser with Chinese fonts. Open reader.html in a browser, as messaging app previews may disable scripts.
 

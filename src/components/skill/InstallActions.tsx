@@ -2,9 +2,15 @@
 
 import { useState } from "react";
 import { Check, Copy, DownloadSimple } from "@phosphor-icons/react";
+import { trackA7sEvent } from "@/lib/a7s";
 import styles from "./Skill.module.css";
 
-const archive = "/downloads/storybloom-1.4.0.zip";
+const version = "1.4.0";
+const archive = `/downloads/storybloom-${version}.zip`;
+
+function trackClick(action: "download" | "install_copy" | "example_copy", en: boolean) {
+  trackA7sEvent(`skill_${action}_clicked`, { locale: en ? "en" : "zh", version });
+}
 
 export default function InstallActions({ en }: { en: boolean }) {
   const [notice, setNotice] = useState("");
@@ -12,10 +18,11 @@ export default function InstallActions({ en }: { en: boolean }) {
   const [fallback, setFallback] = useState("");
 
   async function copy() {
+    trackClick("install_copy", en);
     const url = new URL(archive, window.location.origin).href;
     const instruction = en
-      ? `Download StoryBloom Skill from ${url}. Inspect the ZIP and references/install.md. Install the storybloom folder in this agent's skills directory, preserving existing edits. Check illustration tools, your Chinese and English speech generation tools and local export prerequisites without generating media. Tell me how to start, including manual alternatives if needed.`
-      : `请从 ${url} 下载 StoryBloom 绘本 Skill，检查压缩包和 references/install.md，按当前 Agent 的安装说明放置 storybloom 文件夹，保留已有修改。检查可用的生图工具、Agent 自带的中英文语音生成能力和本地导出环境，先不要生成图片或音频。告诉我如何开始创作，必要时说明手动方案。`;
+      ? `Download StoryBloom Skill from ${url}. Inspect the ZIP and references/install.md. For WorkBuddy, guide me through Skills → Add skill → Upload skill with the ZIP. Otherwise install the storybloom folder in this agent's skills directory, preserving existing edits. Check illustration tools, your Chinese and English speech generation tools and local export prerequisites without generating media. Tell me how to start, including manual alternatives if needed.`
+      : `请从 ${url} 下载 StoryBloom 绘本 Skill，检查压缩包和 references/install.md，如果是 WorkBuddy，请引导我通过「技能 → 添加技能 → 上传技能」导入 ZIP。其他 Agent 按说明放置 storybloom 文件夹，保留已有修改。检查可用的生图工具、Agent 自带的中英文语音生成能力和本地导出环境，先不要生成图片或音频。告诉我如何开始创作，必要时说明手动方案。`;
     try {
       await navigator.clipboard.writeText(instruction);
       setFallback("");
@@ -32,7 +39,7 @@ export default function InstallActions({ en }: { en: boolean }) {
   return (
     <div className={styles.actionBlock}>
       <div className={styles.actions}>
-        <a className={styles.primaryBtn} href={archive} download>
+        <a className={styles.primaryBtn} href={archive} download onClick={() => trackClick("download", en)}>
           <DownloadSimple size={18} weight="bold" aria-hidden="true" />
           <span>{en ? "Download ZIP" : "下载技能包 ZIP"}</span>
         </a>
@@ -64,6 +71,7 @@ export function CopyPromptButton({ text, en }: { text: string; en: boolean }) {
   const [copied, setCopied] = useState(false);
 
   async function copy() {
+    trackClick("example_copy", en);
     try {
       await navigator.clipboard.writeText(text);
       setCopied(true);
