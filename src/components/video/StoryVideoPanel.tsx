@@ -83,6 +83,7 @@ export default function StoryVideoPanel({
   dedication,
   en = false,
   tone = "studio",
+  onBusyChange,
 }: {
   title: string;
   pages: StoryPage[];
@@ -95,6 +96,7 @@ export default function StoryVideoPanel({
   dedication?: string;
   en?: boolean;
   tone?: "studio" | "library";
+  onBusyChange?: (busy: boolean) => void;
 }) {
   const { isEn: localeIsEn } = useLocale();
   const isEn = Boolean(en || localeIsEn);
@@ -162,6 +164,16 @@ export default function StoryVideoPanel({
     [pages, totalPages],
   );
   const isBusy = status === "preparing" || status === "rendering";
+
+  useEffect(() => {
+    onBusyChange?.(isBusy);
+  }, [isBusy, onBusyChange]);
+
+  useEffect(() => {
+    return () => {
+      onBusyChange?.(false);
+    };
+  }, [onBusyChange]);
   const trial = useTrialVoice(format === "flipbook");
   const userFamilyVoices = useUserFamilyVoices(
     format === "flipbook" && narrationMode !== "none",

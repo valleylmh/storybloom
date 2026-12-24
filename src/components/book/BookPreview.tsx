@@ -155,6 +155,7 @@ export default function BookPreview({
     restorePendingIllustrations(result.pages),
   );
   const [tool, setTool] = useState<"more" | "share" | "reader" | "video" | null>(null);
+  const [videoBusy, setVideoBusy] = useState(false);
   const en = workspace?.locale === "en";
   const t = (zh: string, english: string) => en ? english : zh;
   const [nowMs, setNowMs] = useState(() => Date.now());
@@ -1316,7 +1317,16 @@ export default function BookPreview({
       ) : null}
 
       {variant === "own" && tool === "video" && allImagesReady && STORY_VIDEO_ENABLED && (
-        <StudioDialog title={t("绘本视频","Book video")} en={en} onClose={() => setTool(null)}>
+        <StudioDialog
+          title={t("绘本视频","Book video")}
+          en={en}
+          locked={videoBusy}
+          closeOnBackdropClick={false}
+          onClose={() => {
+            setVideoBusy(false);
+            setTool(null);
+          }}
+        >
         <StoryVideoPanel
           key={edition + "." + result.coverTitle + "." + JSON.stringify(result.edition ?? null)}
           title={result.coverTitle}
@@ -1328,6 +1338,7 @@ export default function BookPreview({
           edition={result.edition}
           dedication={result.input.dedication}
           en={en}
+          onBusyChange={setVideoBusy}
         />
         </StudioDialog>
       )}

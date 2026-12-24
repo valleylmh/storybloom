@@ -83,6 +83,7 @@ export default function LibraryBookTools({
 }) {
   const t = (zh: string, enText: string) => (en ? enText : zh);
   const [videoDialogOpen, setVideoDialogOpen] = useState(false);
+  const [videoBusy, setVideoBusy] = useState(false);
   const [shareStatus, setShareStatus] = useState<ShareStatus>("idle");
   const [shareMessage, setShareMessage] = useState("");
   const [longImageStatus, setLongImageStatus] = useState<"idle" | "rendering">(
@@ -424,7 +425,12 @@ export default function LibraryBookTools({
           title={t("绘本视频", "Book video")}
           en={en}
           tone="library"
-          onClose={() => setVideoDialogOpen(false)}
+          locked={videoBusy}
+          closeOnBackdropClick={false}
+          onClose={() => {
+            setVideoBusy(false);
+            setVideoDialogOpen(false);
+          }}
         >
           <StoryVideoPanel
             key={`${title}.${pages.length}.${JSON.stringify(edition ?? null)}`}
@@ -437,6 +443,7 @@ export default function LibraryBookTools({
             dedication={dedication}
             en={en}
             tone="library"
+            onBusyChange={setVideoBusy}
           />
         </StudioDialog>
       ) : null}
