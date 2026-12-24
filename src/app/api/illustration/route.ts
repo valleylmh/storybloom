@@ -1,3 +1,4 @@
+import { chooseIdleProvider } from "@/lib/illustration-dispatch";
 import { after, NextRequest, NextResponse } from "next/server";
 import crypto from "node:crypto";
 import { z } from "zod";
@@ -167,10 +168,16 @@ async function markPagePending(
 
       const startedAt = new Date().toISOString();
       const pageCount = latestStory.candidateFor ? latestStory.input.pageCount : latestStory.pages.length;
-      const plannedProvider = pageUsesFamilyPhoto(latestStory, targetPage) ||
-        latestStory.input.customCharacterReferenceToken
+      const reference = pageUsesFamilyPhoto(latestStory, targetPage) || latestStory.input.customCharacterReferenceToken;
+      let plannedProvider = reference
         ? getImageToImageProviderForPage(pageNumber, pageCount)
         : getProviderForPage(pageNumber, pageCount);
+      // Recompute inside the story CAS so simultaneous tabs see reserved lanes.
+      if (reference && !regenerate && !latestStory.candidateFor &&
+          process.env.NEXT_PUBLIC_STORY_IMAGE_CONCURRENCY === "4") {
+        const routes = new Set(latestStory.pages.map(p => getImageToImageProviderForPage(p.page, pageCount)));
+        plannedProvider = chooseIdleProvider(routes, latestStory.pages, plannedProvider);
+      }
       const requestAttempt = (targetPage.imageRequestCount || 0) + 1;
       const retry =
         regenerate ||

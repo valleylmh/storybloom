@@ -3,7 +3,7 @@ import "server-only";
 import { regeneratePage } from "@/lib/image-generator";
 import { resolveStoryWardrobe } from "@/lib/story-wardrobe";
 import { areProductionGenerationJobsEnabled } from "@/lib/generation-job-config";
-import { INTERRUPTED_ILLUSTRATION_ERROR, SAFE_ILLUSTRATION_ERROR } from "@/lib/illustration-request-policy";
+import { UNCONFIRMED_ILLUSTRATION_ERROR, SAFE_ILLUSTRATION_ERROR } from "@/lib/illustration-request-policy";
 import { getStorageCapabilities, mutateCachedStory } from "@/lib/storage";
 import {
   commitTemporaryStoryAsset,
@@ -313,7 +313,7 @@ async function persistIllustrationFailure(input: {
       ...(input.expectedImageUrl !== undefined ? { imageUrl: undefined } : {}),
       imageStatus: "failed" as const,
       imageError: classifyGenerationError(input.error) === "pending_result"
-        ? INTERRUPTED_ILLUSTRATION_ERROR : SAFE_ILLUSTRATION_ERROR,
+        ? UNCONFIRMED_ILLUSTRATION_ERROR : SAFE_ILLUSTRATION_ERROR,
       imageAttemptId: undefined,
       imageDurableJob: undefined,
       imageJobId: undefined,

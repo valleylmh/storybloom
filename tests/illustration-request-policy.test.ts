@@ -1,6 +1,8 @@
 import { describe, expect, it } from "vitest";
 import {
   DURABLE_ILLUSTRATION_RECOVERY_THRESHOLD_MS,
+  normalizeIllustrationPageForClient,
+  UNCONFIRMED_ILLUSTRATION_ERROR,
   getInitialIllustrationAction,
   ILLUSTRATION_REQUEST_TIMEOUT_ERROR,
   ILLUSTRATION_STALE_THRESHOLD_MS,
@@ -161,4 +163,12 @@ describe("illustration request policy", () => {
       ).status,
     ).toBe("generating_images");
   });
+});
+
+it("preserves the possible-charge warning and does not submit a new page on reload", () => {
+  const page = normalizeIllustrationPageForClient(createPage({
+    imageStatus: "failed", imageError: UNCONFIRMED_ILLUSTRATION_ERROR,
+  }));
+  expect(page.imageError).toBe(UNCONFIRMED_ILLUSTRATION_ERROR);
+  expect(getInitialIllustrationAction(page)).toBe("wait");
 });

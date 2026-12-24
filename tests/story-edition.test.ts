@@ -227,3 +227,17 @@ describe("book turn geometry", () => {
     expect(Math.abs(middle(false))).toBeGreaterThan(25);
   });
 });
+
+it("preserves the complete illustration at the workbench aspect ratios", async () => {
+  const { fitIllustration } = await import("@/lib/story-edition-canvas");
+  for (const [w,h] of [[1536,1024],[1199,1312],[1254,1254],[1024,1024]]) {
+    for (const box of [{x:0,y:0,w:900,h:1000},{x:70,y:125,w:760,h:800}]) {
+      const rect = fitIllustration(box,w,h);
+      expect(rect.x).toBeGreaterThanOrEqual(box.x-0.001);
+      expect(rect.y).toBeGreaterThanOrEqual(box.y-0.001);
+      expect(rect.x+rect.w).toBeLessThanOrEqual(box.x+box.w+0.001);
+      expect(rect.y+rect.h).toBeLessThanOrEqual(box.y+box.h+0.001);
+      expect(rect.w/rect.h).toBeCloseTo(w/h);
+    }
+  }
+});

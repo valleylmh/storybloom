@@ -1696,3 +1696,84 @@ it("isolates Magpie model candidates and keeps the working model available", asy
   expect(models.filter(model => model === "broken-model")).toHaveLength(3);
   expect(models.filter(model => model === "working-model")).toHaveLength(4);
 });
+
+it("pins each named Magpie relay independently of the default model", async () => {
+  process.env.MAGPIE_IMAGE_MCP_URL = "https://fixture.invalid/mcp";
+  process.env.MAGPIE_IMAGE_MODELS = "codex/gpt-image-2";
+  process.env.IMAGE_TO_IMAGE_PROVIDER_ORDER = "mengmaai:1,lupi:1";
+  const models: string[] = [];
+  vi.stubGlobal("fetch", vi.fn(async (_url: string, init: RequestInit) => {
+    models.push(JSON.parse(String(init.body)).params.arguments.model);
+    return Response.json({ result: { content: [{ type: "image", data: "YWJj" }] } });
+  }));
+  for (const [i, provider] of (["mengmaai", "lupi"] as const).entries()) {
+    expect(getImageToImageProviderForPage(i+1,8)).toBe(provider);
+    await expect(generateIllustration("Book", 1, {fallbackProviders:[provider]}))
+      .resolves.toMatchObject({provider});
+  }
+  expect(models).toEqual(["mengmaai/gpt-image-2.6-flare","image-mlgb7/image-2.6"]);
+});
+
+it("does not pay for an unanchored page when a four-way story reference expires", async () => {
+  vi.stubEnv("NEXT_PUBLIC_STORY_IMAGE_CONCURRENCY", "4");
+  try {
+    process.env.MAGPIE_IMAGE_MCP_URL = "https://fixture.invalid/mcp";
+    process.env.IMAGE_TO_IMAGE_PROVIDER_ORDER = "lupi";
+    const { getCachedCharacterReferenceDataUri } = await import("@/lib/storage");
+    vi.mocked(getCachedCharacterReferenceDataUri).mockResolvedValueOnce(null);
+    const send = vi.fn();
+    vi.stubGlobal("fetch", send);
+    await expect(generateIllustration("Book", 1, {
+      fallbackProviders: ["lupi"], castIds: ["mili"],
+      familyCharacters: [{ id: "mili", name: "Mili", relation: "孩子", appearance: "bob",
+        storyReferenceToken: "expired", isProtagonist: true }],
+    })).rejects.toThrow();
+    expect(send).not.toHaveBeenCalled();
+  } finally {
+    vi.unstubAllEnvs();
+  }
+});
+
+it("allows a 119s Orbitix response plus transfer time under the 150s default", async () => {
+  vi.useFakeTimers();
+  process.env.ORBITIX_API_KEY = "fixture";
+  delete process.env.ORBITIX_IMAGE_TIMEOUT_MS;
+  const timeout = vi.spyOn(AbortSignal, "timeout").mockImplementation(ms => {
+    const controller = new AbortController();
+    setTimeout(() => controller.abort(), ms);
+    return controller.signal;
+  });
+  try {
+    const send = vi.fn(async (_url: string, options: RequestInit) => {
+      await new Promise(resolve => setTimeout(resolve, 121000));
+      options.signal?.throwIfAborted();
+      return Response.json({ data: [{ b64_json: "YWJj" }] });
+    });
+    vi.stubGlobal("fetch", send);
+    const result = generateIllustration("Kite", 2, { fallbackProviders: ["orbitix"] });
+    await vi.runAllTimersAsync();
+    expect((await result).provider).toBe("orbitix");
+    expect(timeout).toHaveBeenCalledWith(150000);
+    expect(send).toHaveBeenCalledTimes(1);
+  } finally { timeout.mockRestore(); }
+});
+
+it.each(["transport", "body", "gateway"])("does not replay an uncertain Orbitix %s timeout", async kind => {
+  process.env.ORBITIX_API_KEY = "fixture";
+  vi.useFakeTimers();
+  process.env.ORBITIX_IMAGE_MODEL = "timeout-" + kind;
+  process.env.ORBITIX_IMAGE_MAX_ATTEMPTS = "3";
+  process.env.OPENAI_API_KEY = "fixture";
+  const send = vi.fn(async () => {
+    const error = new DOMException("timed out","TimeoutError");
+    if (kind === "transport") throw error;
+    if (kind === "gateway") return Response.json({}, { status: 504 });
+    return new Response(new ReadableStream({start(controller) { controller.error(error); }}));
+  });
+  vi.stubGlobal("fetch", send);
+  const check = expect(generateIllustration("Kite", 2, { fallbackProviders: ["orbitix","openai"] }))
+    .rejects.toMatchObject({errorClass:"pending_result"});
+  await vi.runAllTimersAsync();
+  await check;
+  expect(send).toHaveBeenCalledTimes(1);
+});

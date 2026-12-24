@@ -38,6 +38,7 @@ vi.mock("@/lib/image-generator", () => ({
       imageUrl: `demo:${page.illustrationPrompt}`,
     })),
   getImageToImageProviderForPage: mocks.getReferenceProvider,
+  getSlowReferenceProvider: vi.fn(async () => "orbitix"),
   preloadStoryReferences: mocks.preload,
 }));
 vi.mock("@/lib/generation-observability", async (importOriginal) => {
@@ -319,4 +320,26 @@ describe("durable text publication fencing", () => {
       }),
     );
   });
+});
+
+it("publishes the same reduced initial pool to the worker and the workbench", async () => {
+  vi.stubEnv("NEXT_PUBLIC_STORY_IMAGE_CONCURRENCY", "4");
+  const pool = ["magpie", "orbitix", "mengmaai", "lupi"];
+  mocks.getReferenceProvider.mockImplementation((n: number) => pool[(n - 1) % 4]);
+  mocks.generateStoryText.mockResolvedValue({
+    coverTitle: "米粒和小满的红风筝",
+    pages: Array.from({ length: 8 }, (_, i) => ({
+      page: i+1, zhText: "一起放飞风筝", enText: "Fly a kite together", illustrationPrompt: "Two children",
+    })),
+  });
+  const result = await computeTextGeneration({
+    storyId: "kite-replay", familyCharacters: [], dailyLimit: 3, reviewBeforeIllustrations: false,
+    storyInput: {
+      childName: "米粒", style: "watercolor", language: "zh-en", theme: "custom", ageGroup: "4-5",
+      customCharacterReferenceToken: "local-reference",
+    },
+  });
+  for (const pages of [result.story.pages, result.response.pages]) {
+    expect(pages.map(p => p.imageDeferredProvider)).toEqual(Array(8).fill("orbitix"));
+  }
 });

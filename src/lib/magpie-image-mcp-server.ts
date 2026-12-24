@@ -495,7 +495,16 @@ async function callMagpieStdioSingleModel(input: {
   }
 }
 
+export type MagpieRoute = "magpie" | "mengmaai" | "lupi";
+
+export function magpieRouteModel(provider: MagpieRoute) {
+  if (provider === "mengmaai") return "mengmaai/gpt-image-2.6-flare";
+  if (provider === "lupi") return "image-mlgb7/image-2.6";
+  return getMagpieImageModelLabel();
+}
+
 export async function requestMagpieMcpImage(input: {
+  route?: MagpieRoute;
   prompt: string;
   references?: MagpieReferenceInput[];
   timeoutMs?: number;
@@ -509,14 +518,18 @@ export async function requestMagpieMcpImage(input: {
   const references = input.references ?? [];
 
   let lastError: unknown = null;
-  for (const modelCandidate of cfg.models) {
+  const route = input.route ?? "magpie";
+  // Explicit relay routes have their own circuit and never silently run
+  // the default Magpie model. The caller controls cross-provider fallback.
+  const models = route === "magpie" ? cfg.models : [magpieRouteModel(route)];
+  for (const modelCandidate of models) {
     const modelArg =
       modelCandidate && modelCandidate.toLowerCase() !== "default"
         ? { model: modelCandidate }
         : {};
     try {
       const model = modelArg.model || "magpie-mcp";
-      return await withImageCircuit("magpie", model, async () => {
+      return await withImageCircuit(route, model, async () => {
         if (cfg.url) {
           const args: Record<string, unknown> = {
             prompt: input.prompt,

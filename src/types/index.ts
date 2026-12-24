@@ -34,6 +34,8 @@ export type ImageProvider =
   | "cpa"
   | "openai"
   | "orbitix"
+  | "mengmaai"
+  | "lupi"
   | "magpie";
 export type ImageAttemptStatus = "success" | "failed";
 export type SampleImageModel = "gpt-image-2" | "nano-banana";
@@ -223,6 +225,8 @@ export interface StoryPage {
   imageStatus?: ImageStatus;
   imageError?: string;
   imagePlannedProvider?: ImageProvider;
+  /** Temporary fallback-only lane for this book's initial rendering. */
+  imageDeferredProvider?: ImageProvider;
   imageProvider?: ImageProvider;
   imageStartedAt?: string;
   /** Opaque server-side claim used to reject late or duplicate workers. */

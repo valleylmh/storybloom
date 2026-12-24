@@ -37,6 +37,7 @@ import {
   getImageStartedAtMs,
   getInitialIllustrationAction,
   INTERRUPTED_ILLUSTRATION_ERROR,
+  UNCONFIRMED_ILLUSTRATION_ERROR,
   isWaitingImagePage,
   summarizeIllustrationProgress,
 } from "@/lib/illustration-request-policy";
@@ -359,7 +360,8 @@ export default function BookPreview({
           action === "start" &&
           !outcome.recovered &&
           outcome.page.imageStatus === "failed" &&
-          outcome.page.imageError !== INTERRUPTED_ILLUSTRATION_ERROR
+          outcome.page.imageError !== INTERRUPTED_ILLUSTRATION_ERROR &&
+          outcome.page.imageError !== UNCONFIRMED_ILLUSTRATION_ERROR
         ) {
           await new Promise<void>((resolve) =>
             setTimeout(resolve, AUTOMATIC_ILLUSTRATION_RETRY_DELAY_MS),
@@ -634,8 +636,9 @@ export default function BookPreview({
     const active = activeImageRequestsRef.current;
     // Explicit redraws share slots with automatic art, even when paused.
     // The old page remains readable and never becomes the candidate job.
+    const limit = getLiveIllustrationConcurrency(pages);
     for (const [number, task] of explicitArtwork.current) {
-      if (active.size >= getLiveIllustrationConcurrency(pages)) break;
+      if (active.size >= limit) break;
       if (active.has(number)) continue;
       const target = pages[number - 1];
       if (!target) {
@@ -643,8 +646,9 @@ export default function BookPreview({
         task.cancel();
         continue;
       }
-      const isCpa = (page: StoryPage) => (page.imagePlannedProvider || page.imageProvider) === "cpa";
-      if (isCpa(target) && pages.some(p => active.has(p.page) && isCpa(p))) continue;
+      const route = target.imagePlannedProvider || target.imageProvider;
+      if ((limit === 4 || route === "cpa") &&
+          pages.some(p => active.has(p.page) && (p.imagePlannedProvider || p.imageProvider) === route)) continue;
       explicitArtwork.current.delete(number);
       active.add(number);
       void task.run().finally(() => {

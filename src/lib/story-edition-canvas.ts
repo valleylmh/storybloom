@@ -166,6 +166,21 @@ function block(c: Pen, bounds: Box, paragraphs: Paragraph[], centered = false, o
   return false;
 }
 
+// Center the original pixels without clipping faces or props at the corners.
+// Use the same geometry for the workbench, the reader and printed openings.
+export function fitIllustration(box: Box, pixelWidth: number, pixelHeight: number): Box {
+  const scale = Math.min(box.w / pixelWidth, box.h / pixelHeight);
+  const w = scale * pixelWidth, h = scale * pixelHeight;
+  return { x: box.x + (box.w - w) / 2, y: box.y + (box.h - h) / 2, w, h };
+}
+
+function framedPhoto(c: Pen, image: HTMLImageElement, box: Box, focusY = 50) {
+  // A non-centered crop is an explicit choice made in the layout editor.
+  if (focusY !== 50) return photo(c, image, box, "plain", focusY);
+  const { x, y, w, h } = fitIllustration(box, image.naturalWidth, image.naturalHeight);
+  c.drawImage(image, x, y, w, h);
+}
+
 function photo(c: Pen, image: HTMLImageElement, box: Box, mask: "plain" | "arch" | "round" | "circle" = "plain", focusY = 50) {
   const { x, y, w, h } = box;
   const scale = Math.max(w / image.naturalWidth, h / image.naturalHeight);
@@ -400,17 +415,18 @@ function illustratedPage(c: Pen, image: Artwork, book: Album, n: number, copy: C
   c.fillStyle = layout === "night" ? "#192a44" : theme.paper;
   c.fillRect(0,0,width,H);
   if (image) {
-    if (layout === "arch") photo(c,image,{x:170,y:26,w:560,h:565},"arch",edition.focusY[i]);
+    if (layout === "arch") framedPhoto(c,image,{x:170,y:26,w:560,h:565},edition.focusY[i]);
     else if (layout === "gallery") {
       c.save();
       c.shadowColor = "#71513830"; c.shadowBlur = 20; c.fillStyle = "#ffffff";
       c.fillRect(92,49,716,544);
       c.restore();
-      photo(c,image,{x:111,y:67,w:678,h:496},"plain",edition.focusY[i]);
+      framedPhoto(c,image,{x:111,y:80,w:678,h:483},edition.focusY[i]);
       c.fillStyle = "#dbc6a6cf";
       c.fillRect(365,32,170,46);
-    } else if (layout === "night") photo(c,image,{x:42,y:35,w:816,h:555},"round",edition.focusY[i]);
-    else photo(c,image,art,"plain",edition.focusY[i]);
+    } else if (layout === "night") framedPhoto(c,image,{x:42,y:35,w:816,h:555},edition.focusY[i]);
+    else if (over) photo(c,image,art,"plain",edition.focusY[i]);
+    else framedPhoto(c,image,{ ...art, y: art.y + (top ? 36 : 0), h: art.h - 36 },edition.focusY[i]);
   } else {
     c.fillStyle = theme.lining;
     c.fillRect(art.x,art.y,art.w,art.h);
@@ -612,11 +628,11 @@ export async function drawAlbumPage(
           ],true);
           return fits && byline;
         }
-        // Default "arch": classic cloth cover with arched window and gold frame.
+        // Default "arch": classic cloth cover with a gold frame.
         rect(theme.ink);
         drawSpine(false);
         drawGoldFrame();
-        if (image) photo(c,image,{x:center-270,y:288,w:540,h:520},"arch");
+        if (image) framedPhoto(c,image,{x:center-236,y:288,w:472,h:520});
         else {
           rect("#ffffff16",center-270,288,540,520);
           label(en ? "Waiting for cover art" : "等待封面插图",center,565,theme.paper,32);
@@ -657,9 +673,16 @@ export async function drawAlbumPage(
     if (image) {
       if (arch) {
         rect(theme.lining, x,0,900,H);
-        photo(c,image,{x:x+70,y:65,w:760,h:861},"arch");
-        star(c,x+106,151,35,theme.gold);
-        star(c,x+783,104,20,theme.gold);
+        // The arch frames the picture instead of masking its top corners.
+        c.fillStyle = theme.paper;
+        c.beginPath();
+        c.arc(x+450,445,400,Math.PI,2*Math.PI);
+        c.lineTo(x+850,935);
+        c.lineTo(x+50,935);
+        c.fill();
+        framedPhoto(c,image,{x:x+70,y:125,w:760,h:800},edition.focusY[n-1]);
+        star(c,x+106,78,30,theme.gold);
+        star(c,x+783,90,20,theme.gold);
       } else if (gallery) {
         c.fillStyle = "#fffefb";
         c.shadowColor = "#66462a33";
@@ -667,12 +690,12 @@ export async function drawAlbumPage(
         c.shadowOffsetY = 16;
         c.fillRect(x+56,88,788,824);
         c.shadowColor = "transparent";
-        photo(c,image,{x:x+82,y:114,w:736,h:736});
+        framedPhoto(c,image,{x:x+82,y:128,w:736,h:736},edition.focusY[n-1]);
         rect("#dac4a6a8", x+351,62,198,60);
       } else if (night) {
-        photo(c,image,{x:x+40,y:56,w:802,h:888},"round");
+        framedPhoto(c,image,{x:x+40,y:56,w:802,h:888},edition.focusY[n-1]);
         for (const [a,b,r] of [[140,156,16],[230,224,8],[740,102,13],[760,810,19],[80,702,8],[633,877,10]]) star(c,a,b,r,gold);
-      } else photo(c,image,{x,y:0,w:900,h:H});
+      } else framedPhoto(c,image,{x,y:0,w:900,h:H},edition.focusY[n-1]);
     } else {
       rect(theme.lining,x,0,900,H);
       star(c,x+450,455,62,theme.gold);

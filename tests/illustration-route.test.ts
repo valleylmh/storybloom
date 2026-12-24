@@ -221,6 +221,30 @@ describe("illustration route request control", () => {
     vi.unstubAllEnvs();
   });
 
+  it("reserves different free lanes for two simultaneous follow-up pages", async () => {
+    vi.stubEnv("NEXT_PUBLIC_STORY_IMAGE_CONCURRENCY", "4");
+    const pool = ["magpie", "orbitix", "mengmaai", "lupi"] as const;
+    const pages = Array.from({ length: 8 }, (_, i) => createPage({
+      page: i + 1,
+      imagePlannedProvider: pool[i % 4],
+      imageStatus: i < 2 ? "pending" : i < 4 ? "complete" : "demo",
+      imageStartedAt: i < 2 ? new Date().toISOString() : undefined,
+    }));
+    const story = createMultiPageStory(pages);
+    story.input.customCharacterReferenceToken = "ref";
+    const store = installAtomicStoryStore(story);
+    mocks.getImageToImageProviderForPage.mockImplementation((n: number) => pool[(n - 1) % 4]);
+    mocks.after.mockImplementation(() => undefined);
+    try {
+      const responses = await Promise.all([5, 6].map(n => POST(createPageRequest(n))));
+      expect(responses.map(r => r.status)).toEqual([202, 202]);
+      const assigned = store.latestStory.pages.slice(4, 6).map(p => p.imagePlannedProvider);
+      expect(new Set(assigned)).toEqual(new Set(["mengmaai", "lupi"]));
+    } finally {
+      mocks.getImageToImageProviderForPage.mockReset();
+    }
+  });
+
   it("replans a saved family-photo retry using the configured reference provider", async () => {
     const pages = Array.from({ length: 8 }, (_, index) => createPage({
       page: index + 1, imageStatus: "failed", imagePlannedProvider: "cpa", castIds: ["child"],

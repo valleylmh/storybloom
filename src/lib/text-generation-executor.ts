@@ -1,6 +1,7 @@
 import "server-only";
 
-import { createDemoPages, getImageToImageProviderForPage, preloadStoryReferences } from "@/lib/image-generator";
+import { isDynamicPool } from "./illustration-dispatch";
+import { createDemoPages, getSlowReferenceProvider, getImageToImageProviderForPage, preloadStoryReferences } from "@/lib/image-generator";
 import {
   attachStoryReferenceToken,
   createPublicStoryInput,
@@ -204,6 +205,13 @@ export async function computeTextGeneration(input: {
         }
       : page,
   );
+  if (isDynamicPool(new Set(previewPages.map(page => page.imagePlannedProvider))) &&
+      previewPages.every(p => storyInput.customCharacterReferenceToken || pageUsesFamilyPhoto(p, input.familyCharacters))) {
+    const deferredProvider = await getSlowReferenceProvider();
+    if (deferredProvider) {
+      for (const page of previewPages) page.imageDeferredProvider = deferredProvider;
+    }
+  }
   const status = input.reviewBeforeIllustrations
     ? ("reviewing_outline" as const)
     : ("generating_images" as const);

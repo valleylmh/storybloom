@@ -1,3 +1,4 @@
+import { isDynamicPool } from "./illustration-dispatch";
 import { getInitialIllustrationAction } from "./illustration-request-policy";
 import type { StoryPage } from "@/types";
 
@@ -6,7 +7,7 @@ import type { StoryPage } from "@/types";
 export const DEFAULT_LIVE_ILLUSTRATION_CONCURRENCY = 2;
 
 export function getLiveIllustrationConcurrency(
-  pages: Array<Pick<StoryPage, "imagePlannedProvider" | "imageProvider">>,
+  pages: Array<Pick<StoryPage, "imagePlannedProvider" | "imageProvider" | "imageDeferredProvider">>,
 ) {
   if (
     pages.length > 0 &&
@@ -18,6 +19,11 @@ export function getLiveIllustrationConcurrency(
     return 1;
   }
 
+  if (process.env.NEXT_PUBLIC_STORY_IMAGE_CONCURRENCY === "4") {
+    if (pages.length && pages.every(p => p.imageDeferredProvider)) return 3;
+    const routes = new Set(pages.map(p => p.imagePlannedProvider || p.imageProvider).filter(Boolean));
+    if (routes.size >= 4 && pages.every(p => p.imagePlannedProvider || p.imageProvider)) return 4;
+  }
   return DEFAULT_LIVE_ILLUSTRATION_CONCURRENCY;
 }
 
@@ -37,16 +43,19 @@ export function nextIllustrations(
   const providers = new Set([...running, ...queued].map(provider).filter(Boolean));
   const limit = process.env.NEXT_PUBLIC_STORY_IMAGE_CONCURRENCY === "3" && providers.size > 1
     ? 3 : getLiveIllustrationConcurrency(pages);
+  const dynamic = (limit === 4 && isDynamicPool(new Set(pages.map(provider)))) ||
+    (limit === 3 && pages.every(p => p.imageDeferredProvider));
   const chosen = [...resume];
   while (running.length < limit && queued.length) {
     const busy = new Set(running.map(provider).filter(Boolean));
-    // Each provider has its own server-side throttle. Fill idle providers
-    // first after the opening and reader-selected page, without rerouting.
+    // Dynamic jobs receive a lane atomically on the server, so keep reading order.
     const rank = (p: StoryPage) => p.page === 1 ? 0 : p.page === selected ? 1
-      : 2 + p.page + (busy.has(provider(p)) ? 8 : 0);
+      : 2 + p.page + (!dynamic && busy.has(provider(p)) ? 8 : 0);
     queued.sort((a, b) => rank(a) - rank(b));
     const page = queued.shift()!;
-    if (provider(page) === "cpa" && busy.has("cpa")) continue;
+    const route = provider(page);
+    if (limit === 4 && !dynamic && (!route || busy.has(route))) continue;
+    if (route === "cpa" && busy.has("cpa")) continue;
     running.push(page);
     chosen.push(page);
   }

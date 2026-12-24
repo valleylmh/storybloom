@@ -9,7 +9,7 @@ import {
 import type { GenerateResponse, StoryPage } from "@/types";
 import type { StoryDraft } from "@/lib/story-stream";
 import type { StoryTiming } from "@/lib/story-timing";
-import { getInitialIllustrationAction } from "@/lib/illustration-request-policy";
+import { getInitialIllustrationAction, UNCONFIRMED_ILLUSTRATION_ERROR } from "@/lib/illustration-request-policy";
 import { canSaveRecord } from "@/lib/sync/account-ownership";
 import {
   applyPageChange, candidateKey, editRequest, getCandidateImage, localSetting, openWorkbench, uploadReference,
@@ -311,6 +311,8 @@ export default function StoryWorkbench({
     ? draft?.revising ? t("正在校对故事", "Revising the story") : t("正在写故事", "Writing your story")
     : awaitingReference ? t("正在准备角色参考图", "Preparing character reference")
     : pending ? t("正在绘制这一页", "Illustrating this page")
+    : page?.imageStatus === "failed" && page.imageError === UNCONFIRMED_ILLUSTRATION_ERROR
+      ? t(UNCONFIRMED_ILLUSTRATION_ERROR, "Result unconfirmed. Automatic retry paused. Retrying may incur another charge.")
     : page?.imageStatus === "failed" ? t("本页插图未完成", "Illustration incomplete")
     : paused ? t("配图已暂停", "Illustrations paused") : t("等待配图", "Waiting for art");
   const blankState = page?.imageStatus === "failed"

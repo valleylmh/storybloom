@@ -237,7 +237,7 @@
   overflow:hidden;
   background:#f3ebdd;
 }
-.rail img,.mini { position:absolute; inset:0; width:100%; height:100%; object-fit:cover; }
+.rail img,.mini { position:absolute; inset:0; width:100%; height:100%; object-fit:contain; }
 .rail .railBoard { box-shadow: inset 4px 0 0 #00000038; }
 .rail .railBoard .mini { color: #e9ca92; }
 .rail .railBoard img { opacity: .88; }
@@ -301,7 +301,7 @@
 }
 .form label { display:grid; gap:6px; font-weight:600; }
 .form blockquote, .promptContext { display:flex; align-items:center; gap:14px; background:#f7f2e8; border-radius:12px; margin:0; padding:14px; overflow-wrap:anywhere; }
-.promptContext img { width:76px; height:76px; border-radius:9px; object-fit:cover; }
+.promptContext img { width:76px; height:76px; border-radius:9px; object-fit:contain; }
 .promptContext p,.form p { margin:0; }
 .segment { display:flex; gap:4px; padding:4px; background:#f3ecdf; border-radius:14px; }
 .segment button { flex:1; border:none; border-radius:11px; background:none; color:var(--muted); padding-inline:7px; }
@@ -399,7 +399,7 @@
   .canvas { grid-column:1/-1; grid-row:1; overflow:hidden; }
   .canvas:not([data-precise=true]) .paper, .canvas .hotspots { display:none; }
   .portrait { display:flex; flex-direction:column; align-items:center; overflow:hidden; border-radius:14px; box-shadow:0 6px 22px #6b473417; }
-  .portrait img { display:block; width:100%; max-height:38svh; object-fit:cover; object-position:center; }
+  .portrait img { display:block; width:100%; max-height:38svh; object-fit:contain; object-position:center; }
   .portrait[data-layout=arch] img { width:85%; margin-top:16px; border-radius:50% 50% 0 0; }
   .portrait[data-layout=gallery] img { width:82%; margin-top:20px; border:7px solid white; box-shadow:0 6px 12px #4b3a1d21; }
   .portrait[data-layout=night] img { width:90%; margin-top:16px; border-radius:12px; }

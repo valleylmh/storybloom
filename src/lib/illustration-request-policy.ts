@@ -5,6 +5,7 @@ export const ILLUSTRATION_STALE_THRESHOLD_MS = 330_000;
 export const DURABLE_ILLUSTRATION_RECOVERY_THRESHOLD_MS = 30 * 60 * 1000;
 export const STALE_ILLUSTRATION_ERROR =
   "插图任务长时间没有更新，请手动重试本页。";
+export const UNCONFIRMED_ILLUSTRATION_ERROR = "暂时无法确认出图结果，已暂停自动重试。手动重试可能再次计费。";
 export const INTERRUPTED_ILLUSTRATION_ERROR = "插图任务已停止，请重试本页。";
 export const SAFE_ILLUSTRATION_ERROR = "插图生成失败，请稍后重试。";
 export const ILLUSTRATION_REQUEST_TIMEOUT_ERROR = "插图请求超时，请重试。";
@@ -50,6 +51,7 @@ export function normalizeIllustrationPageForClient(page: StoryPage): StoryPage {
     ...(page.imageStatus === "failed"
       ? {
           imageError:
+            page.imageError === UNCONFIRMED_ILLUSTRATION_ERROR ? UNCONFIRMED_ILLUSTRATION_ERROR :
             page.imageError === STALE_ILLUSTRATION_ERROR ||
             page.imageError === INTERRUPTED_ILLUSTRATION_ERROR
               ? INTERRUPTED_ILLUSTRATION_ERROR

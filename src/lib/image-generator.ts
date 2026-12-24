@@ -1,4 +1,6 @@
-import { imageLogContext, readImageResponse, imageResponseError, ImageCircuitOpen, withImageCircuit } from "@/lib/image-circuit";
+import { recordIllustrationTime, slowIllustrationProvider } from "./illustration-latency";
+import { isDynamicPool } from "./illustration-dispatch";
+import { ImageResponseError, imageLogContext, readImageResponse, imageResponseError, ImageCircuitOpen, withImageCircuit } from "@/lib/image-circuit";
 import type {
   GenerationMode,
   IllustrationStyle,
@@ -29,7 +31,8 @@ import {
   inspectIllustrationQuality,
 } from "@/lib/illustration-quality";
 import {
-  getMagpieImageModelLabel,
+  magpieRouteModel,
+  type MagpieRoute,
   hasMagpieImageConfig,
   requestMagpieMcpImage,
 } from "@/lib/magpie-image-mcp-server";
@@ -124,8 +127,10 @@ function getImageProviderModel(provider: ImageProvider) {
     case "openai":
     case "orbitix":
       return getGptImageConfig(provider).model;
+    case "mengmaai":
+    case "lupi":
     case "magpie":
-      return getMagpieImageModelLabel();
+      return magpieRouteModel(provider);
   }
 }
 
@@ -253,6 +258,8 @@ function isImageProvider(value: string): value is ImageProvider {
     value === "cpa" ||
     value === "openai" ||
     value === "orbitix" ||
+    value === "mengmaai" ||
+    value === "lupi" ||
     value === "magpie"
   );
 }
@@ -275,7 +282,7 @@ function hasProviderKey(provider: ImageProvider) {
     return Boolean(config.apiKey && config.baseUrl);
   }
 
-  if (provider === "magpie") {
+  if (provider === "magpie" || provider === "mengmaai" || provider === "lupi") {
     return hasMagpieImageConfig();
   }
 
@@ -347,7 +354,7 @@ function getWeightedImageToImageProviders() {
     getImageToImageProviderOrderConfig()
   )) {
     if (
-      !["agnes", "cpa", "openai", "orbitix", "magpie"].includes(provider) ||
+      !["agnes", "cpa", "openai", "orbitix", "magpie", "mengmaai", "lupi"].includes(provider) ||
       !hasProviderKey(provider)
     ) {
       continue;
@@ -471,6 +478,12 @@ export function getImageToImageProviderForPage(pageNumber: number, pageCount = M
     (_, index) => providers[index % providers.length]
   );
   return plan[Math.max(0, pageNumber - 1) % plan.length];
+}
+
+export async function getSlowReferenceProvider() {
+  const pool = getConfiguredImageToImageProviders();
+  if (!isDynamicPool(new Set(pool))) return undefined;
+  return slowIllustrationProvider(pool, p => getImageProviderModel(p) ?? p);
 }
 
 function hasPhotoFamilyCharacters(options?: IllustrationOptions) {
@@ -689,6 +702,10 @@ async function getImageToImageReferenceImages(options?: IllustrationOptions) {
                     },
                     "warn",
                   );
+                  // Do not let concurrent pages silently lose a shared visual anchor.
+                  if (process.env.NEXT_PUBLIC_STORY_IMAGE_CONCURRENCY === "4") {
+                    throw new GenerationProviderError("not_found", "Story reference expired.");
+                  }
                   return null;
                 }
                 const rel = character.relation.trim().toLowerCase();
@@ -1129,6 +1146,14 @@ async function requestImageHttp<T>(input: {
         throw error;
       }, () => { retryMs = undefined; }));
     } catch (error) {
+      // Orbitix edits/generations are synchronous paid POSTs. An interrupted
+      // response does not tell us whether the relay already charged the job.
+      // Let the circuit register the transport error before stopping replays.
+      const kind = classifyGenerationError(error);
+      if (input.provider === "orbitix" && (kind === "timeout" || kind === "network" ||
+          (error instanceof ImageResponseError && [408, 504].includes(error.httpStatus)))) {
+        throw new GenerationProviderError("pending_result", "Orbitix result not confirmed.");
+      }
       if (attempt >= (input.maxAttempts ?? 1) || retryMs === undefined ||
           !await waitForImageProviderRetry(retryMs, input.timeoutMs ?? 0)) throw error;
     }
@@ -1223,6 +1248,7 @@ function buildStorybookVisualBiblePrompt(
   return truncateForCpaPrompt(
     [
       "Create one polished children's storybook illustration from the fixed character references and visual bible below.",
+      "Compose a square 1:1 image. Keep faces, hands and important props comfortably inside the frame, with margin around the action.",
       "Match each labeled reference to its own wearer. Preserve face, age, hair and body proportions; follow the written outfit for this scene.",
       scene,
       visualBible,
@@ -1235,6 +1261,7 @@ function buildStorybookVisualBiblePrompt(
 }
 
 async function generateMagpieIllustration(
+  route: MagpieRoute,
   prompt: string,
   options?: IllustrationOptions,
 ): Promise<string> {
@@ -1264,6 +1291,7 @@ async function generateMagpieIllustration(
   );
 
   return requestMagpieMcpImage({
+    route,
     prompt: promptText,
     references: allReferences,
     timeoutMs: getBoundedImageTimeoutMs("MAGPIE_IMAGE_TIMEOUT_MS", 180_000),
@@ -1450,7 +1478,9 @@ async function requestConfiguredGptImage(
       `${prefix}_IMAGE_RETRY_DELAY_MS`,
       DEFAULT_CPA_IMAGE_RETRY_DELAY_MS,
     ),
-    timeoutMs: getBoundedImageTimeoutMs(`${prefix}_IMAGE_TIMEOUT_MS`),
+    timeoutMs: getBoundedImageTimeoutMs(
+      `${prefix}_IMAGE_TIMEOUT_MS`, provider === "orbitix" ? 150_000 : DEFAULT_IMAGE_PROVIDER_TIMEOUT_MS,
+    ),
   });
 }
 
@@ -1562,8 +1592,9 @@ async function requestConfiguredReferenceImage(
         image = await requestAgnesImage(prompt, references);
       } else if (provider === "openai" || provider === "orbitix") {
         image = await requestConfiguredGptImage(provider, prompt, references);
-      } else if (provider === "magpie") {
+      } else if (provider === "magpie" || provider === "mengmaai" || provider === "lupi") {
         image = await requestMagpieMcpImage({
+          route: provider,
           prompt: withOrderedReferences(prompt, references),
           references,
           timeoutMs: getBoundedImageTimeoutMs("MAGPIE_IMAGE_TIMEOUT_MS", 180_000),
@@ -1740,7 +1771,7 @@ async function generateWithProvider(
   options?: IllustrationOptions
 ) {
   const budget =
-    provider === "cpa" || provider === "openai" || provider === "orbitix" || provider === "magpie"
+    provider === "cpa" || provider === "openai" || provider === "orbitix" || provider === "magpie" || provider === "mengmaai" || provider === "lupi"
       ? 1_800
       : 800;
   const wardrobe = formatPageWardrobe(options?.wardrobe, options?.familyCharacters, budget);
@@ -1754,8 +1785,10 @@ async function generateWithProvider(
     case "openai":
     case "orbitix":
       return generateCompatibleIllustration(provider, pagePrompt, options);
+    case "mengmaai":
+    case "lupi":
     case "magpie":
-      return generateMagpieIllustration(pagePrompt, options);
+      return generateMagpieIllustration(provider, pagePrompt, options);
     default:
       throw new GenerationProviderError("configuration");
   }
@@ -1814,6 +1847,9 @@ export async function generateIllustration(
         }
         const completedAt = new Date().toISOString();
         const durationMs = Date.now() - startedMs;
+        if (usesReferences && process.env.NEXT_PUBLIC_STORY_IMAGE_CONCURRENCY === "4") {
+          await recordIllustrationTime(provider, model ?? provider, durationMs);
+        }
         attempts.push({
           provider,
           model,
@@ -1869,6 +1905,10 @@ export async function generateIllustration(
         lastErrorClass = classifyGenerationError(error);
         const completedAt = new Date().toISOString();
         const durationMs = Date.now() - startedMs;
+        if (usesReferences && process.env.NEXT_PUBLIC_STORY_IMAGE_CONCURRENCY === "4" &&
+            (lastErrorClass === "timeout" || lastErrorClass === "pending_result")) {
+          await recordIllustrationTime(provider, model ?? provider, durationMs, true);
+        }
         attempts.push({
           provider,
           model,
@@ -2034,7 +2074,7 @@ export async function generateAllIllustrations(
             imageAttempts: generated.attempts,
           };
         } catch (error) {
-          if (classifyGenerationError(error) === "circuit_open") break;
+          if (["circuit_open", "pending_result"].includes(classifyGenerationError(error))) break;
           if (isRateLimitError(error) && attempt < MAX_IMAGE_ATTEMPTS - 1) {
             const retryDelay = getPositiveIntegerEnv(
               "DASHSCOPE_IMAGE_RATE_LIMIT_RETRY_MS",
@@ -2093,6 +2133,10 @@ export async function regeneratePage(
     (character) =>
       castIds.has(character.id) && hasFamilyCharacterReference(character),
   );
+  const referenceProvider = usesFamilyPhoto || customCharacterReferenceToken
+    ? (process.env.NEXT_PUBLIC_STORY_IMAGE_CONCURRENCY === "4" && page.imageAttemptId && page.imagePlannedProvider
+        ? page.imagePlannedProvider : getImageToImageProviderForPage(page.page))
+    : undefined;
   const generated = await generateIllustration(page.illustrationPrompt, seed, {
     pageNumber: page.page,
     style,
@@ -2107,7 +2151,7 @@ export async function regeneratePage(
     requestAttempt: page.imageRequestCount,
     retry: (page.imageRetryCount || 0) > 0,
     preferredProvider: usesFamilyPhoto || customCharacterReferenceToken
-      ? getImageToImageProviderForPage(page.page)
+      ? referenceProvider
       : fallbackProviders?.length
         ? undefined
         : getProviderForPage(page.page),
@@ -2121,7 +2165,7 @@ export async function regeneratePage(
     imageUrl: generated.imageUrl,
     imageStatus: isDemoImageUrl(generated.imageUrl) ? "demo" : "complete",
     imagePlannedProvider: usesFamilyPhoto || customCharacterReferenceToken
-        ? getImageToImageProviderForPage(page.page)
+        ? referenceProvider
         : page.imagePlannedProvider ||
           (fallbackProviders?.length
             ? undefined
