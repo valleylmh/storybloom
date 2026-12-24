@@ -1,5 +1,7 @@
 "use client";
 
+import { useLocale } from "@/components/i18n/LocaleProvider";
+
 import { useEffect, useRef, useState } from "react";
 import { SpeakerHigh } from "@phosphor-icons/react";
 import type { BrowserNarrationMode } from "@/lib/browser-narration";
@@ -26,6 +28,7 @@ export default function LibraryNextBookCountdown({
   onComplete: () => void;
   onCancel: () => void;
 }) {
+  const { t, isEn } = useLocale();
   const [seconds, setSeconds] = useState(NEXT_BOOK_COUNTDOWN_SECONDS);
   const dialogRef = useRef<HTMLDialogElement>(null);
   const stopCountdownRef = useRef<(() => void) | null>(null);
@@ -108,26 +111,26 @@ export default function LibraryNextBookCountdown({
         cancel();
       }}
     >
-      <p className="library-next-book-kicker">即将播放下一本故事</p>
-      <h2 id="library-next-book-title">{title}</h2>
+      <p className="library-next-book-kicker">{t("即将播放下一本故事", "Up next")}</p>
+      <h2 id="library-next-book-title">{isEn && englishTitle || title}</h2>
       <p id="library-next-book-countdown" className="library-next-book-countdown" role="status" aria-atomic="true">
         {announcementPlaying ? (
           <>
             <strong className="library-next-book-speaking" aria-hidden="true">
               <SpeakerHigh weight="fill" />
             </strong>
-            <span>{announcementText ? `正在语音提示：${announcementText}` : "正在语音提示，播报完自动播放"}</span>
+            <span>{announcementText ? t(`正在语音提示：${announcementText}`, announcementText) : t("正在语音提示，播报完自动播放", "Starting after the announcement")}</span>
           </>
         ) : (
           <>
             <strong>{seconds}</strong>
-            <span>秒后自动播放</span>
+            <span>{t("秒后自动播放", "seconds until playback")}</span>
           </>
         )}
       </p>
       <div className="library-next-book-actions">
-        <button type="button" onClick={cancel} autoFocus>取消连播</button>
-        <button type="button" className="library-next-book-play" onClick={complete}>立即播放</button>
+        <button type="button" onClick={cancel} autoFocus>{t("取消连播", "Cancel")}</button>
+        <button type="button" className="library-next-book-play" onClick={complete}>{t("立即播放", "Play now")}</button>
       </div>
     </dialog>
   );

@@ -20,6 +20,8 @@ export const runtime = "nodejs";
 export const maxDuration = 25;
 
 const LLM_TIMEOUT_MS = 12_000;
+// Keep search available during provider throttling without retrying each request.
+let retryAfterMs = 0;
 const MAX_RECOMMENDATIONS = 4;
 
 const historyTurnSchema = z.object({
@@ -40,13 +42,13 @@ const llmResponseSchema = z.object({
       z.object({
         contentId: z.string().trim().min(1).max(160),
         reason: z.string().trim().min(1).max(180),
-        coReadingTip: z.string().trim().min(1).max(180).optional(),
+        coReadingTip: z.string().trim().max(180).nullish().transform(value => value || undefined),
       }),
     )
     .max(MAX_RECOMMENDATIONS)
     .default([]),
   suggestCreate: z.boolean().optional().default(false),
-  createPrompt: z.string().trim().min(4).max(180).optional(),
+  createPrompt: z.preprocess(value => value === null || value === "" ? undefined : value, z.string().trim().min(4).max(180).optional()),
   offTopic: z.boolean().optional().default(false),
 });
 
@@ -261,7 +263,33 @@ function extractJsonObject(raw: string): unknown {
   if (start === -1 || end <= start) {
     throw new Error("invalid-json");
   }
-  return JSON.parse(cleaned.slice(start, end + 1)) as unknown;
+  const json = cleaned.slice(start, end + 1);
+  try {
+    return JSON.parse(json) as unknown;
+  } catch {
+    // Some providers quote dialogue inside JSON strings without escaping it.
+    // Repair only interior quotes. Validate the schema and candidate IDs below.
+    let inString = false;
+    const repaired = json.replace(/\\.|"/g, (token, offset: number) => {
+      if (token !== '"') return token;
+      if (inString && !/^\s*[:,}\]]/.test(json.slice(offset + 1))) return '\\"';
+      inString = !inString;
+      return token;
+    });
+    return JSON.parse(repaired) as unknown;
+  }
+}
+
+// Book Finder can use the project's Magpie gateway independently of story creation.
+function bookFinderEndpoint() {
+  if (process.env.LIBRARY_AGENT_PROVIDER !== "magpie") return getStoryTextEndpoint();
+  const url = process.env.MAGPIE_IMAGE_MCP_URL?.trim();
+  const apiKey = process.env.MAGPIE_IMAGE_GATEWAY_KEY?.trim();
+  if (!apiKey || !url || !URL.canParse(url)) return null;
+  const gateway = new URL(url);
+  if (gateway.protocol !== "https:" && !(gateway.protocol === "http:" &&
+      ["localhost", "127.0.0.1"].includes(gateway.hostname))) return null;
+  return { apiKey, baseUrl: gateway.origin + "/v1", provider: "magpie" as const };
 }
 
 async function tryLlmBookAgent(
@@ -270,8 +298,8 @@ async function tryLlmBookAgent(
   history: Array<{ role: "user" | "assistant"; content: string }>,
   search: BookAgentSearchResult,
 ): Promise<BookAgentResponsePayload | null> {
-  const endpoint = getStoryTextEndpoint();
-  if (!endpoint) return null;
+  const endpoint = bookFinderEndpoint();
+  if (!endpoint || Date.now() < retryAfterMs) return null;
 
   const candidates = search.matches.slice(0, 6);
   const candidateMap = new Map(
@@ -300,14 +328,14 @@ async function tryLlmBookAgent(
           "If the user's request is unrelated to children's books/reading/parenting stories (e.g. coding, finance, news, medical diagnosis), set offTopic=true, picks=[], suggestCreate=false, and politely decline.",
           "STRICT GROUNDING: You may ONLY recommend books whose exact contentId is in the provided candidates list. NEVER invent titles, IDs, or links.",
           "Pick at most 3 best-fitting books (or 0 if none truly match). If no candidate truly fits the requested topic (or a key requested topic is missing from the library), set suggestCreate=true and write a warm single-sentence createPrompt for generating a custom picture book.",
-          "Keep reply to 1-3 short warm sentences. Return strict JSON only with keys: reply, picks ([{contentId, reason, coReadingTip}]), suggestCreate, createPrompt, offTopic.",
+          "Avoid quotation marks inside values. Omit createPrompt unless suggestCreate is true. Keep reply to 1-3 short warm sentences. Return strict JSON only with keys: reply, picks ([{contentId, reason, coReadingTip}]), suggestCreate, createPrompt, offTopic.",
         ].join("\n")
       : [
           "你是 StoryBloom 绘本馆的「绘本选书助手」，风格温和、简洁、不唠叨。",
           "严格边界：只回答绘本选书、适龄建议和亲子共读技巧。遇到与儿童阅读/绘本无关的问题（写代码、理财、医疗诊断、时政闲聊等），设置 offTopic=true、picks=[]、suggestCreate=false，礼貌拒绝并引导回选书。",
           "严格馆藏锚定：只能推荐候选列表（candidates）中真实存在的 contentId，绝对不能编造书名、ID 或链接。",
           "从候选中选出最贴合的 1-3 本（若都不贴合则 picks=[]）。若馆里暂时没有用户想找的具体主题，或缺少其中核心主题，请坦诚说明并设 suggestCreate=true，给出适合直接生成绘本的一句话 createPrompt。",
-          "reply 控制在 1-3 句温暖精炼的中文。只返回严格 JSON，包含字段：reply, picks ([{contentId, reason, coReadingTip}]), suggestCreate, createPrompt, offTopic。",
+          "内容中的对话请用「」而非英文双引号。无需创作时省略 createPrompt。reply 控制在 1-3 句温暖精炼的中文。只返回严格 JSON，包含字段：reply, picks ([{contentId, reason, coReadingTip}]), suggestCreate, createPrompt, offTopic。",
         ].join("\n");
 
   const userPayload = JSON.stringify({
@@ -330,7 +358,7 @@ async function tryLlmBookAgent(
 
   const model =
     process.env.LIBRARY_AGENT_MODEL?.trim() ||
-    getStoryTextModelLabel(endpoint.provider);
+    (endpoint.provider === "magpie" ? "auto/deepseek-v4.1-flash" : getStoryTextModelLabel(endpoint.provider));
 
   const controller = new AbortController();
   const timeout = setTimeout(() => controller.abort(), LLM_TIMEOUT_MS);
@@ -339,6 +367,8 @@ async function tryLlmBookAgent(
     const response = await fetch(`${endpoint.baseUrl}/chat/completions`, {
       method: "POST",
       signal: controller.signal,
+      // Workers supports manual redirects. Never forward the gateway credential.
+      redirect: "manual",
       headers: {
         Authorization: `Bearer ${endpoint.apiKey}`,
         "Content-Type": "application/json",
@@ -349,11 +379,18 @@ async function tryLlmBookAgent(
         model,
         temperature: 0.25,
         max_tokens: 700,
+        ...(endpoint.provider === "magpie" ? { reasoning_effort: "none" } : {}),
         messages,
       }),
     });
 
     if (!response.ok) {
+      if (response.status === 429) {
+        const retry = response.headers.get("Retry-After")?.trim();
+        const delay = retry && /^\d+$/.test(retry) ? Number(retry) * 1000
+          : retry ? Date.parse(retry) - Date.now() : 0;
+        retryAfterMs = Date.now() + (Number.isFinite(delay) && delay > 0 ? delay : 60_000);
+      }
       return null;
     }
 

@@ -91,7 +91,7 @@ export default function LocaleProvider({ children }: { children: ReactNode }) {
     if (typeof document !== "undefined") {
       document.documentElement.lang = locale === "en" ? "en" : "zh-CN";
     }
-  }, [locale]);
+  }, [locale, pathname]);
 
   // Sync manual locale changes across open tabs.
   useEffect(() => {

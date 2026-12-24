@@ -271,7 +271,7 @@ function getRedis() {
     : kvUrl && kvToken
       ? { url: kvUrl, token: kvToken }
       : null;
-  redisClient = configuration ? new Redis(configuration) : null;
+  redisClient = configuration ? new Redis({ ...configuration, automaticDeserialization: false }) : null;
   return redisClient;
 }
 

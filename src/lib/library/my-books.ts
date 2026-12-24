@@ -11,6 +11,11 @@ export function getSavedStoryKey(story: SavedStory): string {
 }
 
 export function myBookHref(storyId: string, options?: { autoplay?: boolean }): string {
+  if (process.env.NEXT_PUBLIC_STUDIO_WORKER === "1") {
+    const params = new URLSearchParams({ book: storyId });
+    if (options?.autoplay) params.set("autoplay", "1");
+    return "/me/read?" + params;
+  }
   const base = `/library/my-books/${encodeURIComponent(storyId)}`;
   return options?.autoplay ? `${base}?autoplay=1` : base;
 }

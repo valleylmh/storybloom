@@ -161,6 +161,10 @@ describe("POST /api/library/agent", () => {
     delete process.env.CPA_API_KEY;
     delete process.env.CPA_BASE_URL;
     delete process.env.AGNES_API_KEY;
+    delete process.env.LIBRARY_AGENT_PROVIDER;
+    delete process.env.LIBRARY_AGENT_MODEL;
+    delete process.env.MAGPIE_IMAGE_MCP_URL;
+    delete process.env.MAGPIE_IMAGE_GATEWAY_KEY;
     delete process.env.BAILIAN_TOKEN_KEY;
     delete process.env.DASHSCOPE_TOKEN_KEY;
     delete process.env.STORY_TEXT_PROVIDER;
@@ -282,8 +286,9 @@ describe("POST /api/library/agent", () => {
                     },
                   ],
                   suggestCreate: false,
+                  createPrompt: null,
                   offTopic: false,
-                }),
+                }).replace("小夜灯", '"小夜灯"'),
               },
             },
           ],
@@ -326,6 +331,47 @@ describe("POST /api/library/agent", () => {
     const data = await res.json();
     expect(data.source).toBe("catalog");
     expect(data.recommendations.length).toBeGreaterThan(0);
+  });
+  it("routes Book Finder through Magpie without changing the story provider", async () => {
+    process.env.STORY_TEXT_PROVIDER = "agnes";
+    process.env.LIBRARY_AGENT_PROVIDER = "magpie";
+    process.env.LIBRARY_AGENT_MODEL = "auto/deepseek-v4.1-flash";
+    process.env.MAGPIE_IMAGE_MCP_URL = "https://gateway.example.test/mcp/magpie/image";
+    process.env.MAGPIE_IMAGE_GATEWAY_KEY = "{{SECRET_45xbhkni}}";
+    const send = vi.spyOn(globalThis, "fetch").mockResolvedValueOnce(Response.json({
+      choices: [{message: {content: JSON.stringify({
+        reply: "Try this book.",
+        picks: [{contentId: "chengyu/shou-zhu-dai-tu", reason: "A story about patience."}],
+      })}}],
+    }));
+    const result = await POST(makeAgentRequest({ query: "守株待兔" }));
+    expect((await result.json()).source).toBe("llm");
+    const [url, options] = send.mock.calls[0];
+    expect(options?.redirect).toBe("manual");
+    expect(url).toBe("https://gateway.example.test/v1/chat/completions");
+    expect(JSON.parse(String(options?.body)).model).toBe("auto/deepseek-v4.1-flash");
+    expect(process.env.STORY_TEXT_PROVIDER).toBe("agnes");
+  });
+
+  it("serves grounded results during Retry-After and resumes model calls afterwards", async () => {
+    process.env.STORY_TEXT_PROVIDER = "agnes";
+    process.env.AGNES_API_KEY = "unit-test";
+    const now = Date.now();
+    const clock = vi.spyOn(Date, "now").mockReturnValue(now);
+    const send = vi.spyOn(globalThis, "fetch")
+      .mockResolvedValueOnce(new Response(null, {status: 429, headers: {"Retry-After": "58"}}))
+      .mockResolvedValueOnce(Response.json({choices: [{message: {content: JSON.stringify({
+        reply: "Try this book.",
+        picks: [{contentId: "chengyu/shou-zhu-dai-tu", reason: "A story about patience."}],
+      })}}]}));
+    const ask = async () => (await POST(makeAgentRequest({ query: "守株待兔" }))).json();
+    expect((await ask()).source).toBe("catalog");
+    clock.mockReturnValue(now + 57000);
+    expect((await ask()).recommendations[0].contentId).toBe("chengyu/shou-zhu-dai-tu");
+    expect(send).toHaveBeenCalledTimes(1);
+    clock.mockReturnValue(now + 58000);
+    expect((await ask()).source).toBe("llm");
+    expect(send).toHaveBeenCalledTimes(2);
   });
 });
 
@@ -382,6 +428,6 @@ describe("LibraryBookAgent dock flight helpers", () => {
     expect(css).toContain("touch-action: none;");
     expect(css).toContain("@media (hover: none), (max-width: 680px)");
     expect(css).not.toContain("opacity: 0.85;");
-    expect(css).toContain(".triggerWrap,\n  .headerSlot .dockedBtn,");
+    expect(css).not.toContain(".triggerWrap,\n  .headerSlot .dockedBtn,");
   });
 });

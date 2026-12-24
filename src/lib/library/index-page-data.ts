@@ -62,6 +62,7 @@ export function getLibraryIndexPageData() {
         cover: summary.coverImage,
         description,
         enDescription,
+        enSample: book.pages[0]?.enText.trim(),
         age: summary.metadata.ageRange,
         minutes: summary.metadata.estimatedMinutes,
         series: summary.seriesTitle,

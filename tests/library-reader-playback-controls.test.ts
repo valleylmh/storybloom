@@ -12,9 +12,15 @@ const compiled = ts.transpileModule(readFileSync("src/components/library/Library
 }).outputText;
 const componentModule = { exports: {} as { default: typeof Reader } };
 const requireModule = createRequire(import.meta.url);
+let isEn = false;
 const icon = () => createElement("svg");
 new Function("require", "module", "exports", compiled)(
-  (id: string) => id === "@phosphor-icons/react" ? { CaretLeft: icon, CaretRight: icon, X: icon } : requireModule(id),
+  (id: string) => {
+    if (id === "@/components/i18n/LocaleProvider") return { useLocale: () => ({ isEn, t: (zh: string, en: string) => isEn ? en : zh }) };
+    if (id === "@phosphor-icons/react") return { CaretLeft: icon, CaretRight: icon, X: icon };
+    if (id === "@/components/library/LibraryAlbumReader") return { default: () => null };
+    return requireModule(id);
+  },
   componentModule, componentModule.exports,
 );
 const LibraryBookReader = componentModule.exports.default;
@@ -29,6 +35,17 @@ describe("reader playback controls", () => {
     expect(html).toMatch(/class="book-nav-btn book-nav-next" hidden=""/);
     expect(html).toContain('role="tablist"');
     expect(html).toContain('aria-label="跳到第 2 页');
+  });
+  it("localizes page controls while preserving both story languages", () => {
+    isEn = true;
+    try {
+      const html = renderToStaticMarkup(createElement(LibraryBookReader, { title: "Story", pages, accent: "#fff" }));
+      expect(html).toContain('aria-label="Go to page 2.');
+      expect(html).toContain('aria-label="Next page"');
+      expect(html).toContain("你好");
+      expect(html).toContain("Hello");
+      expect(html).not.toContain("下一页");
+    } finally { isEn = false; }
   });
   it("restores arrows when playback is inactive", () => {
     const html = renderToStaticMarkup(createElement(LibraryBookReader, { title: "测试", pages, accent: "#fff", playbackActive: false }));

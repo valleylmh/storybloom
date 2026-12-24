@@ -1,5 +1,7 @@
 "use client";
 
+import { useLocale } from "@/components/i18n/LocaleProvider";
+
 import type { MouseEvent } from "react";
 import { CaretLeft } from "@phosphor-icons/react";
 import LibraryLink from "./LibraryLink";
@@ -15,6 +17,7 @@ export default function LibraryDetailBackLink({
   fallbackHref: string;
   fallbackLabel: string;
 }) {
+  const { t, isEn } = useLocale();
   const handleClick = (event: MouseEvent<HTMLAnchorElement>) => {
     if (
       event.button !== 0 ||
@@ -41,9 +44,9 @@ export default function LibraryDetailBackLink({
   return (
     <LibraryLink href={fallbackHref} className="library-back" onClick={handleClick}>
       <CaretLeft aria-hidden="true" weight="bold" className="library-back-caret" />
-      <span className="library-back-desktop-label">← 返回上一页</span>
-      <span className="library-back-mobile-label">返回</span>
-      <span className="sr-only">，直接访问时返回{fallbackLabel}</span>
+      <span className="library-back-desktop-label">{t("← 返回上一页", "← Back")}</span>
+      <span className="library-back-mobile-label">{t("返回", "Back")}</span>
+      <span className="sr-only">{isEn ? " to the previous page or series" : `，直接访问时返回${fallbackLabel}`}</span>
     </LibraryLink>
   );
 }

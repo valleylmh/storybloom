@@ -1,5 +1,7 @@
 "use client";
 
+import { useLocale } from "@/components/i18n/LocaleProvider";
+
 import { useEffect, useId, useState, type ReactNode } from "react";
 import { CaretDown } from "@phosphor-icons/react";
 
@@ -10,16 +12,25 @@ import { CaretDown } from "@phosphor-icons/react";
  * while keeping all children SSR-rendered for SEO.
  */
 export default function LibraryMobileDisclosure({
-  title,
-  summary,
+  title: originalTitle,
+  englishTitle,
+  englishSummary,
+  englishContent,
+  summary: originalSummary,
   className = "",
   children,
 }: {
   title: string;
+  englishTitle?: string;
+  englishSummary?: string;
+  englishContent?: ReactNode;
   summary?: string;
   className?: string;
   children: ReactNode;
 }) {
+  const { isEn } = useLocale();
+  const title = isEn && englishTitle || originalTitle;
+  const summary = isEn && englishTitle ? englishSummary : originalSummary;
   const [open, setOpen] = useState(false);
   const contentId = useId();
 
@@ -50,7 +61,7 @@ export default function LibraryMobileDisclosure({
         />
       </button>
       <div id={contentId} className="library-mobile-disclosure-body">
-        {children}
+        {isEn && englishContent ? englishContent : children}
       </div>
     </div>
   );

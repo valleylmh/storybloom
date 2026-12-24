@@ -29,7 +29,11 @@ const COPY = {
   },
 };
 
-export default function LibrarySubscribeCard({ locale = "zh" }: { locale?: "zh" | "en" }) {
+export default function LibrarySubscribeCard(props: { locale?: "zh" | "en" }) {
+  return process.env.NEXT_PUBLIC_READING_ONLY === "1" ? null : <SubscribeCard {...props} />;
+}
+
+function SubscribeCard({ locale = "zh" }: { locale?: "zh" | "en" }) {
   const text = COPY[locale];
   const [email, setEmail] = useState("");
   const [status, setStatus] = useState<"idle" | "loading" | "sent" | "confirmed" | "error">("idle");

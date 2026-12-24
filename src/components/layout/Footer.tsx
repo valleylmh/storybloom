@@ -80,7 +80,7 @@ export default function Footer() {
                   {english ? group.en : group.zh}
                 </h2>
                 <ul>
-                  {group.links.map((link) => (
+                  {group.links.filter(link => process.env.NEXT_PUBLIC_READING_ONLY !== "1" || !["/#story-creation","/inspiration","/custom"].includes(link.href)).map((link) => (
                     <li key={link.href}>
                       <Link
                         href={english ? link.enHref ?? link.href : link.href}

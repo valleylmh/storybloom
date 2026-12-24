@@ -76,7 +76,7 @@ describe("family story reader product boundaries", () => {
     expect(narrationToolbarSource).not.toContain(
       "library-reader-control-progress",
     );
-    expect(narrationToolbarSource).toContain('aria-label="切换阅读方式"');
+    expect(narrationToolbarSource).toContain('aria-label={t("切换阅读方式", "Reading mode")}');
     expect(libraryBookReaderSource).toContain("showToolbar = true");
   });
 

@@ -359,7 +359,7 @@ describe("Library English catalog coverage and single-toggle UI guard", () => {
       "utf8",
     );
     expect(libraryCss).toContain("touch-action: pan-y");
-    expect(libraryCss).toContain(".top nav .headerLocaleToggle { display: none; }");
+    expect(libraryCss).not.toContain(".top nav .headerLocaleToggle { display: none; }");
     expect(libraryCss).toContain(".switcher .navArrow { display: none; }");
     expect(libraryCss).toContain(".switcher .dots { display: flex; }");
   });

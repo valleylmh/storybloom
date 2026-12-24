@@ -1,5 +1,7 @@
 "use client";
 
+import { useLocale } from "@/components/i18n/LocaleProvider";
+
 import { useCallback, useEffect, useId, useMemo, useReducer, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import {
@@ -178,6 +180,7 @@ export default function LibraryNarrationToolbar({
   onEnterBedtimeMode?: () => void;
   onBookFinished?: () => boolean;
 }) {
+  const { t, isEn } = useLocale();
   const [state, dispatch] = useReducer(
     playbackReducer,
     createInitialPlaybackState({
@@ -1374,35 +1377,40 @@ export default function LibraryNarrationToolbar({
   const continuousControl = onContinuousPlaybackChange ? (
     <label className="library-auto-advance-toggle">
       <input type="checkbox" checked={continuousPlayback} onChange={event => onContinuousPlaybackChange(event.target.checked)} />
-      <span>连续播放：听完后语音提示并播放同系列下一本</span>
+      <span>{t("连续播放：听完后语音提示并播放同系列下一本", "Continue to the next book in this series")}</span>
     </label>
   ) : null;
 
   const primaryLabel =
     state.status === "loading"
-      ? "正在准备…"
+      ? t("正在准备…", "Preparing…")
       : state.status === "playing"
-        ? "暂停"
+        ? t("暂停", "Pause")
         : state.status === "paused"
-          ? "继续播放"
+          ? t("继续播放", "Resume")
           : state.status === "ended"
-            ? "重新听"
+            ? t("重新听", "Restart")
             : state.status === "error"
-              ? "重试播放"
-              : resumeLabel || "播放故事";
+              ? t("重试播放", "Retry")
+              : resumeLabel || t("播放故事", "Play story");
 
   const playbackStatusLabel =
     state.status === "loading"
-      ? "正在准备"
+      ? t("正在准备", "Preparing")
       : state.status === "playing"
-        ? "播放中"
+        ? t("播放中", "Playing")
         : state.status === "paused"
-          ? "已暂停"
+          ? t("已暂停", "Paused")
           : state.status === "ended"
-            ? "已播放完"
+            ? t("已播放完", "Finished")
             : state.status === "error"
-              ? "播放失败"
-              : "等待播放";
+              ? t("播放失败", "Playback failed")
+              : t("等待播放", "Ready");
+  const displayMessage = !isEn ? state.message
+    : state.message === SLEEP_TIMER_TRIGGERED_MESSAGE || state.message === SLEEP_TIMER_BOOKS_DONE_MESSAGE
+      ? "Sleep timer finished"
+      : playbackStatusLabel;
+
 
   if (compactControls) {
     return (
@@ -1414,12 +1422,12 @@ export default function LibraryNarrationToolbar({
           <button
             type="button"
             className="library-reader-bedtime-btn"
-            aria-label="进入睡前模式"
-            title="进入睡前模式"
+            aria-label={t("进入睡前模式", "Enter bedtime mode")}
+            title={t("进入睡前模式", "Enter bedtime mode")}
             onClick={onEnterBedtimeMode}
           >
             <MoonStars aria-hidden="true" weight="fill" />
-            <span>睡前</span>
+            <span>{t("睡前", "Bedtime")}</span>
           </button>
         ) : (
           <span className="library-reader-control-spacer" aria-hidden="true" />
@@ -1428,7 +1436,7 @@ export default function LibraryNarrationToolbar({
         <div
           className="library-reader-mode-switch"
           role="group"
-          aria-label="切换阅读方式"
+          aria-label={t("切换阅读方式", "Reading mode")}
         >
           <button
             type="button"
@@ -1438,7 +1446,7 @@ export default function LibraryNarrationToolbar({
             aria-pressed={readerMode === "turn"}
             onClick={() => onReaderModeChange?.("turn")}
           >
-            翻页阅读
+            {t("翻页阅读", "Pages")}
           </button>
           <button
             type="button"
@@ -1448,7 +1456,7 @@ export default function LibraryNarrationToolbar({
             aria-pressed={readerMode === "album"}
             onClick={() => onReaderModeChange?.("album")}
           >
-            精装阅读
+            {t("精装阅读", "Album")}
           </button>
         </div>
 
@@ -1460,8 +1468,8 @@ export default function LibraryNarrationToolbar({
             type="button"
             className="library-reader-icon-btn library-reader-restart-btn"
             onClick={restartBook}
-            aria-label="重新听"
-            title="重新听"
+            aria-label={t("重新听", "Restart")}
+            title={t("重新听", "Restart")}
           >
             <ArrowClockwise aria-hidden="true" />
           </button>
@@ -1501,8 +1509,8 @@ export default function LibraryNarrationToolbar({
               className={`library-reader-icon-btn library-reader-settings-btn ${
                 settingsOpen ? "is-active" : ""
               }`}
-              aria-label="阅读与播放设置"
-              title="阅读与播放设置"
+              aria-label={t("阅读与播放设置", "Reading and playback settings")}
+              title={t("阅读与播放设置", "Reading and playback settings")}
               aria-haspopup="dialog"
               aria-expanded={settingsOpen}
               onClick={() => setSettingsOpen(true)}
@@ -1530,11 +1538,11 @@ export default function LibraryNarrationToolbar({
                   aria-labelledby={settingsTitleId}
                 >
                   <header className="library-reader-settings-header">
-                    <strong id={settingsTitleId}>阅读与播放设置</strong>
+                    <strong id={settingsTitleId}>{t("阅读与播放设置", "Reading and playback settings")}</strong>
                     <button
                       type="button"
                       className="library-reader-settings-close"
-                      aria-label="关闭设置"
+                      aria-label={t("关闭设置", "Close settings")}
                       onClick={() => setSettingsOpen(false)}
                     >
                       <X aria-hidden="true" />
@@ -1545,15 +1553,15 @@ export default function LibraryNarrationToolbar({
                     {readerMode === "album" && albumSettings ? (
                       <section
                         className="library-reader-settings-section"
-                        aria-label="精装外观与导出"
+                        aria-label={t("精装外观与导出", "Album appearance and export")}
                       >
                         <span className="library-reader-settings-label">
-                          精装纸张配色
+                          {t("精装纸张配色", "Paper theme")}
                         </span>
                         <div
                           className="library-reader-album-themes"
                           role="group"
-                          aria-label="选择精装纸张配色"
+                          aria-label={t("选择精装纸张配色", "Choose paper theme")}
                         >
                           {ALBUM_THEME_KEYS.map((key) => {
                             const item = paperThemes[key];
@@ -1575,7 +1583,7 @@ export default function LibraryNarrationToolbar({
                                   }}
                                   aria-hidden="true"
                                 />
-                                <span>{item.name}</span>
+                                <span>{isEn ? item.en : item.name}</span>
                               </button>
                             );
                           })}
@@ -1590,8 +1598,8 @@ export default function LibraryNarrationToolbar({
                           onClick={albumSettings.onExportPdf}
                           title={
                             albumSettings.allImagesReady
-                              ? "导出高清精装 PDF"
-                              : "全部插图加载完成后可导出 PDF"
+                              ? t("导出高清精装 PDF", "Export high-resolution PDF")
+                              : t("全部插图加载完成后可导出 PDF", "PDF export is available when all illustrations have loaded")
                           }
                         >
                           {albumSettings.pdfPage !== null ? (
@@ -1601,14 +1609,14 @@ export default function LibraryNarrationToolbar({
                                 aria-hidden="true"
                               />
                               <span>
-                                导出中 {albumSettings.pdfPage}/
+                                {t("导出中", "Exporting")} {albumSettings.pdfPage}/
                                 {albumSettings.totalOpenings}
                               </span>
                             </>
                           ) : (
                             <>
                               <DownloadSimple aria-hidden="true" />
-                              <span>导出精装 PDF</span>
+                              <span>{t("导出精装 PDF", "Export album PDF")}</span>
                             </>
                           )}
                         </button>
@@ -1625,12 +1633,12 @@ export default function LibraryNarrationToolbar({
 
                     <section className="library-reader-settings-section">
                       <span className="library-reader-settings-label">
-                        朗读语言
+                        {t("朗读语言", "Narration language")}
                       </span>
                       <div
                         className="segmented-buttons"
                         role="group"
-                        aria-label="朗读语言"
+                        aria-label={t("朗读语言", "Narration language")}
                       >
                         {NARRATION_OPTIONS.map((item) => (
                           <button
@@ -1644,7 +1652,7 @@ export default function LibraryNarrationToolbar({
                             aria-pressed={languageMode === item.mode}
                             onClick={() => handleLanguageModeChange(item.mode)}
                           >
-                            {item.label}
+                            {isEn ? ({ zh: "Chinese", en: "English", "zh-en": "Bilingual" })[item.mode] : item.label}
                           </button>
                         ))}
                       </div>
@@ -1653,12 +1661,12 @@ export default function LibraryNarrationToolbar({
                     {readyVoices.length > 0 && session?.access_token ? (
                       <section className="library-reader-settings-section">
                         <span className="library-reader-settings-label">
-                          朗读声音
+                          {t("朗读声音", "Narrator")}
                         </span>
                         <div
                           className="segmented-buttons"
                           role="group"
-                          aria-label="朗读声音"
+                          aria-label={t("朗读声音", "Narrator")}
                         >
                           <button
                             type="button"
@@ -1670,7 +1678,7 @@ export default function LibraryNarrationToolbar({
                             aria-pressed={!selectedFamilyVoiceId}
                             onClick={() => handleFamilyVoiceChange("")}
                           >
-                            标准旁白
+                            {t("标准旁白", "Default voice")}
                           </button>
                           {readyVoices.map((voice) => (
                             <button
@@ -1697,7 +1705,7 @@ export default function LibraryNarrationToolbar({
 
                     <section className="library-reader-settings-section">
                       <span className="library-reader-settings-label">
-                        播放偏好
+                        {t("播放偏好", "Playback preferences")}
                       </span>
                       <label className="library-auto-advance-toggle">
                         <input
@@ -1707,7 +1715,7 @@ export default function LibraryNarrationToolbar({
                             onAutoAdvanceChange(event.target.checked)
                           }
                         />
-                        <span>播放完成后自动翻到下一页</span>
+                        <span>{t("播放完成后自动翻到下一页", "Turn pages automatically")}</span>
                       </label>
                       {continuousControl}
                     </section>
@@ -1723,7 +1731,7 @@ export default function LibraryNarrationToolbar({
                         disabled={state.status === "loading"}
                       >
                         <ArrowClockwise aria-hidden="true" />
-                        重播当前页
+                        {t("重播当前页", "Replay page")}
                       </button>
                       <button
                         type="button"
@@ -1735,21 +1743,21 @@ export default function LibraryNarrationToolbar({
                         disabled={state.status === "idle"}
                       >
                         <Stop aria-hidden="true" weight="fill" />
-                        停止
+                        {t("停止", "Stop")}
                       </button>
                     </div>
 
                     <p className="library-reader-settings-hint">
                       {continuousPlayback && onContinuousPlaybackChange
-                        ? "按播放列表顺序播放，切换下一本前会先语音提示，到系列最后一本停止。"
-                        : "听完当前绘本后停止。"}
+                        ? t("按播放列表顺序播放，切换下一本前会先语音提示，到系列最后一本停止。", "Announce and play each book in order until the series ends.")
+                        : t("听完当前绘本后停止。", "Stop at the end of this book.")}
                     </p>
                     {state.message ? (
                       <p
                         className="library-reader-settings-hint"
                         aria-live="polite"
                       >
-                        {state.message}
+                        {displayMessage}
                       </p>
                     ) : null}
                   </div>
@@ -1764,7 +1772,7 @@ export default function LibraryNarrationToolbar({
         {state.message === SLEEP_TIMER_TRIGGERED_MESSAGE ||
         state.message === SLEEP_TIMER_BOOKS_DONE_MESSAGE ? (
           <div className="library-sleep-timer-notice" role="status" aria-live="polite">
-            {state.message}
+            {displayMessage}
           </div>
         ) : null}
 
@@ -1773,15 +1781,15 @@ export default function LibraryNarrationToolbar({
             className="tool-error library-playback-error library-reader-control-error"
             role="alert"
           >
-            <span>{state.error.message || "播放失败，点击重试。"}</span>
+            <span>{(!isEn && state.error.message) || t("播放失败，点击重试。", "Playback failed. Tap to retry.")}</span>
             {familyVoiceFailed ? (
               <button type="button" onClick={handleFallbackToStandardVoice}>
-                切回标准旁白继续
+                {t("切回标准旁白继续", "Use default voice")}
               </button>
             ) : null}
             {state.error.retryable ? (
               <button type="button" onClick={replayCurrentPage}>
-                点击重试
+                {t("点击重试", "Retry")}
               </button>
             ) : null}
           </div>
@@ -1794,8 +1802,8 @@ export default function LibraryNarrationToolbar({
     <div className="tool-panel library-narration-panel" data-playback-status={state.status}>
       <div className="library-narration-heading">
         <div>
-          <h3>有声阅读</h3>
-          <p>打开即可播放；不需要录音，也不会请求麦克风权限。</p>
+          <h3>{t("有声阅读", "Read aloud")}</h3>
+          <p>{t("打开即可播放；不需要录音，也不会请求麦克风权限。", "No recording or microphone access needed.")}</p>
         </div>
         <span className="library-playback-state" aria-live="polite">
           {playbackStatusLabel}
@@ -1804,7 +1812,7 @@ export default function LibraryNarrationToolbar({
 
       <div className="library-playback-main-actions">
       {favoriteControl}
-      <button type="button" className="library-reader-icon-btn" onClick={restartBook} aria-label="重新听" title="重新听">
+      <button type="button" className="library-reader-icon-btn" onClick={restartBook} aria-label={t("重新听", "Restart")} title={t("重新听", "Restart")}>
         <ArrowClockwise aria-hidden="true" />
       </button>
       <button
@@ -1835,30 +1843,30 @@ export default function LibraryNarrationToolbar({
         <button
           type="button"
           className="secondary-btn library-playback-replay-btn"
-          aria-label="重播当前页"
-          title="重播当前页"
+          aria-label={t("重播当前页", "Replay page")}
+          title={t("重播当前页", "Replay page")}
           onClick={replayCurrentPage}
           disabled={state.status === "loading"}
         >
           <ArrowClockwise aria-hidden="true" />
-          重播当前页
+          {t("重播当前页", "Replay page")}
         </button>
         <button
           type="button"
           className="secondary-btn"
-          aria-label="停止播放"
-          title="停止播放"
+          aria-label={t("停止播放", "Stop playback")}
+          title={t("停止播放", "Stop playback")}
           onClick={stopPlayback}
           disabled={state.status === "idle"}
         >
           <Stop aria-hidden="true" weight="fill" />
-          停止
+          {t("停止", "Stop")}
         </button>
       </div>
 
       <details className="library-playback-settings">
-        <summary>语言与播放设置</summary>
-        <div className="segmented-buttons" role="group" aria-label="朗读语言">
+        <summary>{t("语言与播放设置", "Language and playback settings")}</summary>
+        <div className="segmented-buttons" role="group" aria-label={t("朗读语言", "Narration language")}>
           {NARRATION_OPTIONS.map((item) => (
             <button
               key={item.mode}
@@ -1869,14 +1877,14 @@ export default function LibraryNarrationToolbar({
               aria-pressed={languageMode === item.mode}
               onClick={() => handleLanguageModeChange(item.mode)}
             >
-              {item.label}
+              {isEn ? ({ zh: "Chinese", en: "English", "zh-en": "Bilingual" })[item.mode] : item.label}
             </button>
           ))}
         </div>
         {readyVoices.length > 0 && session?.access_token ? (
           <div className="library-family-voice-picker">
-            <span className="library-family-voice-label">朗读声音</span>
-            <div className="segmented-buttons" role="group" aria-label="朗读声音">
+            <span className="library-family-voice-label">{t("朗读声音", "Narrator")}</span>
+            <div className="segmented-buttons" role="group" aria-label={t("朗读声音", "Narrator")}>
               <button
                 type="button"
                 className={`secondary-btn ${
@@ -1885,7 +1893,7 @@ export default function LibraryNarrationToolbar({
                 aria-pressed={!selectedFamilyVoiceId}
                 onClick={() => handleFamilyVoiceChange("")}
               >
-                标准旁白
+                {t("标准旁白", "Default voice")}
               </button>
               {readyVoices.map((voice) => (
                 <button
@@ -1911,30 +1919,30 @@ export default function LibraryNarrationToolbar({
             checked={autoAdvance}
             onChange={(event) => onAutoAdvanceChange(event.target.checked)}
           />
-          <span>当前页播放完成后自动翻到下一页</span>
+          <span>{t("当前页播放完成后自动翻到下一页", "Turn pages automatically")}</span>
         </label>
         {continuousControl}
-              <p>{continuousPlayback && onContinuousPlaybackChange ? "按播放列表顺序播放，切换下一本前会先语音提示，到系列最后一本停止。" : "听完当前绘本后停止。"}</p>
+              <p>{continuousPlayback && onContinuousPlaybackChange ? t("按播放列表顺序播放，切换下一本前会先语音提示，到系列最后一本停止。", "Announce and play each book in order until the series ends.") : t("听完当前绘本后停止。", "Stop at the end of this book.")}</p>
       </details>
 
       <audio ref={audioRef} preload="metadata" hidden />
 
       {state.message ? (
         <p className="tool-meta" aria-live="polite">
-          {state.message}
+          {displayMessage}
         </p>
       ) : null}
       {state.error ? (
         <div className="tool-error library-playback-error" role="alert">
-          <span>{state.error.message || "播放失败，点击重试。"}</span>
+          <span>{(!isEn && state.error.message) || t("播放失败，点击重试。", "Playback failed. Tap to retry.")}</span>
           {familyVoiceFailed ? (
             <button type="button" onClick={handleFallbackToStandardVoice}>
-              切回标准旁白继续
+              {t("切回标准旁白继续", "Use default voice")}
             </button>
           ) : null}
           {state.error.retryable ? (
             <button type="button" onClick={replayCurrentPage}>
-              点击重试
+              {t("点击重试", "Retry")}
             </button>
           ) : null}
         </div>

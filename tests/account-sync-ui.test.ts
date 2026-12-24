@@ -4,6 +4,7 @@ import { createElement, type ComponentType } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import ts from "typescript";
 import { describe, expect, it } from "vitest";
+import * as bookHelpers from "@/lib/library/my-books";
 import { groupGrowthRecordsByChild } from "@/lib/growth-records";
 
 const requireModule = createRequire(import.meta.url);
@@ -23,6 +24,10 @@ function renderFile(file: string, account: Record<string, unknown>) {
       new Function("require", "module", "exports", code)(load, childModule, childModule.exports);
       return childModule.exports;
     }
+    if (id.endsWith("/LocaleProvider")) return { useLocale: () => ({ isEn: false, t: (zh: string) => zh }) };
+    if (id.endsWith("/LocaleToggle")) return () => null;
+    if (id === "@phosphor-icons/react") return new Proxy({}, { get: () => () => createElement("svg") });
+    if (id.endsWith("/library/my-books")) return bookHelpers;
     if (id.includes("AccountSyncProvider")) return { useAccountSync: () => account };
     if (id.includes("useAuth")) return { useAuth: () => ({ session: {user: {id: "test"}}, supabase: {} }) };
     if (id.includes("AccountSyncStatus")) return () => createElement("p", {role: "status"}, "账号记录已同步");

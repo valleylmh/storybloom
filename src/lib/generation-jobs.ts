@@ -585,7 +585,7 @@ function getRedis() {
     return redisClient;
   }
 
-  redisClient = new Redis(configuration);
+  redisClient = new Redis({ ...configuration, automaticDeserialization: false });
   return redisClient;
 }
 

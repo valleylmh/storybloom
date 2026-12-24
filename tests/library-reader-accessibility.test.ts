@@ -23,8 +23,8 @@ describe("library reader illustration accessibility", () => {
   });
 
   it("includes the illustration state in page navigation and fallback labels", () => {
-    expect(readerSource).toContain("getIllustrationStatusLabel(page)");
-    expect(readerSource).toContain("getIllustrationStatusLabel(item)");
+    expect(readerSource).toContain("statusLabel(page)");
+    expect(readerSource).toContain("statusLabel(item)");
     expect(readerSource).toContain('role="img"');
     expect(readerSource).not.toMatch(
       /className="(?:book-image-fallback|library-page-fallback)"[\s\S]{0,180}aria-hidden="true"/,

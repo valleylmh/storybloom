@@ -1,5 +1,7 @@
 "use client";
 
+import { useLocale } from "@/components/i18n/LocaleProvider";
+
 import { useCallback, useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { CaretLeft, CaretRight, X } from "@phosphor-icons/react";
@@ -78,6 +80,7 @@ export default function LibraryBookReader({
   onPageIndexChange?: (pageIndex: number) => void;
   onReaderModeChange?: (mode: ReaderMode) => void;
 }) {
+  const { t, isEn } = useLocale();
   const [internalPageIndex, setInternalPageIndex] = useState(0);
   const [turnDirection, setTurnDirection] = useState<"next" | "prev">("next");
   const [turnKey, setTurnKey] = useState(0);
@@ -256,7 +259,10 @@ export default function LibraryBookReader({
   }
 
   const lightboxPage = lightboxIndex !== null ? pages[lightboxIndex] : null;
-  const illustrationStatusAnnouncement = getIllustrationStatusLabel(page);
+  const statusLabel = (item: StoryPage) => isEn
+    ? `Page ${item.page} illustration: ${item.imageStatus || "pending"}`
+    : getIllustrationStatusLabel(item);
+  const illustrationStatusAnnouncement = statusLabel(page);
 
   function renderIllustrationControls(item: StoryPage) {
     if (!onRetryIllustration) return null;
@@ -275,7 +281,7 @@ export default function LibraryBookReader({
                 : "image-loading-badge"
             }
           >
-            {statusDetail || getIllustrationStatusLabel(item)}
+            {statusDetail || statusLabel(item)}
           </div>
         ) : null}
         {retryable ? (
@@ -304,24 +310,24 @@ export default function LibraryBookReader({
   }
 
   return (
-    <section className="library-reader" aria-label="绘本正文">
+    <section className="library-reader" aria-label={t("绘本正文", "Story")}>
       <p className="sr-only" aria-live="polite" aria-atomic="true">
         {illustrationStatusAnnouncement}
       </p>
       {showToolbar ? (
         <div className="library-reader-toolbar">
           <div className="library-reader-toolbar-copy">
-            <strong>阅读方式</strong>
+            <strong>{t("阅读方式", "Reading mode")}</strong>
             <span>
               {readerMode === "turn"
-                ? "点击下方缩略图、使用键盘方向键或滑动翻页；点击插图可放大。"
-                : "精装阅读：含封面、封底与 3D 纸页翻动，可切换纸张配色与导出 PDF。"}
+                ? t("点击下方缩略图、使用键盘方向键或滑动翻页；点击插图可放大。", "Swipe, use the arrow keys or select a thumbnail. Tap the picture to zoom.")
+                : t("精装阅读：含封面、封底与 3D 纸页翻动，可切换纸张配色与导出 PDF。", "Read with 3D page turns, choose a paper theme or export a PDF.")}
             </span>
           </div>
           <div
             className="library-reader-mode-switch"
             role="group"
-            aria-label="切换阅读方式"
+            aria-label={t("切换阅读方式", "Reading mode")}
           >
             <button
               type="button"
@@ -331,7 +337,7 @@ export default function LibraryBookReader({
               aria-pressed={readerMode === "turn"}
               onClick={() => changeReaderMode("turn")}
             >
-              翻页阅读
+              {t("翻页阅读", "Pages")}
             </button>
             <button
               type="button"
@@ -341,7 +347,7 @@ export default function LibraryBookReader({
               aria-pressed={readerMode === "album"}
               onClick={() => changeReaderMode("album")}
             >
-              精装阅读
+              {t("精装阅读", "Album")}
             </button>
           </div>
         </div>
@@ -364,7 +370,7 @@ export default function LibraryBookReader({
               hidden={playbackActive}
               onClick={() => goToPage(pageIndex - 1)}
               disabled={pageIndex === 0}
-              aria-label="上一页"
+              aria-label={t("上一页", "Previous page")}
             >
               <CaretLeft aria-hidden="true" />
             </button>
@@ -374,12 +380,12 @@ export default function LibraryBookReader({
               className={`book-spread book-turn-${turnDirection} ${
                 narrationHighlight ? "book-spread-narrating" : ""
               }`}
-              aria-label={`第 ${page.page} 页，共 ${total} 页，${getIllustrationStatusLabel(page)}`}
+              aria-label={t(`第 ${page.page} 页，共 ${total} 页，${statusLabel(page)}`, `Page ${page.page} of ${total}. ${statusLabel(page)}`)}
             >
               {playbackDurationMs > 0 ? (
                 <progress
                   className="book-page-audio-progress"
-                  aria-label={`第 ${page.page} 页音频播放进度`}
+                  aria-label={t(`第 ${page.page} 页音频播放进度`, `Playback progress for page ${page.page}`)}
                   max={playbackDurationMs}
                   value={Math.min(playbackPositionMs, playbackDurationMs)}
                 />
@@ -396,12 +402,12 @@ export default function LibraryBookReader({
                     type="button"
                     className="book-image-btn"
                     onClick={() => setLightboxIndex(pageIndex)}
-                    aria-label={`放大查看第 ${page.page} 页插图，${getIllustrationStatusLabel(page)}`}
-                    title="点击放大查看"
+                    aria-label={t(`放大查看第 ${page.page} 页插图，${statusLabel(page)}`, `Zoom in. ${statusLabel(page)}`)}
+                    title={t("点击放大查看", "Tap to zoom")}
                   >
                     <img
                       src={page.imageUrl}
-                      alt={`${title} 第 ${page.page} 页插图`}
+                      alt={t(`${title} 第 ${page.page} 页插图`, `${title}, page ${page.page}`)}
                       fetchPriority={optimizeShelfLoad ? "high" : undefined}
                       className="book-image"
                     />
@@ -411,7 +417,7 @@ export default function LibraryBookReader({
                     className="book-image-fallback"
                     style={{ backgroundColor: `${accent}18`, color: accent }}
                     role="img"
-                    aria-label={getIllustrationStatusLabel(page)}
+                    aria-label={statusLabel(page)}
                   >
                     <span>{page.page}</span>
                   </div>
@@ -451,7 +457,7 @@ export default function LibraryBookReader({
               hidden={playbackActive}
               onClick={() => goToPage(pageIndex + 1)}
               disabled={pageIndex === total - 1}
-              aria-label="下一页"
+              aria-label={t("下一页", "Next page")}
             >
               <CaretRight aria-hidden="true" />
             </button>
@@ -461,7 +467,7 @@ export default function LibraryBookReader({
             ref={thumbnailsRef}
             className="book-thumbs"
             role="tablist"
-            aria-label="页面导航"
+            aria-label={t("页面导航", "Page navigation")}
           >
             {pages.map((item, index) => (
               <button
@@ -471,7 +477,7 @@ export default function LibraryBookReader({
                 aria-selected={index === pageIndex}
                 className={`book-thumb ${index === pageIndex ? "book-thumb-active" : ""}`}
                 onClick={() => goToPage(index)}
-                aria-label={`跳到第 ${item.page} 页，${getIllustrationStatusLabel(item)}`}
+                aria-label={t(`跳到第 ${item.page} 页，${statusLabel(item)}`, `Go to page ${item.page}. ${statusLabel(item)}`)}
               >
                 {item.imageUrl && item.imageStatus === "complete" ? (
                   <img
@@ -519,7 +525,7 @@ export default function LibraryBookReader({
               className="lightbox-backdrop"
               role="dialog"
               aria-modal="true"
-              aria-label={`第 ${lightboxPage.page} 页插图放大预览`}
+              aria-label={t(`第 ${lightboxPage.page} 页插图放大预览`, `Preview of page ${lightboxPage.page}`)}
               onClick={(event) => {
                 if (event.target === event.currentTarget) {
                   setLightboxIndex(null);
@@ -529,7 +535,7 @@ export default function LibraryBookReader({
               <button
                 type="button"
                 className="lightbox-close"
-                aria-label="关闭放大预览"
+                aria-label={t("关闭放大预览", "Close preview")}
                 onClick={() => setLightboxIndex(null)}
               >
                 <X aria-hidden="true" />
@@ -540,7 +546,7 @@ export default function LibraryBookReader({
                     type="button"
                     className="lightbox-nav lightbox-nav-prev"
               hidden={playbackActive}
-                    aria-label="上一张"
+                    aria-label={t("上一张", "Previous picture")}
                     onClick={() => goToLightbox((lightboxIndex ?? 0) - 1)}
                   >
                     <CaretLeft aria-hidden="true" />
@@ -549,7 +555,7 @@ export default function LibraryBookReader({
                   lightboxPage.imageStatus === "complete" ? (
                     <img
                       src={lightboxPage.imageUrl}
-                      alt={`${title} 第 ${lightboxPage.page} 页插图`}
+                      alt={t(`${title} 第 ${lightboxPage.page} 页插图`, `${title}, page ${lightboxPage.page}`)}
                     />
                   ) : (
                     <div
@@ -559,7 +565,7 @@ export default function LibraryBookReader({
                         color: "#fffaf4",
                       }}
                       role="img"
-                      aria-label={getIllustrationStatusLabel(lightboxPage)}
+                      aria-label={statusLabel(lightboxPage)}
                     >
                       <span>{lightboxPage.page}</span>
                     </div>
@@ -568,7 +574,7 @@ export default function LibraryBookReader({
                     type="button"
                     className="lightbox-nav lightbox-nav-next"
               hidden={playbackActive}
-                    aria-label="下一张"
+                    aria-label={t("下一张", "Next picture")}
                     onClick={() => goToLightbox((lightboxIndex ?? 0) + 1)}
                   >
                     <CaretRight aria-hidden="true" />
@@ -579,7 +585,7 @@ export default function LibraryBookReader({
                     {lightboxPage.page} / {total}
                   </span>
                   <span className="lightbox-caption-zh">
-                    {lightboxPage.zhText}
+                    {isEn ? lightboxPage.enText : lightboxPage.zhText}
                   </span>
                 </figcaption>
               </figure>

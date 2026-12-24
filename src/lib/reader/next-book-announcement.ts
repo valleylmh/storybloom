@@ -95,6 +95,7 @@ export function prefetchAnnouncementAudio(
   mode: BrowserNarrationMode,
   options: { fetchImpl?: typeof fetch; signal?: AbortSignal } = {},
 ): Promise<string | null> {
+  if (process.env.NEXT_PUBLIC_READING_ONLY === "1") return Promise.resolve(null);
   const ready = getReadyAnnouncementUrl(book, mode);
   if (ready) return Promise.resolve(ready);
 

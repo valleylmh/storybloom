@@ -24,13 +24,18 @@ export default function FamilyPlatformNav() {
     isReaderDetail(pathname) ||
     pathname.startsWith("/s/") ||
     pathname.startsWith("/auth/") ||
-    pathname === "/login"
+    pathname === "/login" ||
+    pathname === "/me/read"
   ) {
     return null;
   }
 
   const onEnglishRoute = isEnglishPathname(pathname);
-  const isLibraryIndex = pathname === "/library" || pathname === "/en/library";
+  if (/^\/(?:en\/)?library(?:\/|$)/.test(pathname)) {
+    return <LibraryBookAgent key={pathname} floatingTrigger />;
+  }
+  if (process.env.NEXT_PUBLIC_READING_ONLY === "1") return null;
+
   const libraryHref = onEnglishRoute ? "/en/library" : "/library";
   const createHref = onEnglishRoute ? "/en#story-creation" : "/#story-creation";
 
@@ -126,7 +131,7 @@ export default function FamilyPlatformNav() {
         })}
       </nav>
       <LibraryBookAgent
-        floatingTrigger={isLibraryIndex}
+        floatingTrigger={false}
         locale={onEnglishRoute ? "en" : undefined}
       />
     </>

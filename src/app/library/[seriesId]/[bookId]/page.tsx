@@ -1,3 +1,5 @@
+import EnglishTopicLinks from "@/components/library/EnglishTopicLinks";
+import { getEnglishBookTopics } from "@/lib/library/english-topics";
 import JsonLd from "@/components/seo/JsonLd";
 import { bookMetadata as createBookMetadata, bookStructuredData } from "@/lib/library/seo";
 import {
@@ -103,6 +105,7 @@ export default async function LibraryBookPage({
     );
   const bookMetadata = resolveLibraryBookMetadata(book);
   const readingCopy = bookReadingCopy(book);
+  const enReadingCopy = bookReadingCopy(book, "en");
   const enTitle = bookEnglishTitle(book);
   const enSubtitle = getBookEnglishSubtitle(book);
   const enSeriesTitle = getSeriesEnglishTitle(series.id, series.title);
@@ -131,7 +134,7 @@ export default async function LibraryBookPage({
           fallbackHref={`/library/${series.id}`}
           fallbackLabel={series.title}
         />
-        <span className="library-topbar-mobile-title" title={book.title}>
+        <span className="library-topbar-mobile-title">
           <LocalizedText zh={book.title} en={enTitle} />
         </span>
         <div className="library-topbar-right">
@@ -158,6 +161,7 @@ export default async function LibraryBookPage({
       <LibraryBookStickyTitle
         key={`sticky-title-${series.id}/${book.id}`}
         title={book.title}
+        englishTitle={enTitle}
         titleId="library-book-title"
         fallbackHref={`/library/${series.id}`}
         fallbackLabel={series.title}
@@ -228,6 +232,12 @@ export default async function LibraryBookPage({
       {hasIntroCards ? (
         <LibraryMobileDisclosure
           title={introDisclosureTitle}
+          englishTitle={book.idiomMeaning ? "Meaning and background" : "About this story"}
+          englishSummary={enTitle}
+          englishContent={<section className="library-meaning-card">
+            <p>{enReadingCopy?.introduction || book.idiomMeaning?.en || book.classic?.childExplanation.en || enSubtitle}</p>
+            <Link href={libraryBookPath(book, "en")}>Read the English edition →</Link>
+          </section>}
           summary={book.origin ? `来源：${book.origin}` : "展开查看导读与释义"}
           className="library-disclosure-intro"
         >
@@ -288,6 +298,8 @@ export default async function LibraryBookPage({
 
       <LibraryBookExperience
         key={`${series.id}/${book.id}`}
+        englishSeriesTitle={enSeriesTitle}
+        englishDedication={book.moral?.en || enSubtitle}
         seriesTitle={series.title}
         byline={`StoryBloom · ${series.title}`}
         dedication={book.moral?.zh?.trim() || book.subtitle?.trim() || undefined}
@@ -308,6 +320,7 @@ export default async function LibraryBookPage({
         englishAudio={currentBookAudio.englishAudio}
         bilingualAudio={currentBookAudio.bilingualAudio}
         title={book.title}
+        englishTitle={enTitle}
         pages={book.pages}
         accent={series.accent}
         storyKey={`library-${getLibraryContentId(book).replace("/", "-")}`}
@@ -361,6 +374,9 @@ export default async function LibraryBookPage({
 
       {book.poem?.appreciation || book.moral ? (
         <LibraryMobileDisclosure
+          englishTitle={book.poem ? "About the poem" : "Story takeaway"}
+          englishSummary="A thought to share after reading"
+          englishContent={<section className="library-moral"><p>{book.poem?.appreciation.en ?? book.moral?.en}</p></section>}
           title={book.poem ? "诗意赏析" : "故事寓意"}
           summary={book.poem ? "展开看这首诗的画面与韵味" : "展开看读完可以聊一聊的小启发"}
           className="library-disclosure-moral"
@@ -382,6 +398,18 @@ export default async function LibraryBookPage({
       {book.parentGuide ? (
         <LibraryMobileDisclosure
           title="给大人的共读锦囊"
+          englishTitle="Reading together"
+          englishSummary="Questions and activities for families"
+          englishContent={<section className="library-parent-guide">
+            <h2>Explore {enTitle} together</h2>
+            <p>Choose a picture. What do you notice first? What do you think will happen next?</p>
+            <p>Take turns retelling the story using just the pictures. Which page would you change, and why?</p>
+            <details><summary>Original reading guide in Chinese</summary>
+              <p lang="zh-CN">{book.parentGuide.goal}</p>
+              {book.parentGuide.questions.map(q => <p lang="zh-CN" key={q}>{q}</p>)}
+              <p lang="zh-CN">{book.parentGuide.activity}</p>
+            </details>
+          </section>}
           summary="共读提问、互动小游戏与分龄建议"
           className="library-disclosure-guide"
         >
@@ -426,6 +454,9 @@ export default async function LibraryBookPage({
 
       <LibraryMobileDisclosure
         title="相关绘本专题"
+        englishTitle="Related collections"
+        englishSummary="Find more books by topic"
+        englishContent={<EnglishTopicLinks topics={getEnglishBookTopics(book)} label="Related topics" showAll />}
         summary="按主题发现更多同类绘本"
         className="library-disclosure-topics"
       >
@@ -470,6 +501,7 @@ export default async function LibraryBookPage({
 
       <LibraryBookTools
         title={book.title}
+        englishTitle={enTitle}
         pages={book.pages}
         shareUrl={toAbsoluteAppUrl(`/library/${series.id}/${book.id}`)}
       />

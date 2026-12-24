@@ -1,0 +1,17 @@
+.home{max-width:1180px;margin:auto;padding:0 5%;color:#38291e}
+.home nav,.books{display:flex;align-items:center;gap:clamp(12px,2vw,30px)}
+.home nav{min-height:76px;border-bottom:1px solid #e9dfd3;font-size:15px}
+.home nav strong{margin-right:auto;font:700 clamp(19px,3vw,28px) Georgia,serif}
+.home a{color:inherit;text-decoration:none}
+.home section{display:grid;grid-template-columns:1fr 1.2fr;align-items:center;gap:6%;padding:clamp(60px,10vw,138px) 0}
+.home h1{font:700 clamp(36px,4.2vw,62px)/1.22 Georgia,"Songti SC",serif;margin:20px 0}
+.home p{line-height:1.8;color:#685749;font-size:17px}
+.home small,.books span{font-size:13px;letter-spacing:.06em;color:#9e4a30}
+.home .button{display:inline-block;background:#bb4825;color:white;font-weight:700;padding:14px 25px;border-radius:30px;margin:22px 0 10px}
+.home .notice{font-size:14px}
+.books{align-items:flex-start;gap:3%}
+.books a{width:32%;display:grid;gap:8px;line-height:1.5}
+.books a:nth-child(2){margin-top:9%}
+.books img{width:100%;height:auto;aspect-ratio:4/5;object-fit:cover;border-radius:5px 15px 15px 5px;box-shadow:0 10px 24px #502d161c;margin-bottom:10px}
+.home a:hover{opacity:.82}
+@media(max-width:760px){.home section{display:block;padding:42px 0}.books{margin-top:36px}.home nav{font-size:13px}.books strong{font-size:15px}.books span{letter-spacing:0;font-size:12px}}

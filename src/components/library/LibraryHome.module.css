@@ -468,7 +468,9 @@ html:has(.dialog[open]), body:has(.dialog[open]) { overflow: hidden; }
   .top nav .searchShell { gap: 2px; }
   .top nav :is(button,a) { min-width: 38px; }
   .top nav svg { font-size: 21px; }
-  .top nav .headerLocaleToggle { display: none; }
+  .top nav .headerLocaleToggle button { min-width: 36px; gap: 0; }
+  .headerLocaleToggle [data-locale="zh"] b:first-child,
+  .headerLocaleToggle [data-locale="en"] b:last-child { display: none; }
   .language { font-size: 13px; }
   .feature { --feature-min-height: clamp(292px, 85vw, 372px); border-radius: 22px; }
   .featureSlide { align-items: flex-end; }
@@ -550,4 +552,17 @@ html:has(.dialog[open]), body:has(.dialog[open]) { overflow: hidden; }
   .icon { height: 30px; width: 32px; font-size: 20px; border-radius: 10px; }
   .panel header { padding-block: 6px; }
   .dialog { max-width: calc(100% - env(safe-area-inset-left) - env(safe-area-inset-right)); }
+}
+
+@media (max-width: 420px) {
+  .top:has([data-book-agent-slot] button) .brand h1 {
+    position: absolute;
+    clip-path: inset(50%);
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+  }
+}
+@media (max-width: 379px) {
+  .brand h1 { position: absolute; clip-path: inset(50%); width: 1px; height: 1px; overflow: hidden; }
 }

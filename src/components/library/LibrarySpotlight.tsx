@@ -21,6 +21,7 @@ import {
   SpinnerGap,
 } from "@phosphor-icons/react";
 import { useLocale } from "@/components/i18n/LocaleProvider";
+import { pickBrowserVoice } from "@/lib/browser-narration";
 import { seriesAudioPlayer } from "@/lib/reader/series-audio-player";
 import styles from "./LibraryHome.module.css";
 
@@ -42,6 +43,7 @@ export type LibraryPick = {
   age: { min: number; max: number };
   minutes: number;
   audio?: { url: string; end: number };
+  enSample?: string;
   enAudio?: { url: string; end: number };
 };
 
@@ -56,11 +58,18 @@ function Sample({
   audio,
   onActiveChange,
 }: {
-  audio: NonNullable<LibraryPick["audio"]>;
+  audio: NonNullable<LibraryPick["audio"]> | { text: string };
   onActiveChange?: (active: boolean) => void;
 }) {
   const { t } = useLocale();
   const player = useRef<HTMLAudioElement>(null);
+  const speech = useRef<SpeechSynthesisUtterance | null>(null);
+  const stopSpeech = useCallback(() => {
+    if (!speech.current) return;
+    speech.current = null;
+    window.speechSynthesis.cancel();
+    setState("idle");
+  }, []);
   const [state, setState] = useState<"idle" | "loading" | "playing" | "error">("idle");
   const active = state === "loading" || state === "playing";
 
@@ -74,22 +83,47 @@ function Sample({
   useEffect(() => {
     const element = player.current!;
     const unsubscribe = seriesAudioPlayer.subscribe((next) => {
-      if (next.phase === "playing" || next.phase === "announcing") element.pause();
+      if (next.phase === "playing" || next.phase === "announcing") {
+        element.pause();
+        stopSpeech();
+      }
     });
     return () => {
       unsubscribe();
+      stopSpeech();
       element.pause();
     };
-  }, []);
+  }, [stopSpeech]);
 
   function toggle() {
     const element = player.current!;
     if (active) {
+      stopSpeech();
       element.pause();
       setState("idle");
       return;
     }
     seriesAudioPlayer.pause();
+    if ("text" in audio) {
+      if (!window.speechSynthesis || !window.SpeechSynthesisUtterance) {
+        setState("error");
+        return;
+      }
+      const sample = new SpeechSynthesisUtterance(audio.text);
+      sample.lang = "en-US";
+      sample.voice = pickBrowserVoice(window.speechSynthesis.getVoices(), "en-US");
+      sample.rate = 0.92;
+      speech.current = sample;
+      setState("loading");
+      sample.onstart = () => { if (speech.current === sample) setState("playing"); };
+      sample.onend = sample.onerror = (event: SpeechSynthesisEvent) => {
+        if (speech.current !== sample) return;
+        speech.current = null;
+        setState(event.type === "error" ? "error" : "idle");
+      };
+      window.speechSynthesis.speak(sample);
+      return;
+    }
     if (state === "error") element.load();
     setState("loading");
     void element.play().catch((error) => {
@@ -101,7 +135,7 @@ function Sample({
     <>
       <audio
         ref={player}
-        src={audio.url}
+        src={"url" in audio ? audio.url : undefined}
         preload="none"
         playsInline
         onPlaying={() => setState("playing")}
@@ -109,7 +143,7 @@ function Sample({
         onError={() => setState("error")}
         onTimeUpdate={(event) => {
           const element = event.currentTarget;
-          if (element.currentTime >= audio.end) {
+          if ("end" in audio && element.currentTime >= audio.end) {
             element.pause();
             element.currentTime = 0;
           }
@@ -463,7 +497,9 @@ export default function LibrarySpotlight({ picks }: { picks: LibraryPick[] }) {
             ? (pick.enDescription ?? pick.description)
             : pick.description;
           const displaySeries = isEn ? (pick.enSeries ?? pick.series) : pick.series;
-          const activeAudio = isEn && pick.enAudio ? pick.enAudio : pick.audio;
+          const activeAudio = isEn
+            ? pick.enAudio ?? (pick.enSample ? { text: pick.enSample } : undefined)
+            : pick.audio;
           const pendingLabel = isEn
             ? `Opening "${displayTitle}"…`
             : `正在打开《${pick.title}》…`;
@@ -552,7 +588,7 @@ export default function LibrarySpotlight({ picks }: { picks: LibraryPick[] }) {
                   </Link>
                   {activeAudio && isCurrentReal ? (
                     <Sample
-                      key={`${pick.href}-${activeAudio.url}`}
+                      key={`${pick.href}-${isEn ? "en" : "zh"}`}
                       audio={activeAudio}
                       onActiveChange={setAudioActive}
                     />

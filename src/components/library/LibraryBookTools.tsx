@@ -1,5 +1,7 @@
 "use client";
 
+import { useLocale } from "@/components/i18n/LocaleProvider";
+
 import { useEffect, useMemo, useRef, useState } from "react";
 import dynamic from "next/dynamic";
 import {
@@ -65,15 +67,17 @@ async function copyText(text: string) {
 }
 
 export default function LibraryBookTools({
-  title,
+  title: originalTitle,
+  englishTitle,
   pages,
   shareUrl,
   edition,
   dedication,
   onOpenWorkbench,
-  en = false,
+  en: english,
 }: {
   title: string;
+  englishTitle?: string;
   pages: StoryPage[];
   shareUrl?: string;
   edition?: Edition;
@@ -81,6 +85,9 @@ export default function LibraryBookTools({
   onOpenWorkbench?: () => void;
   en?: boolean;
 }) {
+  const { isEn } = useLocale();
+  const en = english ?? isEn;
+  const title = en && englishTitle || originalTitle;
   const t = (zh: string, enText: string) => (en ? enText : zh);
   const [videoDialogOpen, setVideoDialogOpen] = useState(false);
   const [videoBusy, setVideoBusy] = useState(false);

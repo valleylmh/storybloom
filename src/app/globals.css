@@ -13015,14 +13015,18 @@ body:has(#story-cast-title, .studio-shell) .family-platform-nav { display:none; 
   }
 
   .library-detail-page .library-topbar-mobile-title {
-    display: block;
     min-width: 0;
     text-align: center;
     font-family: Georgia, "Songti SC", serif;
     font-size: 0.98rem;
     font-weight: 700;
     color: #2f241d;
-    white-space: nowrap;
+    white-space: normal;
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    line-height: 1.15;
+    overflow-wrap: anywhere;
     overflow: hidden;
     text-overflow: ellipsis;
   }
@@ -13387,7 +13391,8 @@ body:has(#story-cast-title, .studio-shell) .family-platform-nav { display:none; 
     font-size: 0.8rem;
     font-weight: 600;
     color: #46392f;
-    white-space: nowrap;
+    white-space: normal;
+    overflow-wrap: anywhere;
     overflow: hidden;
     text-overflow: ellipsis;
   }
@@ -13567,5 +13572,22 @@ body:has(#story-cast-title, .studio-shell) .family-platform-nav { display:none; 
     padding: 10px 12px;
     border-radius: 12px;
     background: #faf4ea;
+  }
+}
+
+/* Keep playback and mode selection together, with utilities on a second row. */
+@media (max-width: 369px) {
+  .library-detail-page .library-book-experience:not(.library-book-experience-bedtime) .library-reader-control-bar {
+    flex-wrap: wrap;
+    justify-content: space-between;
+  }
+
+  .library-detail-page .library-book-experience:not(.library-book-experience-bedtime) .library-reader-control-bar > .library-reader-mode-switch {
+    flex: 1 0 calc(100% - 56px);
+    justify-content: center;
+  }
+
+  .library-detail-page .library-book-experience:not(.library-book-experience-bedtime) .library-reader-control-bar .library-reader-mode-btn {
+    flex: 1;
   }
 }

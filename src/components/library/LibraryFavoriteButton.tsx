@@ -1,5 +1,7 @@
 "use client";
 
+import { useLocale } from "@/components/i18n/LocaleProvider";
+
 import { Heart } from "@phosphor-icons/react";
 import { createFavoriteKey } from "@/lib/favorites";
 import { useFavorites } from "@/hooks/useFavorites";
@@ -14,6 +16,7 @@ export default function LibraryFavoriteButton({
   compact?: boolean;
   toolbar?: boolean;
 }) {
+  const { t } = useLocale();
   const { keys, toggle } = useFavorites();
   const active = keys.has(createFavoriteKey("library", contentId));
 
@@ -24,8 +27,8 @@ export default function LibraryFavoriteButton({
         active ? "library-favorite-button-active" : ""
       } ${compact && !toolbar ? "library-favorite-button-compact" : ""}`}
       aria-pressed={active}
-      aria-label={active ? "取消收藏这本绘本" : "收藏这本绘本"}
-      title={compact ? (active ? "取消收藏" : "收藏") : undefined}
+      aria-label={active ? t("取消收藏这本绘本", "Remove book from favorites") : t("收藏这本绘本", "Add book to favorites")}
+      title={compact ? (active ? t("取消收藏", "Remove from favorites") : t("收藏", "Favorite")) : undefined}
       onClick={() => {
         const wasActive = active;
         toggle("library", contentId);
@@ -39,7 +42,7 @@ export default function LibraryFavoriteButton({
       }}
     >
       <Heart aria-hidden="true" weight={active ? "fill" : "regular"} />
-      {compact ? null : active ? "已收藏" : "收藏"}
+      {compact ? null : active ? t("已收藏", "Saved") : t("收藏", "Favorite")}
     </button>
   );
 }

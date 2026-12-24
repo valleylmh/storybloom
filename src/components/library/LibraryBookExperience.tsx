@@ -1,6 +1,8 @@
 "use client";
 
 import Link from "next/link";
+import { formatLocalizedSleepTimerStatus } from "@/lib/i18n/locale";
+import { useLocale } from "@/components/i18n/LocaleProvider";
 import {
   CONTINUOUS_PLAYBACK_STORAGE_KEY,
   formatNextBookAnnouncement,
@@ -16,7 +18,6 @@ import {
   type SeriesPlayerState,
 } from "@/lib/reader/series-audio-player";
 import {
-  formatSleepTimerStatusText,
   sleepTimer,
   sleepTimerAllowsBedtimeContinuous,
   type SleepTimerState,
@@ -77,7 +78,10 @@ function mapSeriesPhaseToStatus(phase: SeriesPlayerPhase): PlaybackState["status
 }
 
 export default function LibraryBookExperience({
-  title,
+  title: originalTitle,
+  englishTitle,
+  englishSeriesTitle,
+  englishDedication,
   seriesTitle,
   byline,
   dedication,
@@ -92,7 +96,7 @@ export default function LibraryBookExperience({
   contentId = storyKey,
   preferCloudTts = true,
   initialReaderMode = "turn",
-  initialLanguageMode = "zh",
+  initialLanguageMode: requestedLanguage,
   onRetryIllustration,
   isIllustrationRetryable,
   getIllustrationStatusDetail,
@@ -106,6 +110,9 @@ export default function LibraryBookExperience({
   englishAudio?: BookAudio;
   bilingualAudio?: BookAudio;
   title: string;
+  englishTitle?: string;
+  englishSeriesTitle?: string;
+  englishDedication?: string;
   seriesTitle?: string;
   byline?: string;
   dedication?: string;
@@ -128,6 +135,11 @@ export default function LibraryBookExperience({
   autoStartOnMount?: boolean;
 }) {
   const router = useRouter();
+  const { locale, isEn, t } = useLocale();
+  const title = isEn && englishTitle ? englishTitle : originalTitle;
+  const followLocale = contentType === "library" && !requestedLanguage;
+  const initialLanguageMode = requestedLanguage ?? (followLocale ? locale : "zh");
+  const preferenceKey = followLocale ? `storybloom.narration.${locale}.${contentId}` : null;
   const [continuousPlayback, setContinuousPlayback] = useState(true);
   const [autoStart, setAutoStart] = useState(false);
   const advancedBookRef = useRef(false);
@@ -182,8 +194,8 @@ export default function LibraryBookExperience({
   const albumController = useLibraryAlbumControls({
     title,
     seriesTitle,
-    byline,
-    dedication,
+    byline: isEn && englishSeriesTitle ? `StoryBloom · ${englishSeriesTitle}` : byline,
+    dedication: isEn && englishDedication ? englishDedication : dedication,
     initialEdition,
     accent,
     pages,
@@ -262,7 +274,12 @@ export default function LibraryBookExperience({
       setPendingUpcoming(null);
       setPageIndex(0);
       setReaderMode(initialReaderMode);
-      setLanguageMode(initialLanguageMode);
+      let preferred = initialLanguageMode;
+      try {
+        const manual = preferenceKey && localStorage.getItem(preferenceKey);
+        if (manual === "zh" || manual === "en" || manual === "zh-en") preferred = manual;
+      } catch { /* Use the interface language when storage is disabled. */ }
+      setLanguageMode(preferred);
       setAutoAdvance(true);
       setNarrationHighlight(null);
       setInitialPositionMs(0);
@@ -291,11 +308,13 @@ export default function LibraryBookExperience({
           );
           progressRef.current = { ...progress, pageIndex: restoredPageIndex };
           setPageIndex(restoredPageIndex);
-          setLanguageMode(progress.languageMode);
+          const restoredMode = followLocale ? preferred : progress.languageMode;
+          const position = restoredMode === progress.languageMode ? progress.positionMs ?? 0 : 0;
+          setLanguageMode(restoredMode);
           setAutoAdvance(progress.autoAdvance);
-          setInitialPositionMs(progress.positionMs ?? 0);
-          if (restoredPageIndex > 0 || (progress.positionMs ?? 0) > 0) {
-            setResumeLabel(`继续第 ${restoredPageIndex + 1} 页`);
+          setInitialPositionMs(position);
+          if (restoredPageIndex > 0 || position > 0) {
+            setResumeLabel(isEn ? `Resume page ${restoredPageIndex + 1}` : `继续第 ${restoredPageIndex + 1} 页`);
           }
         }
         setProgressReady(true);
@@ -306,7 +325,7 @@ export default function LibraryBookExperience({
       active = false;
       seriesAudioPlayer.releaseBook(contentId);
     };
-  }, [autoStartOnMount, contentId, contentType, initialLanguageMode, initialReaderMode, pages.length, storyKey]);
+  }, [autoStartOnMount, contentId, contentType, isEn, followLocale, preferenceKey, initialLanguageMode, initialReaderMode, pages.length, storyKey]);
 
   useEffect(() => {
     const syncSeriesSnapshot = (snapshot: SeriesPlayerState, preferReplace = false) => {
@@ -508,13 +527,16 @@ export default function LibraryBookExperience({
       setInitialPositionMs(0);
       setResumeLabel(null);
       setLanguageMode(nextMode);
+      try {
+        if (preferenceKey) localStorage.setItem(preferenceKey, nextMode);
+      } catch { /* The selection still applies for this session. */ }
       persistProgress({
         pageIndex,
         languageMode: nextMode,
         autoAdvance,
         positionMs: 0,
       });
-    }, [autoAdvance, pageIndex, persistProgress],
+    }, [autoAdvance, pageIndex, persistProgress, preferenceKey],
   );
 
   const handleAutoAdvanceChange = useCallback(
@@ -691,7 +713,7 @@ export default function LibraryBookExperience({
       className={`library-book-experience ${
         bedtimeMode ? "library-book-experience-bedtime" : ""
       }`}
-      aria-label={bedtimeMode ? `${title}睡前阅读` : undefined}
+      aria-label={bedtimeMode ? t(`${title}睡前阅读`, `Bedtime reading — ${title}`) : undefined}
     >
       {pendingUpcoming ? (
         <LibraryNextBookCountdown
@@ -720,8 +742,8 @@ export default function LibraryBookExperience({
                 <strong>{title}</strong>
                 <small>
                   {sleepTimerState.mode !== "off"
-                    ? `低刺激显示 · ${formatSleepTimerStatusText(sleepTimerState)}`
-                    : "低刺激显示 · 读完整本后停止，不会自动进入下一本"}
+                    ? `${t("低刺激显示", "Dimmed")} · ${formatLocalizedSleepTimerStatus(sleepTimerState, locale)}`
+                    : t("低刺激显示 · 读完整本后停止，不会自动进入下一本", "Dimmed · Stops after this book")}
                 </small>
               </span>
             </div>
@@ -731,12 +753,12 @@ export default function LibraryBookExperience({
               onClick={() => setBedtimeMode(false)}
             >
               <X aria-hidden="true" />
-              退出睡前模式
+              {t("退出睡前模式", "Exit bedtime mode")}
             </button>
           </header>
         ) : null}
 
-        <section className="library-narration-tools" aria-label="绘本朗读">
+        <section className="library-narration-tools" aria-label={t("绘本朗读", "Read aloud")}>
           <LibraryNarrationToolbar
             favoriteControl={contentType === "library" ? <LibraryFavoriteButton contentId={contentId} compact toolbar /> : undefined}
             playlistControl={playlist.length ? <LibraryPlaylist books={playlist} currentId={contentId} playing={playbackStatus === "playing"} /> : undefined}
@@ -766,7 +788,9 @@ export default function LibraryBookExperience({
             autoAdvance={autoAdvance}
             initialPositionMs={initialPositionMs}
             resumeLabel={resumeLabel}
-            preferCloudTts={preferCloudTts}
+            preferCloudTts={process.env.NEXT_PUBLIC_READING_ONLY === "1"
+              ? Boolean(languageMode === "zh" ? chineseAudio : languageMode === "en" ? englishAudio : bilingualAudio)
+              : preferCloudTts}
             onPageIndexChange={handlePageIndexChange}
             onLanguageModeChange={handleLanguageModeChange}
             onAutoAdvanceChange={handleAutoAdvanceChange}
@@ -815,10 +839,10 @@ export default function LibraryBookExperience({
       playbackStatus === "ended" &&
       pageIndex === pages.length - 1 ? (
         <section className="library-reader-personalize" role="status">
-          <span>孩子喜欢这个故事？</span>
-          <strong>让孩子成为故事主角</strong>
-          <p>故事主题和结构会自动带入，只需选择家庭角色并确认形象。</p>
-          <Link href={personalizeHref}>让孩子成为主角</Link>
+          <span>{t("孩子喜欢这个故事？", "Enjoyed this story?")}</span>
+          <strong>{t("让孩子成为故事主角", "Make your child the hero")}</strong>
+          <p>{t("故事主题和结构会自动带入，只需选择家庭角色并确认形象。", "Keep the story theme and choose your family characters.")}</p>
+          <Link href={personalizeHref}>{t("让孩子成为主角", "Personalize this book")}</Link>
         </section>
       ) : null}
 

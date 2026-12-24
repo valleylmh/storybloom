@@ -1,5 +1,7 @@
 "use client";
 
+import { useLocale } from "@/components/i18n/LocaleProvider";
+
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   BookBookmark,
@@ -197,6 +199,7 @@ export default function LibraryAlbumReader({
   albumController?: LibraryAlbumController;
   onPageIndexChange: (pageIndex: number) => void;
 }) {
+  const { t } = useLocale();
   const totalPages = pages.length;
   const backCover = totalPages + 1;
   const en = languageMode === "en";
@@ -315,12 +318,12 @@ export default function LibraryAlbumReader({
       : pages[0]?.imageUrl;
 
   return (
-    <div className={styles.albumShell} aria-label="精装阅读视图">
+    <div className={styles.albumShell} aria-label={t("精装阅读视图", "Album view")}>
       <div className={styles.stageWrap}>
         {playbackDurationMs > 0 && !isBoard ? (
           <progress
             className={`book-page-audio-progress ${styles.audioProgress}`}
-            aria-label={`第 ${shown} 页音频播放进度`}
+            aria-label={t(`第 ${shown} 页音频播放进度`, `Playback progress for page ${shown}`)}
             max={playbackDurationMs}
             value={Math.min(playbackPositionMs, playbackDurationMs)}
           />
@@ -332,7 +335,7 @@ export default function LibraryAlbumReader({
             className={styles.turnBtn}
             onClick={() => stepLeaf(-1)}
             disabled={shown <= 0}
-            aria-label="上一页"
+            aria-label={t("上一页", "Previous page")}
           >
             <CaretLeft aria-hidden="true" />
           </button>
@@ -394,19 +397,19 @@ export default function LibraryAlbumReader({
             className={styles.turnBtn}
             onClick={() => stepLeaf(1)}
             disabled={shown >= backCover}
-            aria-label="下一页"
+            aria-label={t("下一页", "Next page")}
           >
             <CaretRight aria-hidden="true" />
           </button>
         </div>
       </div>
 
-      <nav className={styles.rail} ref={railRef} aria-label="精装书页导航">
+      <nav className={styles.rail} ref={railRef} aria-label={t("精装书页导航", "Album navigation")}>
         <button
           type="button"
           className={styles.railBoard}
           style={{ background: activeTheme.ink }}
-          aria-label="封面"
+          aria-label={t("封面", "Cover")}
           aria-current={shown === 0 ? "page" : undefined}
           onClick={() => selectLeaf(0)}
         >
@@ -417,7 +420,7 @@ export default function LibraryAlbumReader({
               <BookBookmark weight="duotone" aria-hidden="true" />
             </span>
           )}
-          <span className={styles.railNum}>封面</span>
+          <span className={styles.railNum}>{t("封面", "Cover")}</span>
         </button>
 
         {pages.map((item) => {
@@ -428,7 +431,7 @@ export default function LibraryAlbumReader({
               key={leafNumber}
               type="button"
               className={styles.railPage}
-              aria-label={`第 ${leafNumber} 页`}
+              aria-label={t(`第 ${leafNumber} 页`, `Page ${leafNumber}`)}
               aria-current={active ? "page" : undefined}
               onClick={() => selectLeaf(leafNumber)}
             >
@@ -448,14 +451,14 @@ export default function LibraryAlbumReader({
           type="button"
           className={styles.railBoard}
           style={{ background: activeTheme.ink }}
-          aria-label="封底"
+          aria-label={t("封底", "Back")}
           aria-current={shown === backCover ? "page" : undefined}
           onClick={() => selectLeaf(backCover)}
         >
           <span className={styles.railIcon}>
             <Sparkle weight="duotone" aria-hidden="true" />
           </span>
-          <span className={styles.railNum}>封底</span>
+          <span className={styles.railNum}>{t("封底", "Back")}</span>
         </button>
       </nav>
     </div>

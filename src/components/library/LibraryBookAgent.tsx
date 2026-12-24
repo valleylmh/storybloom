@@ -1225,6 +1225,7 @@ export default function LibraryBookAgent({
                                 “{turn.createSuggestion.prompt}”
                               </p>
                               <a
+                                data-agent-create=""
                                 href={turn.createSuggestion.href}
                                 className={styles.createCtaLink}
                                 onClick={() => setOpen(false)}

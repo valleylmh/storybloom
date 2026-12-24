@@ -1,19 +1,25 @@
 "use client";
 
+import { useLocale } from "@/components/i18n/LocaleProvider";
+
 import { useEffect, useState } from "react";
 import LibraryDetailBackLink from "@/components/library/LibraryDetailBackLink";
 
 export default function LibraryBookStickyTitle({
-  title,
+  title: zhTitle,
+  englishTitle,
   titleId,
   fallbackHref,
   fallbackLabel,
 }: {
   title: string;
+  englishTitle?: string;
   titleId: string;
   fallbackHref: string;
   fallbackLabel: string;
 }) {
+  const { isEn, t } = useLocale();
+  const title = isEn && englishTitle || zhTitle;
   const [visible, setVisible] = useState(false);
 
   useEffect(() => {
@@ -35,7 +41,7 @@ export default function LibraryBookStickyTitle({
 
   return (
     <div className="library-book-sticky-title">
-      <nav className="library-book-sticky-title-inner" aria-label="当前绘本">
+      <nav className="library-book-sticky-title-inner" aria-label={t("当前绘本", "Current book")}>
         <LibraryDetailBackLink
           fallbackHref={fallbackHref}
           fallbackLabel={fallbackLabel}

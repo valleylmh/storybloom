@@ -1,0 +1,71 @@
+{
+  "name": "storybloom-studio",
+  "main": "worker.ts",
+  "compatibility_date": "2026-05-01",
+  "compatibility_flags": [
+    "nodejs_compat",
+    "nodejs_compat_populate_process_env",
+    "global_fetch_strictly_public"
+  ],
+  "workers_dev": false,
+  "preview_urls": false,
+  "minify": true,
+  "alias": {
+    "@/lib/library/book-agent-index": "./agent-index.generated.js",
+    "server-only": "./empty.ts",
+    "next/server": "./next.ts",
+    "sharp": "./images.ts"
+  },
+  "define": {
+    "process.env.NODE_ENV": "'production'"
+  },
+  "assets": {
+    "directory": "./dist",
+    "binding": "ASSETS",
+    "html_handling": "none",
+    "not_found_handling": "none",
+    "run_worker_first": true
+  },
+  "services": [
+    {
+      "binding": "READING",
+      "service": "storybloom-reading"
+    }
+  ],
+  "images": {
+    "binding": "IMAGES"
+  },
+  "queues": {
+    "producers": [
+      {
+        "binding": "JOBS",
+        "queue": "sb-generation"
+      }
+    ],
+    "consumers": [
+      {
+        "queue": "sb-generation",
+        "max_batch_size": 1,
+        "max_batch_timeout": 1,
+        "max_retries": 2,
+        "max_concurrency": 4
+      }
+    ]
+  },
+  "vars": {
+    "LIBRARY_AGENT_PROVIDER": "magpie",
+    "LIBRARY_AGENT_MODEL": "auto/deepseek-v4.1-flash",
+    "STUDIO_MODE": "production",
+    "STORYBLOOM_WORKER_ASSETS": "1",
+    "NEXT_PUBLIC_STORY_IMAGE_CONCURRENCY": "4",
+    "STORYBLOOM_PRODUCTION_JOBS_ENABLED": "1",
+    "GENERATION_WORKER_CLAIM_LIMIT": "1",
+    "VERCEL_ENV": "production",
+    "NEXT_PUBLIC_APP_URL": "https://storybloom.valleylmh.vip"
+  },
+  "triggers": {
+    "crons": [
+      "*/5 * * * *"
+    ]
+  }
+}

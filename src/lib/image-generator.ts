@@ -756,6 +756,15 @@ async function getCharacterReferenceImage(referenceId?: string) {
     return null;
   }
 
+  if (process.env.STORYBLOOM_WORKER_ASSETS === "1") {
+    const binding = (await import("../../cloudflare/studio/runtime")).assets.getStore();
+    if (!binding) throw new GenerationProviderError("configuration");
+    const response = await binding.fetch(new Request("https://storybloom.valleylmh.vip/characters/" + fileName));
+    if (!response.ok || !response.headers.get("content-type")?.startsWith("image/")) {
+      throw new GenerationProviderError("not_found");
+    }
+    return "data:image/png;base64," + Buffer.from(await response.arrayBuffer()).toString("base64");
+  }
   const imagePath = path.join(process.cwd(), "public", "characters", fileName);
   const bytes = await fs.readFile(imagePath);
   return `data:image/png;base64,${bytes.toString("base64")}`;
