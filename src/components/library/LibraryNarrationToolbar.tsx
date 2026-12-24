@@ -187,6 +187,8 @@ export default function LibraryNarrationToolbar({
       positionMs: initialPositionMs,
     }),
   );
+  const albumPlayback = useRef(albumSettings?.playback);
+  albumPlayback.current = albumSettings?.playback;
   const stateRef = useRef(state);
   stateRef.current = state;
   const currentPageIndexRef = useRef(currentPageIndex);
@@ -582,7 +584,20 @@ export default function LibraryNarrationToolbar({
             previousPageIndexRef.current = nextPageIndex;
             dispatch({ type: "PAGE_ENDED", nextPageIndex });
             onPageIndexChange(nextPageIndex);
-            playResolvedCloudPageRef.current(runId, nextPageIndex, mode, next, 0, narration, signal);
+            const play = () => {
+              if (!signal.aborted && runRef.current === runId) {
+                playResolvedCloudPageRef.current(runId, nextPageIndex, mode, next, 0, narration, signal);
+              }
+            };
+            const turn = albumPlayback.current?.wait(nextPageIndex + 1, signal);
+            if (!turn) play();
+            else void turn.then(ok => {
+              if (ok) play();
+              else if (!signal.aborted && runRef.current === runId) {
+                cancelCurrentSession();
+                dispatch({ type: "STOPPED" });
+              }
+            });
           };
           // Chain synchronously when ready, or join a still-running prefetch.
           const next = narration.ready(nextPageIndex);

@@ -7,6 +7,7 @@ import {
   CaretRight,
   Sparkle,
 } from "@phosphor-icons/react";
+import { createAlbumPlayback, type AlbumPlayback } from "@/lib/reader/album-playback";
 import { AlbumPage } from "@/components/book/AlbumPage";
 import type { BrowserNarrationMode } from "@/lib/browser-narration";
 import {
@@ -22,6 +23,7 @@ import type { StoryPage } from "@/types";
 import styles from "./LibraryAlbumReader.module.css";
 
 export type LibraryAlbumSettings = {
+  playback: AlbumPlayback;
   theme: PaperTheme;
   onThemeChange: (theme: PaperTheme) => void;
   allImagesReady: boolean;
@@ -141,9 +143,11 @@ export function useLibraryAlbumControls({
       });
   }, [album, allImagesReady, en, pdfPage]);
 
+  const [playback] = useState(createAlbumPlayback);
   const settings = useMemo<LibraryAlbumSettings>(
     () => ({
       theme,
+      playback,
       onThemeChange: setTheme,
       allImagesReady,
       pdfPage,
@@ -151,7 +155,7 @@ export function useLibraryAlbumControls({
       pdfError,
       onExportPdf,
     }),
-    [allImagesReady, onExportPdf, pdfError, pdfPage, theme, totalOpenings],
+    [allImagesReady, onExportPdf, pdfError, pdfPage, theme, totalOpenings, playback],
   );
 
   return {
@@ -235,6 +239,10 @@ export default function LibraryAlbumReader({
 
   const shown = board !== null ? board : pageIndex + 1;
   const isBoard = board !== null;
+  const playback = activeController.settings.playback;
+  useEffect(() => {
+    if (playbackActive && !isBoard) playback.prepare?.(shown + 1);
+  }, [playbackActive, isBoard, shown, playback]);
 
   const selectLeaf = useCallback(
     (nextLeaf: number) => {
@@ -353,6 +361,7 @@ export default function LibraryAlbumReader({
           >
             <AlbumPage
               key={`album-${title}`}
+              playback={activeController.settings.playback}
               book={album}
               n={shown}
               en={en}

@@ -17,6 +17,7 @@ import {
 } from "@/lib/workbench-client";
 import styles from "./StoryWorkbench.module.css";
 import StudioDialog from "./StudioDialog";
+import { createAlbumPlayback } from "@/lib/reader/album-playback";
 import StudioVoice from "./StudioVoice";
 import AlbumStudio, { pageName } from "./AlbumStudio";
 import { AlbumPortrait } from "./AlbumPortrait";
@@ -76,6 +77,7 @@ export default function StoryWorkbench({
   latest.current = book;
   const [tool, setTool] = useState<"text" | "ai" | "cover" | "back" | "design" | null>(null);
   const [kind, setKind] = useState<"rewrite" | "redraw">("redraw");
+  const [playback] = useState(createAlbumPlayback);
   const [reading, setReading] = useState(false);
   const [initialLanguage, setInitialLanguage] = useState<CopyLanguage>();
   const totalPages =
@@ -380,7 +382,7 @@ export default function StoryWorkbench({
           if (Math.abs(dx) > 64 && Math.abs(dx) > Math.abs(dy)*2) stepPage(dx < 0 ? 1 : -1);
         }}>
           {editionBook && (reading || isBoard || (page && hasImage)) ? <>
-            <AlbumPage key="book-stage" book={editionBook} n={shown} en={en} animate zoomed={zoom}
+            <AlbumPage playback={playback} key="book-stage" book={editionBook} n={shown} en={en} animate zoomed={zoom}
               onFocusPage={!reading ? p => select(p) : undefined}
               onMove={!reading && !isBoard ? (number,lang,point) => onDesign?.(book!.coverTitle, moveCaption(design,number,lang,point)) : undefined}
               onPick={!reading && !isBoard ? (p,lang) => { select(p); setInitialLanguage(lang); setTool("design"); } : undefined}/>
@@ -437,7 +439,7 @@ export default function StoryWorkbench({
           {reading && !phoneReading && <button className={styles.zoom} onClick={() => setZoom(v => !v)}>{zoom ? t("缩小","Fit") : t("放大","Zoom")}</button>}
           {reading && isBoard ? <button onClick={() => select(1)}>
             <BookOpenText/>{board === 0 ? t("翻开绘本","Open book") : t("再读一遍","Read again")}
-          </button> : <StudioVoice book={book} selected={selected} onSelect={select} en={en} stopKey={stopKey}/>}
+          </button> : <StudioVoice playback={playback} book={book} selected={selected} onSelect={select} en={en} stopKey={stopKey}/>}
         </>}
       </div>}
       {!reading && <nav className={styles.rail} ref={rail} aria-label={t("选择页面","Choose a page")}>
