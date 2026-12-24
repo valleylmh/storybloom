@@ -9,6 +9,7 @@ import {
   type Album, type CaptionPoint, type CopyLanguage,
 } from "@/lib/story-edition";
 import { constrainCaption, drawOpening, EditionFontError, overlaps, type CaptionBox } from "@/lib/story-edition-canvas";
+import type { AlbumPlayback } from "@/lib/reader/album-playback";
 import styles from "./StoryWorkbench.module.css";
 
 type Drag = {
@@ -24,6 +25,7 @@ type Props = {
   n: number;
   en: boolean;
   animate?: boolean;
+  playback?: AlbumPlayback;
   zoomed?: boolean;
   onMove?: (page: number, lang: CaptionBox["language"], point: CaptionPoint) => void;
   onPick?: (page: number, lang: CopyLanguage) => void;
@@ -31,9 +33,15 @@ type Props = {
   onFocusPage?: (page: number) => void;
 };
 
-function useIllustration(src: string | undefined, retry: number) {
+function useIllustration(src: string | undefined, retry: number, skip: () => boolean) {
   const source = useRef<Promise<CanvasImage>>();
+  const isPrepared = useRef(skip);
+  isPrepared.current = skip;
   useEffect(() => {
+    if (isPrepared.current()) {
+      source.current = undefined;
+      return;
+    }
     const image = src ? createImage(src) : undefined;
     source.current = image;
     return () => { void image?.then(value => value.cleanupObjectUrl?.(), () => undefined); };
@@ -41,11 +49,29 @@ function useIllustration(src: string | undefined, retry: number) {
   return source;
 }
 
+// Only retain one upcoming opening. drawOpening owns and releases its decoded images.
+function prepareOpening(book: Album, pages: number[], en: boolean) {
+  const canvas = document.createElement("canvas");
+  const snapshot = pages.map(n => book.pages[n-1]);
+  const result = drawOpening(canvas, book, pages, en);
+  return {
+    canvas, result,
+    matches(album: Album, group: number[], english: boolean) {
+      return en === english && book.edition === album.edition && book.coverTitle === album.coverTitle &&
+        pages.length === group.length && pages.every((n,i) => {
+          const page = album.pages[n-1], old = snapshot[i];
+          return group[i] === n && page?.zhText === old?.zhText && page?.enText === old?.enText &&
+            getAlbumImage(book,n) === getAlbumImage(album,n);
+        });
+    },
+  };
+}
+
 function centerOf(box: CaptionBox) {
   return { x: (box.x + box.w/2) / box.pageWidth, y: (box.y + box.h/2) / 1000 };
 }
 
-export function AlbumPage({ book, n, en, animate = false, zoomed = false, onMove, onPick, selectedLanguage, onFocusPage }: Props) {
+export function AlbumPage({ book, n, en, playback, animate = false, zoomed = false, onMove, onPick, selectedLanguage, onFocusPage }: Props) {
   const last = useRef<Sheet>();
   const canvas = useRef<HTMLCanvasElement>(null);
   const [problem, setProblem] = useState<{ message: string; retryable: boolean } | null>(null);
@@ -69,8 +95,11 @@ export function AlbumPage({ book, n, en, animate = false, zoomed = false, onMove
   const a = book.pages[first-1], b = book.pages[second-1];
   const src = getAlbumImage(book,first);
   const src2 = second ? getAlbumImage(book,second) : undefined;
-  const left = useIllustration(src,retry);
-  const right = useIllustration(src2,retry);
+  const ahead = useRef<ReturnType<typeof prepareOpening>>();
+  const warmed = () => !!playback && !draft &&
+    !!ahead.current?.matches(book,second ? [first,second] : [first],en);
+  const left = useIllustration(src,retry,warmed);
+  const right = useIllustration(src2,retry,warmed);
   const totalPages = book.pages.length;
   const backCover = totalPages + 1;
   const isCoverBoard = !second && (first === 0 || first === backCover);
@@ -81,19 +110,45 @@ export function AlbumPage({ book, n, en, animate = false, zoomed = false, onMove
   const current = useRef(book);
   current.current = book;
 
+  useEffect(() => {
+    if (!playback) return;
+    playback.prepare = page => {
+      const album = current.current;
+      if (page > album.pages.length) return;
+      const group = openingFor(album.edition,page);
+      if (group[0] === first || group.some(n => !getAlbumImage(album,n)) ||
+          ahead.current?.matches(album,group,en)) return;
+      const prepared = prepareOpening(album,group,en);
+      ahead.current = prepared;
+      void prepared.result.catch(() => {
+        if (ahead.current === prepared) ahead.current = undefined;
+      });
+    };
+  }, [playback,first,en]);
+  useEffect(() => () => { playback?.detach(); }, [playback]);
+
   useEffect(() => () => { cancelAnimationFrame(dragFrame.current); }, []);
   useEffect(() => {
     let ignore = false, frame = 0;
     setProblem(null);
-    const timer = window.setTimeout(() => setLoading(true), 220);
+    const group = second ? [first,second] : [first];
+    playback?.showing([]);
+    // The voice controls already show preparation during a continuous turn.
+    // Keep the old spread visible without a second spinner for short waits.
+    const automatic = group.some(page => playback?.waitingFor(page));
+    setLoading(false);
+    const timer = window.setTimeout(() => setLoading(true), automatic ? 1500 : 220);
     const target = canvas.current!;
     const ctx = target.getContext("2d")!;
     void Promise.all([left.current,right.current]).then(async images => {
       if (ignore) return;
-      const buffer = document.createElement("canvas");
+      const cached = ahead.current;
+      const prepared = playback && !draft && cached?.matches(current.current,group,en) ? cached : undefined;
+      ahead.current = undefined;
+      const buffer = prepared?.canvas ?? document.createElement("canvas");
       const original = current.current;
       const album = draft ? { ...original, edition: moveCaption(original.edition,draft.box.page,draft.box.language,draft.point) } : original;
-      const result = await drawOpening(buffer,album,second ? [first,second] : [first],en,images);
+      const result = await (prepared?.result ?? drawOpening(buffer,album,group,en,images));
       if (ignore) return;
       const next = { canvas: buffer, n: first, boardColor: paperThemes[album.edition.theme].ink, totalPages };
       const previous = last.current;
@@ -112,9 +167,11 @@ export function AlbumPage({ book, n, en, animate = false, zoomed = false, onMove
         else ctx.drawImage(buffer,0,0);
         target.dataset.turn = "rest";
         setTurning(false);
+        playback?.showing(group);
       } else {
         const start = performance.now();
-        const duration = first === 0 || first === backCover || previous.n === 0 || previous.n === backCover ? 780 : 670;
+        const boardTurn = first === 0 || first === backCover || previous.n === 0 || previous.n === backCover;
+        const duration = boardTurn ? 780 : automatic ? 360 : 670;
         target.dataset.turn = previous.n < first ? "forward" : "reverse";
         setTurning(true);
         const tick = (time: number) => {
@@ -122,7 +179,7 @@ export function AlbumPage({ book, n, en, animate = false, zoomed = false, onMove
           const progress = Math.min(1, Math.max(0, (time-start)/duration));
           drawTurn(ctx,previous,next,progress);
           if (progress < 1) frame = requestAnimationFrame(tick);
-          else { target.dataset.turn = "rest"; setTurning(false); }
+          else { target.dataset.turn = "rest"; setTurning(false); playback?.showing(group); }
         };
         frame = requestAnimationFrame(tick);
       }
@@ -134,6 +191,7 @@ export function AlbumPage({ book, n, en, animate = false, zoomed = false, onMove
     }).catch(error => {
       if (ignore) return;
       setTurning(false);
+      playback?.showing(group,false);
       setBoxes([]);
       ctx.clearRect(0,0,width,height);
       setProblem({
@@ -147,7 +205,7 @@ export function AlbumPage({ book, n, en, animate = false, zoomed = false, onMove
     });
     return () => { ignore = true; window.clearTimeout(timer); cancelAnimationFrame(frame); };
   }, [first,second,en,animate,book.coverTitle,book.edition,a?.zhText,a?.enText,b?.zhText,b?.enText,
-    src,src2,left,right,retry,draft,width,height,x0]);
+    src,src2,left,right,retry,draft,width,height,x0,playback,totalPages,backCover]);
 
   function startDrag(event: PointerEvent<HTMLButtonElement>, box: CaptionBox) {
     if (!event.isPrimary || event.button !== 0 || turning || !canvas.current) return;

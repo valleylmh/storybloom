@@ -20,6 +20,7 @@ import type { FamilyVoiceOption } from "@/lib/family-voice-client";
 import { createPageNarration, defaultNarrationMode, PageAudioError } from "@/lib/reader/page-narration";
 import { useTrialVoice } from "@/lib/trial-voice-client";
 import type { GenerateResponse } from "@/types";
+import type { AlbumPlayback } from "@/lib/reader/album-playback";
 import StudioDialog from "./StudioDialog";
 import TrialVoiceDialog from "./TrialVoiceDialog";
 import styles from "./StoryWorkbench.module.css";
@@ -28,8 +29,8 @@ type Mode = "zh" | "en" | "zh-en";
 type State = "idle" | "loading" | "playing" | "paused";
 type VoiceSource = "narrator" | "trial" | "family";
 
-export default function StudioVoice({ book, selected, onSelect, en, stopKey }: {
-  book: GenerateResponse; selected: number; onSelect: (page: number) => void; en: boolean; stopKey: number;
+export default function StudioVoice({ book, playback, selected, onSelect, en, stopKey }: {
+  playback: AlbumPlayback; book: GenerateResponse; selected: number; onSelect: (page: number) => void; en: boolean; stopKey: number;
 }) {
   const t = useCallback((zh: string, english: string) => (en ? english : zh), [en]);
   const { session } = useAuth();
@@ -164,6 +165,14 @@ export default function StudioVoice({ book, selected, onSelect, en, stopKey }: {
       try {
         const data = narration.ready(index) ?? await narration.request(index);
         if (run.signal.aborted) return;
+        const page = book.pages[index];
+        const turn = page.imageStatus === "complete" && page.imageUrl && playback.prepare
+          ? playback.wait(n,run.signal) : undefined;
+        if (turn && !(await turn)) {
+          if (!run.signal.aborted) stop();
+          return;
+        }
+        if (run.signal.aborted) return;
         player.src = data.audioUrl;
         player.playbackRate = rate;
         player.onerror = () => {
@@ -172,7 +181,10 @@ export default function StudioVoice({ book, selected, onSelect, en, stopKey }: {
           fail(t("音频加载失败，请重试。", "Audio failed to load. Please retry."), Boolean(voice));
         };
         player.onplaying = () => {
-          if (continuous && !run.signal.aborted) narration.ahead(index);
+          if (continuous && !run.signal.aborted) {
+            narration.ahead(index);
+            playback.prepare?.(n + 1);
+          }
         };
         player.onended = () => {
           if (run.signal.aborted) return;
