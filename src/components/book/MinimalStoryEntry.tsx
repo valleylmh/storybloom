@@ -1,5 +1,6 @@
 "use client";
 
+import { startGenerationClick } from "@/lib/story-generation-analytics";
 import Script from "next/script";
 import Link from "next/link";
 import { FormEvent, useEffect, useRef, useState } from "react";
@@ -115,7 +116,7 @@ interface Props {
   initialGrowthEnabled?: boolean;
   initialGrowthVersion?: GrowthVersionCreationPreset;
   homeHero?: boolean;
-  onSubmit: (data: Record<string, unknown>) => Promise<void> | void;
+  onSubmit: (data: Record<string, unknown>, generationId?: string) => Promise<void> | void;
 }
 
 type FamilyChoice = {
@@ -488,8 +489,23 @@ export default function MinimalStoryEntry({
   initialGrowthEnabled = false,
   initialGrowthVersion,
   homeHero = false,
-  onSubmit,
+  onSubmit: submitGeneration,
 }: Props) {
+  // One form activation can open a cast dialog before the actual request.
+  const clickId = useRef<string | undefined>(undefined);
+  const sending = useRef(false);
+  async function onSubmit(data: Record<string, unknown>) {
+    if (sending.current) return;
+    sending.current = true;
+    try {
+      // A restored dialog can be confirmed without a new form activation.
+      await submitGeneration(data, startGenerationClick(clickId));
+    } finally {
+      clickId.current = undefined;
+      sending.current = false;
+    }
+  }
+
   const text = COPY[locale];
   const initialGrowthDraft = initialGrowthVersion?.draft;
   const creatingGrowthVersion = Boolean(initialGrowthVersion);
@@ -1404,6 +1420,7 @@ export default function MinimalStoryEntry({
       return;
     }
 
+    startGenerationClick(clickId);
     setIdentityError("");
     setSubmitting(true);
     setMessage(null);
@@ -1601,6 +1618,7 @@ export default function MinimalStoryEntry({
 
   async function handleGenerate(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    if (submitting || identityOpen || sending.current) return;
     const storyIdea = idea.trim();
     if (!storyIdea) {
       setMessage(text.empty);
@@ -1612,6 +1630,7 @@ export default function MinimalStoryEntry({
     }
     if (remainingFreeGenerations <= 0) return;
     if (homeHero) {
+      startGenerationClick(clickId);
       const analysis = analyzeStoryProtagonist(storyIdea, locale);
       const match = matchStoryProtagonist(analysis, familyChoices);
       if (match.status === "matched") {
@@ -1644,6 +1663,7 @@ export default function MinimalStoryEntry({
       return;
     }
 
+    startGenerationClick(clickId);
     const explicitlySelectedChild = familyChoices.find(
       (choice) =>
         selectedFamilyIds.includes(choice.id) && isChildRelationship(choice.relationship),
@@ -2557,7 +2577,7 @@ export default function MinimalStoryEntry({
               window.turnstile.reset(widgetIdRef.current);
             }
           }}
-          onClose={() => setIdentityOpen(false)}
+          onClose={() => { clickId.current = undefined; setIdentityOpen(false); }}
           onLoginClick={(event) =>
             openLoginModalFromLink(event, openLoginModal, {
               locale,

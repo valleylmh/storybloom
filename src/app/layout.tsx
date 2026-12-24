@@ -62,7 +62,9 @@ export default function RootLayout({
           data-site="s_8n1jdg5d"
           data-scroll-depth
           data-outbound-links
-          src="https://a7s.ai/js/a7s-quality.js"
+          data-url-privacy="standard"
+          referrerPolicy="no-referrer"
+          src="https://a7s.ai/js/a7s-quality-privacy.js"
         />
       </head>
       <body data-clarity-mask="true">
