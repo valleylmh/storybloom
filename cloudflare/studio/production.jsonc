@@ -1,5 +1,5 @@
 {
-  "name": "storybloom-studio",
+  "name": "storybloom",
   "main": "worker.ts",
   "compatibility_date": "2026-05-01",
   "compatibility_flags": [
@@ -24,14 +24,19 @@
     "binding": "ASSETS",
     "html_handling": "none",
     "not_found_handling": "none",
-    "run_worker_first": true
+    "run_worker_first": [
+      "/*",
+      "!/_next/static/*",
+      "!/fonts/*",
+      "!/icons/*",
+      "!/characters/*",
+      "!/downloads/*",
+      "!/gift-books/*",
+      "!/sample-books/*",
+      "!/social/*",
+      "!/support/*"
+    ]
   },
-  "services": [
-    {
-      "binding": "READING",
-      "service": "storybloom-reading"
-    }
-  ],
   "images": {
     "binding": "IMAGES"
   },
@@ -39,12 +44,12 @@
     "producers": [
       {
         "binding": "JOBS",
-        "queue": "sb-generation"
+        "queue": "storybloom-jobs"
       }
     ],
     "consumers": [
       {
-        "queue": "sb-generation",
+        "queue": "storybloom-jobs",
         "max_batch_size": 1,
         "max_batch_timeout": 1,
         "max_retries": 2,
@@ -53,6 +58,7 @@
     ]
   },
   "vars": {
+    "STORY_TEXT_MAGPIE_FALLBACK_MODEL": "auto/deepseek-v4.1-flash",
     "LIBRARY_AGENT_PROVIDER": "magpie",
     "LIBRARY_AGENT_MODEL": "auto/deepseek-v4.1-flash",
     "STUDIO_MODE": "production",
@@ -60,8 +66,7 @@
     "NEXT_PUBLIC_STORY_IMAGE_CONCURRENCY": "4",
     "STORYBLOOM_PRODUCTION_JOBS_ENABLED": "1",
     "GENERATION_WORKER_CLAIM_LIMIT": "1",
-    "VERCEL_ENV": "production",
-    "NEXT_PUBLIC_APP_URL": "https://books.example.org"
+    "VERCEL_ENV": "production"
   },
   "triggers": {
     "crons": [

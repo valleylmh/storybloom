@@ -1,0 +1,82 @@
+name: Deploy StoryBloom
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: storybloom-production
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      NEXT_TELEMETRY_DISABLED: "1"
+      NEXT_PUBLIC_STUDIO_WORKER: "1"
+      NEXT_PUBLIC_STORY_IMAGE_CONCURRENCY: "4"
+      NEXT_PUBLIC_APP_URL: https://storybloom.valleylmh.vip
+      NEXT_PUBLIC_LIBRARY_ASSET_BASE_URL: https://assets.valleylmh.vip
+      NEXT_PUBLIC_TURNSTILE_SITE_KEY: ${{ vars.NEXT_PUBLIC_TURNSTILE_SITE_KEY }}
+      NEXT_PUBLIC_SUPABASE_ANON_KEY: ${{ vars.NEXT_PUBLIC_SUPABASE_ANON_KEY }}
+      NEXT_PUBLIC_SUPABASE_URL: ${{ vars.NEXT_PUBLIC_SUPABASE_URL }}
+      NEXT_PUBLIC_TAWK_PROPERTY_ID: ${{ vars.NEXT_PUBLIC_TAWK_PROPERTY_ID }}
+      NEXT_PUBLIC_TAWK_WIDGET_ID: ${{ vars.NEXT_PUBLIC_TAWK_WIDGET_ID }}
+      NEXT_PUBLIC_FAMILY_VOICE_CLONING_ENABLED: ${{ vars.NEXT_PUBLIC_FAMILY_VOICE_CLONING_ENABLED }}
+      NEXT_PUBLIC_FREE_GENERATION_DAILY_LIMIT: ${{ vars.NEXT_PUBLIC_FREE_GENERATION_DAILY_LIMIT }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22.22.3
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 11.17.0
+      - run: pnpm install --frozen-lockfile
+      - name: Build and verify the unified Worker
+        run: |
+          : "${NEXT_PUBLIC_SUPABASE_URL:?}" "${NEXT_PUBLIC_SUPABASE_ANON_KEY:?}" "${NEXT_PUBLIC_TURNSTILE_SITE_KEY:?}"
+          pnpm exec tsc -p cloudflare/studio/tsconfig.json
+          pnpm build
+          node cloudflare/studio/package.mjs
+      - name: Check main before publishing
+        id: revision
+        run: |
+          remote=$(git ls-remote --exit-code origin refs/heads/main | cut -f1)
+          if [[ "$remote" == "$GITHUB_SHA" ]]; then
+            echo "current=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "::notice::Skipped superseded revision $GITHUB_SHA"
+          fi
+      - name: Deploy storybloom
+        if: steps.revision.outputs.current == 'true'
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: |
+          pnpm exec wrangler deploy -c cloudflare/studio/production.jsonc --keep-vars \
+            --var "NEXT_PUBLIC_APP_URL:$NEXT_PUBLIC_APP_URL" \
+            --var "NEXT_PUBLIC_LIBRARY_ASSET_BASE_URL:$NEXT_PUBLIC_LIBRARY_ASSET_BASE_URL" \
+            --message "StoryBloom $GITHUB_SHA"
+      - name: Verify production build and catalog
+        if: steps.revision.outputs.current == 'true'
+        run: |
+          build=$(cat .next/BUILD_ID)
+          test -n "$build"
+          for attempt in {1..10}; do
+            if curl -fsS --max-time 20 "$NEXT_PUBLIC_APP_URL/?release=$GITHUB_SHA" -o /tmp/home.html &&
+               grep -Fq "$build" /tmp/home.html &&
+               curl -fsS --max-time 20 "$NEXT_PUBLIC_APP_URL/api/library/catalog" -o /tmp/catalog.json &&
+               cmp -s /tmp/catalog.json cloudflare/studio/dist/api/library/catalog &&
+               curl -fsS --max-time 20 "$NEXT_PUBLIC_APP_URL/_next/static/$build/_buildManifest.js" -o /tmp/manifest.js &&
+               cmp -s /tmp/manifest.js ".next/static/$build/_buildManifest.js"; then
+              exit 0
+            fi
+            sleep 10
+          done
+          exit 1

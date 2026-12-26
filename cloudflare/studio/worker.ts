@@ -3,7 +3,7 @@ import * as character from "../../src/app/api/family/characters/[id]/generate/ro
 import { NextRequest } from "next/server";
 import { timingSafeEqual } from "node:crypto";
 import { Buffer } from "node:buffer";
-import reading from "../reading/worker";
+import reading from "./static";
 import { runGenerationWorker } from "../../src/lib/generation-worker";
 import * as generate from "../../src/app/api/generate/route";
 import * as illustration from "../../src/app/api/illustration/route";
@@ -24,7 +24,7 @@ type Bindings = Parameters<typeof reading.fetch>[1] & {
   JOBS: {send(body: string, options?:{delaySeconds:number}):Promise<void>};
   STUDIO_PREVIEW_KEY?: string;
   STUDIO_MODE: "preview" | "production";
-  READING: {fetch(request:Request):Promise<Response>};
+  PREVIEW_HOST?: string;
 };
 const routes = new Map<string,object>([
   ["/api/generate",generate], ["/api/illustration",illustration], ["/api/audio",audio],
@@ -36,9 +36,9 @@ const routes = new Map<string,object>([
 ]);
 
 function previewAllowed(request:Request,env:Bindings) {
-  const origin = new URL(request.url).origin;
-  if (env.STUDIO_MODE === "production") return origin === env.NEXT_PUBLIC_APP_URL;
-  if (env.STUDIO_MODE !== "preview" || origin !== env.NEXT_PUBLIC_APP_URL) return false;
+  const hostname = new URL(request.url).hostname;
+  if (env.STUDIO_MODE === "production") return new URL(request.url).origin === env.NEXT_PUBLIC_APP_URL;
+  if (env.STUDIO_MODE !== "preview" || hostname !== env.PREVIEW_HOST) return false;
   // The catalog client explicitly omits credentials. Only these public GETs are anonymous.
   if (request.method === "GET" && /^\/api\/library\/(reading-)?catalog$/.test(new URL(request.url).pathname)) return true;
   const key=env.STUDIO_PREVIEW_KEY;
@@ -49,16 +49,6 @@ function previewAllowed(request:Request,env:Bindings) {
 async function dispatch(request:Request,env:Bindings) {
   const url=new URL(request.url), path=url.pathname;
   if (!path.startsWith("/api/") || /^\/api\/library\/(reading-)?catalog$/.test(path)) {
-    // The original reading Worker owns every library page and its assets.
-    // Public-only requests are forwarded without cookies or authorization.
-    const shared = () => {
-      const headers = new Headers();
-      for (const key of ["rsc","range","if-none-match","if-modified-since","next-router-prefetch"]) {
-        const value = request.headers.get(key);
-        if (value) headers.set(key,value);
-      }
-      return env.READING.fetch(new Request(request.url,{method:request.method,headers}));
-    };
     if (!["GET","HEAD"].includes(request.method)) return new Response(null,{status:405});
     if (path === "/me/growth" || path === "/growth") {
       url.pathname = "/me";
@@ -70,11 +60,7 @@ async function dispatch(request:Request,env:Bindings) {
       url.searchParams.set("book",oldBook[1]);
       return Response.redirect(url.href,302);
     }
-    if (/^\/(en\/)?library(\/|$)/.test(path) || /^\/(?:en\/)?(?:about|skill|gifts|privacy|install|child-family-data)(?:\/|$)/.test(path) ||
-        /^\/(?:robots\.txt|sitemap\.xml|llms(?:-full)?\.txt|gift-books\/.*)$/.test(path)) return shared();
-    const result = await reading.fetch(request,env);
-    if(result.status===404 && path.startsWith("/_next/static/")) return shared();
-    return result;
+    return reading.fetch(request,env);
   }
   if (request.headers.has("origin") && request.headers.get("origin")!==url.origin &&
       !["GET","HEAD"].includes(request.method)) return new Response(null,{status:403});
@@ -94,7 +80,8 @@ async function dispatch(request:Request,env:Bindings) {
     // Redis owns the durable job. Queue messages only wake a single claimant.
     await env.JOBS.send("wake").catch(()=>console.warn("generation wake deferred"));
   }
-  response.headers.set("Cache-Control","private, no-store");
+  // Private images must revalidate with the owner check on every reuse.
+  if (mod !== asset) response.headers.set("Cache-Control","private, no-store");
   return response;
 }
 export default {
