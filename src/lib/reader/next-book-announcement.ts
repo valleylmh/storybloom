@@ -201,6 +201,7 @@ export function prefetchAnnouncementAudio(
 export function speakAnnouncementInForeground(
   book: { title: string; englishTitle?: string },
   mode: BrowserNarrationMode,
+  onFinished: () => void,
 ): () => void {
   if (
     typeof window === "undefined" ||
@@ -209,6 +210,7 @@ export function speakAnnouncementInForeground(
     !("speechSynthesis" in window) ||
     !("SpeechSynthesisUtterance" in window)
   ) {
+    onFinished();
     return () => {};
   }
 
@@ -221,16 +223,30 @@ export function speakAnnouncementInForeground(
     utterance.pitch = 1;
     utterance.voice = pickBrowserVoice(window.speechSynthesis.getVoices(), lang);
     let active = true;
-    utterance.onend = () => {
+    const finish = () => {
+      if (!active) return;
       active = false;
+      clearTimeout(watchdog);
+      onFinished();
     };
-    utterance.onerror = () => {
+    // Some mobile engines never dispatch end/error after losing audio focus.
+    const watchdog = setTimeout(() => {
+      if (!active) return;
       active = false;
-    };
-    window.speechSynthesis.speak(utterance);
+      try { window.speechSynthesis.cancel(); } catch { /* best effort */ }
+      onFinished();
+    }, Math.max(20_000, text.length * 600));
+    utterance.onend = finish;
+    utterance.onerror = finish;
+    try {
+      window.speechSynthesis.speak(utterance);
+    } catch {
+      finish();
+    }
     return () => {
       if (!active) return;
       active = false;
+      clearTimeout(watchdog);
       try {
         window.speechSynthesis.cancel();
       } catch {
@@ -238,6 +254,7 @@ export function speakAnnouncementInForeground(
       }
     };
   } catch {
+    onFinished();
     return () => {};
   }
 }

@@ -34,6 +34,8 @@ export default function LibraryNextBookCountdown({
   const stopCountdownRef = useRef<(() => void) | null>(null);
   const stopSpeechRef = useRef<(() => void) | null>(null);
   const settledRef = useRef(false);
+  const completeRef = useRef(onComplete);
+  useEffect(() => { completeRef.current = onComplete; }, [onComplete]);
 
   const cleanupTimers = () => {
     stopCountdownRef.current?.();
@@ -84,21 +86,27 @@ export default function LibraryNextBookCountdown({
   useEffect(() => {
     cleanupTimers();
     if (announcementPlaying) return;
+    // Keep a minimum cancellation window, but never cut off a long title.
+    let elapsed = false;
+    let finished = false;
+    const advance = () => {
+      if (!elapsed || !finished || settledRef.current) return;
+      settledRef.current = true;
+      cleanupTimers();
+      completeRef.current();
+    };
     stopSpeechRef.current = speakAnnouncementInForeground(
       { title, englishTitle },
       languageMode,
+      () => { finished = true; advance(); },
     );
     stopCountdownRef.current = startNextBookCountdown(setSeconds, () => {
-      if (settledRef.current) return;
-      settledRef.current = true;
-      stopSpeechRef.current?.();
-      stopSpeechRef.current = null;
-      onComplete();
+      elapsed = true;
+      if (!finished) setSeconds(0);
+      advance();
     });
-    return () => {
-      cleanupTimers();
-    };
-  }, [announcementPlaying, englishTitle, languageMode, onComplete, title]);
+    return cleanupTimers;
+  }, [announcementPlaying, englishTitle, languageMode, title]);
 
   return (
     <dialog
@@ -114,7 +122,7 @@ export default function LibraryNextBookCountdown({
       <p className="library-next-book-kicker">{t("即将播放下一本故事", "Up next")}</p>
       <h2 id="library-next-book-title">{isEn && englishTitle || title}</h2>
       <p id="library-next-book-countdown" className="library-next-book-countdown" role="status" aria-atomic="true">
-        {announcementPlaying ? (
+        {announcementPlaying || seconds === 0 ? (
           <>
             <strong className="library-next-book-speaking" aria-hidden="true">
               <SpeakerHigh weight="fill" />
