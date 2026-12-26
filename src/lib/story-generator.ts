@@ -1297,6 +1297,8 @@ function normalizeStoryPages(input: StoryInput, pages: StoryPage[]) {
   const familyCharacters = getFamilyCharacters(input);
   const familyCharacterIds = new Set(familyCharacters.map((character) => character.id));
   const protagonistCharacterId = getStoryProtagonist(input)?.id;
+  // An unsaved lead has a wardrobe key, but no entry in the reference roster.
+  const wardrobeLeadId = protagonistCharacterId ? undefined : `story:${input.childName}`;
   const characterDescription = input.characterDescription?.trim()
     ? `Character identity lock: ${input.characterDescription.trim()}. Keep the same gender presentation, haircut, hair color, face shape, eye style, body proportions, and rendering style across all ${expectedPages} illustrations. Use the written page outfit for clothing.`
     : getMainCharacterDescription(input);
@@ -1307,13 +1309,12 @@ function normalizeStoryPages(input: StoryInput, pages: StoryPage[]) {
       throw new Error("Story page is missing required narration.");
     }
     const castIds = familyCharacters.length > 0 && Array.isArray(page.castIds)
-      ? page.castIds
+      ? page.castIds.filter(id => id !== wardrobeLeadId)
       : [];
     const hasInvalidCastId = castIds.some((id) => !familyCharacterIds.has(id));
     const uniqueCastIds = resolveStoryFamilyCast(input, { ...page, castIds });
     if (
       hasInvalidCastId ||
-      (familyCharacters.length > 0 && uniqueCastIds.length === 0) ||
       (protagonistCharacterId && !uniqueCastIds.includes(protagonistCharacterId))
     ) {
       throw new Error(`Story page ${index + 1} returned invalid castIds`);
@@ -1874,7 +1875,7 @@ ${usesFirstPerson(input) ? '- Keep the first-person pronouns even when the selec
 ${storyBeatMap.map((beat, index) => `  ${index + 1}. ${beat}`).join("\n")}
 - Every illustrationPrompt must describe a concrete storybook scene, not a character portrait.
 ${familyCharacters.length > 0
-  ? "- Every page must include a castIds array. The family character bible is an available roster, not a requirement for everyone to appear. Whenever a saved person appears by name or family role (including 爸爸/Dad/Father, 妈妈/Mom/Mother, and grandparents), reuse that exact saved person's id, appearance, and reference; never substitute a generic invented version of the same relative. castIds must contain at least one id and list only saved people actually visible on that page, including people shown in photos or video calls. A relative only mentioned as absent or missed is not visible. Do not add unused relatives to the plot merely because they are available. Do not invent ids for unsaved people."
+  ? "- Every page must include a castIds array. The family character bible is an available roster, not a requirement for everyone to appear. Whenever a saved person appears by name or family role (including 爸爸/Dad/Father, 妈妈/Mom/Mother, and grandparents), reuse that exact saved person's id, appearance, and reference; never substitute a generic invented version of the same relative. List only exact roster ids for characters visible on this page, including those shown in photos or video calls. Return castIds: [] when none of the listed characters appear. Keep story: identifiers in wardrobe only. A relative only mentioned as absent or missed is not visible. Do not add unused relatives to the plot merely because they are available. Do not invent ids for unsaved people."
   : "- No saved family characters are selected. Every page must return castIds: []. You may depict people required by the story premise, but do not invent saved-family character ids for them."}
 ${protagonistCharacterId ? `- The confirmed protagonist id=${protagonistCharacterId} must appear in castIds on every page.` : ""}
 - Keep illustrationPrompt compact (one sentence, about 35 words): setting, relevant props, visible action and emotion. The server adds the style, shot, composition and no-text constraints.
@@ -1890,7 +1891,7 @@ Write coverTitle first, then the pages in order. Return only valid JSON:
       "zhText": "string",
       "enText": "string",
       "illustrationPrompt": "string",
-      "castIds": ${JSON.stringify(familyCharacters.length ? [familyCharacters[0].id] : [])},
+      "castIds": ${JSON.stringify(protagonistCharacterId ? [protagonistCharacterId] : [])},
       "wardrobe": [{"characterId": ${JSON.stringify(protagonistCharacterId || "story:" + input.childName)}, "outfit": "base garments, colors and pattern", "outerLayer": "outer layer or none", "footwear": "footwear or bare feet"}]
     }
   ]

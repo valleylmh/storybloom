@@ -595,6 +595,41 @@ describe("custom story generation", () => {
     expect(body.messages[0].content).toContain("Every page must return castIds: []");
   });
 
+  it("keeps a story-only lead separate from optional companions and their outfits", async () => {
+    process.env.STORY_TEXT_PROVIDER = "cpa";
+    process.env.CPA_API_KEY = "{{SECRET_278bxxae}}";
+    process.env.CPA_BASE_URL = "https://relay.example/v1";
+    const pages = createModelPages("aligned").map((page, index) => ({
+      ...page,
+      castIds: index === 0 ? ["story:童童", "ref-11"] : index === 7 ? ["story:童童"] : [],
+      wardrobe: [{ characterId: "story:童童", outfit: "blue pajamas", footwear: "bare feet" }],
+    }));
+    const send = mockCpaStory("童童的安稳小夜晚", pages);
+    const result = await generateStoryText({
+      ...soloSleepInput,
+      familyCharacters: [{ id: "ref-11", name: "小兔子", relation: "宠物", appearance: "白兔" }],
+    });
+    expect(send).toHaveBeenCalledOnce();
+    expect(result.pages.map(page => page.castIds)).toEqual([["ref-11"], [], [], [], [], [], [], []]);
+    expect(result.pages[7].wardrobe?.some(item => item.characterId === "story:童童")).toBe(true);
+    expect(result.pages[7].illustrationPrompt).not.toContain("id=ref-11");
+    const system = JSON.parse(send.mock.calls[0][1].body).messages[0].content;
+    expect(system).not.toContain("castIds must contain at least one id");
+    expect(system).toContain('"castIds": []');
+  });
+
+  it.each(["story:陌生角色", "unlisted"])("rejects unrecognized companion ID %s", async badId => {
+    process.env.STORY_TEXT_PROVIDER = "cpa";
+    process.env.CPA_API_KEY = "{{SECRET_278bxxae}}";
+    process.env.CPA_BASE_URL = "https://relay.example/v1";
+    mockCpaStory("童童的安稳小夜晚",
+      createModelPages("aligned").map(page => ({ ...page, castIds: ["ref-11", badId] })));
+    await expect(generateStoryText({
+      ...soloSleepInput,
+      familyCharacters: [{ id: "ref-11", name: "小兔子", relation: "宠物", appearance: "白兔" }],
+    })).rejects.toMatchObject({ errorClass: "invalid_response" });
+  });
+
   it("still rejects invented cast ids when saved family characters are selected", async () => {
     process.env.STORY_TEXT_PROVIDER = "bailian";
     process.env.BAILIAN_TOKEN_KEY = "bailian-key";
