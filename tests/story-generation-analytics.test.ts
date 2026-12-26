@@ -19,6 +19,7 @@ beforeEach(() => {
   send.mockReset();
   vi.stubGlobal("window", {
     a7s: send,
+    location: new URL("https://storybloom.test/"),
     localStorage: {
       getItem: (k: string) => store.get(k),
       setItem: (k: string, v: string) => store.set(k, v),
@@ -112,15 +113,15 @@ describe("illustrated story funnel", () => {
     expect(send).toHaveBeenCalledTimes(1);
   });
 
-  it("falls back to memory and isolates analytics failures", async () => {
+  it("stops when a blocked preference store cannot rule out a prior opt-out", async () => {
     vi.resetModules();
     const tracker = await import("@/lib/story-generation-analytics");
-    vi.stubGlobal("window", { a7s: send, get localStorage() { throw Error("blocked"); } });
+    vi.stubGlobal("window", { location: new URL("https://storybloom.test/"), a7s: send, get localStorage() { throw Error("blocked"); } });
     send.mockImplementation(() => { throw Error("offline"); });
     tracker.bindGenerationTask(task, tracker.startGenerationClick({}));
     tracker.bindGeneratedStory(task, storyId);
     await tracker.trackReadyStory(ready);
     await tracker.trackReadyStory(ready);
-    expect(send).toHaveBeenCalledTimes(2);
+    expect(send).not.toHaveBeenCalled();
   });
 });

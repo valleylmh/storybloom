@@ -1,3 +1,4 @@
+import { packagePublicDownloads } from "../public-downloads.mjs";
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -28,6 +29,7 @@ fs.writeFileSync(out+"sitemap.xml",sitemap);
 fs.writeFileSync(out+"robots.txt",fs.readFileSync(app+"/robots.txt.body","utf8").replace(/^Sitemap: .*\/inspiration\/sitemap.xml.*$/gm,""));
 copy(".next/static","_next/static");
 for(const key of ["downloads","fonts","icons","social","gift-books","offline.html","sw.js","support","sample-books","characters"])copy("public/"+key,key);
+packagePublicDownloads(out);
 const catalog=JSON.parse(fs.readFileSync(out+"api/library/catalog","utf8"));
 const books=[...pages].filter(p=>/^\/library\/(?!topics\/)[^/]+\/[^/]+$/.test(p));
 console.log({pages:pages.size,books:books.length,catalog:catalog.length,sitemap:(sitemap.match(/<loc>/g)||[]).length});

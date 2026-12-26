@@ -12,7 +12,7 @@ import {
 } from "@/lib/analytics-consent";
 
 describe("analytics consent boundary", () => {
-  it("defaults to off and re-asks when the consent version is stale", () => {
+  it("distinguishes no stored choice from a stale consent record", () => {
     expect(readAnalyticsConsent({ getItem: () => null })).toBe("undecided");
     expect(
       parseAnalyticsConsent(
@@ -27,7 +27,7 @@ describe("analytics consent boundary", () => {
 
   it("stores an explicit device choice without coupling it to authentication", () => {
     const setItem = vi.fn();
-    const dispatch = vi.fn((_event: Event) => true);
+    const dispatch = vi.fn<(event: Event) => boolean>(() => true);
     const record = writeAnalyticsConsent("granted", {
       storage: { setItem },
       dispatch,
@@ -55,6 +55,10 @@ describe("analytics consent boundary", () => {
 
   it("allows only public content routes and rejects every family-sensitive path", () => {
     for (const path of [
+      "/",
+      "/en",
+      "/skill",
+      "/en/skill",
       "/library",
       "/library/xiyouji/shi-hou-chu-shi",
       "/inspiration",
@@ -64,7 +68,9 @@ describe("analytics consent boundary", () => {
       expect(isPublicAnalyticsPath(path)).toBe(true);
     }
     for (const path of [
-      "/",
+      "/library/reading",
+      "/library/my-books/private",
+      "/en/library/reading",
       "/growth",
       "/me",
       "/me/growth",
@@ -92,6 +98,18 @@ describe("analytics consent boundary", () => {
         "https://storybloom.valleylmh.vip",
       ),
     ).toBe(false);
+  });
+
+  it("distinguishes public landing pages from private views sharing their path", () => {
+    expect(isPublicAnalyticsUrl("/?utm_source=test&utm_campaign=spring")).toBe(true);
+    for (const path of ["/?task=1", "/en?book=2", "/?growthVersion=3", "/#story-creation?idea=private", "/en#story-creation", "/library/my-books/123", "/en/library/my-books/123", "/library/%6dy-books/123", "/s/share"]) {
+      expect(isPublicAnalyticsUrl(path), path).toBe(false);
+    }
+  });
+
+  it("fails closed on unreadable or corrupt preferences", () => {
+    expect(readAnalyticsConsent({ getItem() { throw Error("blocked"); } })).toBe("denied");
+    expect(readAnalyticsConsent({ getItem: () => "{" })).toBe("denied");
   });
 
   it("clears known first-party session-replay cookies when consent is withdrawn", () => {

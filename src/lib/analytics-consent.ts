@@ -11,12 +11,12 @@ export interface AnalyticsConsentRecord {
   updatedAt: string;
 }
 
-const PUBLIC_ANALYTICS_ROUTES = [
-  "/library",
-  "/inspiration",
-  "/privacy",
-  "/child-family-data",
-] as const;
+export const A7S_IGNORE_KEY = "a7s_ignore";
+export const GENERATION_METRICS_KEY = "storybloom:generation-metrics:v1";
+
+// Keep the existing preference key. A fresh browser has no recorded consent.
+// In that state only cookieless analytics on eligible pages are enabled.
+let sessionOptOut = false;
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return Boolean(value) && typeof value === "object" && !Array.isArray(value);
@@ -53,14 +53,14 @@ export function parseAnalyticsConsent(value: string | null) {
 export function readAnalyticsConsent(
   storage: Pick<Storage, "getItem"> | undefined = getBrowserStorage(),
 ): AnalyticsConsentStatus {
-  if (!storage) return "undecided";
+  if (!storage || sessionOptOut) return "denied";
   try {
-    return (
-      parseAnalyticsConsent(storage.getItem(ANALYTICS_CONSENT_STORAGE_KEY))
-        ?.status || "undecided"
-    );
+    const raw = storage.getItem(ANALYTICS_CONSENT_STORAGE_KEY);
+    if (raw == null) return "undecided";
+    return parseAnalyticsConsent(raw)?.status ?? "denied";
   } catch {
-    return "undecided";
+    // Never treat an unreadable opt-out as a first visit.
+    return "denied";
   }
 }
 
@@ -79,11 +79,11 @@ export function writeAnalyticsConsent(
   };
   const storage = options.storage || getBrowserStorage();
   try {
-    storage?.setItem(ANALYTICS_CONSENT_STORAGE_KEY, JSON.stringify(record));
+    if (!storage) throw new Error("Storage unavailable");
+    storage.setItem(ANALYTICS_CONSENT_STORAGE_KEY, JSON.stringify(record));
+    sessionOptOut = false;
   } catch {
-    // The caller can still reflect the current choice in its UI. When local
-    // storage is blocked, analytics stays conservatively off and the visitor
-    // will be asked again on a later page load.
+    if (status === "denied") sessionOptOut = true;
   }
   const dispatch =
     options.dispatch ||
@@ -98,21 +98,62 @@ export function writeAnalyticsConsent(
   return record;
 }
 
+// Also refresh when a tab returns from the browser back/forward cache.
+export function observeAnalyticsPreference(refresh: () => void) {
+  function onStorage(event: StorageEvent) {
+    if (!event.key || event.key === ANALYTICS_CONSENT_STORAGE_KEY || event.key === A7S_IGNORE_KEY) {
+      refresh();
+    }
+  }
+  window.addEventListener(ANALYTICS_CONSENT_EVENT, refresh);
+  window.addEventListener("storage", onStorage);
+  window.addEventListener("pageshow", refresh);
+  return () => {
+    window.removeEventListener(ANALYTICS_CONSENT_EVENT, refresh);
+    window.removeEventListener("storage", onStorage);
+    window.removeEventListener("pageshow", refresh);
+  };
+}
+
+export function isAnalyticsExcluded() {
+  try {
+    return getBrowserStorage()?.getItem(A7S_IGNORE_KEY) === "true";
+  } catch {
+    return true;
+  }
+}
+
+export function analyticsEnabled() {
+  return readAnalyticsConsent() !== "denied" && !isAnalyticsExcluded();
+}
+
+export function isHomePath(pathname: string) {
+  return pathname === "/" || pathname === "/en" || pathname === "/en/";
+}
+
 export function isPublicAnalyticsPath(pathname: string) {
-  const normalized = pathname.startsWith("/") ? pathname : `/${pathname}`;
-  return PUBLIC_ANALYTICS_ROUTES.some(
-    (route) => normalized === route || normalized.startsWith(`${route}/`),
-  );
+  if (isHomePath(pathname)) return true;
+  const path = pathname.replace(/^\/en(?=\/)/, "").replace(/\/$/, "");
+  if (/^\/library\/(reading|my-books)(?:\/|$)/.test(path)) return false;
+  return /^\/library(?:\/[a-z0-9_-]+){0,2}$/.test(path)
+    || /^\/inspiration(?:\/\d{4}-\d{2}-\d{2})?$/.test(path)
+    || /^\/gifts(?:\/[a-z0-9-]+)?$/.test(path)
+    || ["/about", "/skill", "/install", "/privacy", "/child-family-data"].includes(path);
 }
 
 export function isPublicAnalyticsUrl(url: string, expectedOrigin?: string) {
   try {
-    const baseUrl = new URL(expectedOrigin || "https://storybloom.local");
-    const parsedUrl = new URL(url, baseUrl);
-    return (
-      (!expectedOrigin || parsedUrl.origin === baseUrl.origin) &&
-      isPublicAnalyticsPath(parsedUrl.pathname)
-    );
+    const parsed = new URL(url, expectedOrigin || "https://storybloom.local");
+    if (expectedOrigin && parsed.origin !== expectedOrigin) return false;
+    if (!isPublicAnalyticsPath(parsed.pathname)) return false;
+    // The editor, saved story and task recovery views share the landing URL.
+    if (isHomePath(parsed.pathname)) {
+      if (parsed.hash.startsWith("#story-creation")) return false;
+      for (const key of parsed.searchParams.keys()) {
+        if (!/^(utm_[a-z_]+|gclid|fbclid|msclkid|ref|source|lang)$/.test(key)) return false;
+      }
+    }
+    return true;
   } catch {
     return false;
   }

@@ -8,7 +8,6 @@ import LibraryBookAgent, {
   AiBotIcon,
   BOOK_AGENT_OPEN_EVENT,
 } from "@/components/library/LibraryBookAgent";
-import { isEnglishPathname } from "@/lib/i18n/locale";
 
 function isReaderDetail(pathname: string) {
   const parts = pathname.split("/").filter(Boolean);
@@ -30,14 +29,14 @@ export default function FamilyPlatformNav() {
     return null;
   }
 
-  const onEnglishRoute = isEnglishPathname(pathname);
-  if (/^\/(?:en\/)?library(?:\/|$)/.test(pathname)) {
-    return <LibraryBookAgent key={pathname} floatingTrigger />;
-  }
-  if (process.env.NEXT_PUBLIC_READING_ONLY === "1") return null;
+  const inLibrary = /^\/(?:en\/)?library(?:\/|$)/.test(pathname);
 
-  const libraryHref = onEnglishRoute ? "/en/library" : "/library";
-  const createHref = onEnglishRoute ? "/en#story-creation" : "/#story-creation";
+  if (process.env.NEXT_PUBLIC_READING_ONLY === "1") {
+    return inLibrary ? <LibraryBookAgent key={pathname} floatingTrigger /> : null;
+  }
+
+  const libraryHref = isEn ? "/en/library" : "/library";
+  const createHref = isEn ? "/en#story-creation" : "/#story-creation";
 
   const leftItems = [
     {
@@ -113,6 +112,7 @@ export default function FamilyPlatformNav() {
           <span className="family-platform-nav-bot-orb" aria-hidden="true">
             <AiBotIcon size={32} />
           </span>
+          <small>{isEn ? "Finder" : "选书"}</small>
         </button>
 
         {rightItems.map((item) => {
@@ -131,8 +131,9 @@ export default function FamilyPlatformNav() {
         })}
       </nav>
       <LibraryBookAgent
-        floatingTrigger={false}
-        locale={onEnglishRoute ? "en" : undefined}
+        key={pathname}
+        floatingTrigger={inLibrary}
+        locale={isEn ? "en" : undefined}
       />
     </>
   );

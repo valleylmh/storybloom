@@ -53,6 +53,21 @@ describe("A7s server-side AI crawler reporting", () => {
     expect(shouldReportA7sCrawler("/api/generate", "GPTBot/1.2")).toBe(false);
   });
 
+  it("excludes private routes and strips story parameters and referrer paths", async () => {
+    process.env.A7S_SECRET_KEY = "test-only";
+    const fetchSpy = vi.spyOn(globalThis, "fetch").mockResolvedValue(new Response(null, { status: 202 }));
+    const { event, flush } = createFetchEvent();
+    const headers = { "user-agent": "GPTBot/1.2", referer: ORIGIN + "/s/private" };
+    for (const path of ["/login", "/me/books", "/s/private", "/?book=private", "/en?task=private", "/library/my-books/private", "/library/reading"]) {
+      middleware(new NextRequest(ORIGIN + path, { headers }), event);
+    }
+    expect(fetchSpy).not.toHaveBeenCalled();
+    middleware(new NextRequest(ORIGIN + "/library?idea=private", { headers }), event);
+    await flush();
+    expect(fetchSpy).toHaveBeenCalledTimes(1);
+    expect(String(fetchSpy.mock.calls[0][1]?.body)).not.toContain("private");
+  });
+
   it("does not report when A7S_SECRET_KEY is not configured", () => {
     delete process.env.A7S_SECRET_KEY;
     const fetchSpy = vi.spyOn(globalThis, "fetch");

@@ -1,5 +1,6 @@
 "use client";
 
+import { LocaleSwitchLink } from "@/components/i18n/LocalizedText";
 import Link from "@/components/layout/NavigationLink";
 import { useLocale } from "@/components/i18n/LocaleProvider";
 
@@ -80,12 +81,15 @@ export default function Footer() {
                   {english ? group.en : group.zh}
                 </h2>
                 <ul>
-                  {group.links.filter(link => process.env.NEXT_PUBLIC_READING_ONLY !== "1" || !["/#story-creation","/inspiration","/custom"].includes(link.href)).map((link) => (
+                  {group.links.filter(link => {
+                    if (process.env.NEXT_PUBLIC_READING_ONLY === "1" && link.href === "/#story-creation") return false;
+                    const limited = process.env.NEXT_PUBLIC_READING_ONLY === "1" || process.env.NEXT_PUBLIC_STUDIO_WORKER === "1";
+                    return !limited || !["/inspiration", "/custom"].includes(link.href);
+                  }).map((link) => (
                     <li key={link.href}>
                       <Link
                         href={english ? link.enHref ?? link.href : link.href}
-                        // Pages without an English version stay reachable and say so.
-                        hrefLang={english && !link.enHref ? "zh-CN" : undefined}
+                        hrefLang={english ? "en" : "zh-CN"}
                         className="footer-link"
                       >
                         {english ? link.en : link.zh}
@@ -103,18 +107,19 @@ export default function Footer() {
             &copy; {new Date().getFullYear()} StoryBloom
           </span>
           <div className="footer-legal">
-            <Link
+            <LocaleSwitchLink
+              targetLocale={english ? "zh" : "en"}
               href={english ? "/library" : "/en/library"}
               hrefLang={english ? "zh-CN" : "en"}
               className="footer-link"
             >
               {english ? "中文绘本馆" : "English"}
-            </Link>
+            </LocaleSwitchLink>
             {LEGAL_LINKS.map((link) => (
               <Link
                 key={link.href}
                 href={english ? link.enHref ?? link.href : link.href}
-                hrefLang={english && !link.enHref ? "zh-CN" : undefined}
+                hrefLang={english ? "en" : "zh-CN"}
                 className="footer-link"
               >
                 {english ? link.en : link.zh}

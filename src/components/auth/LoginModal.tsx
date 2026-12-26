@@ -1,5 +1,7 @@
 "use client";
 
+import { useLocale } from "@/components/i18n/LocaleProvider";
+
 import { useEffect, useRef } from "react";
 import { usePathname } from "next/navigation";
 import { X } from "@phosphor-icons/react";
@@ -12,7 +14,8 @@ export default function LoginModal() {
   const { loginModal, closeLoginModal } = useAuth();
   const pathname = usePathname();
   const dialogRef = useRef<HTMLDivElement>(null);
-  const resolvedLocale = detectAuthLocale(pathname, loginModal.locale);
+  const { locale: appLocale } = useLocale();
+  const resolvedLocale = detectAuthLocale(pathname, loginModal.locale ?? appLocale);
   const copy = getAuthCopy(resolvedLocale);
 
   useEffect(() => {

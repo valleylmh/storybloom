@@ -17,6 +17,7 @@ import { buildLoginPath } from "@/lib/auth/return-to";
 import styles from "./Account.module.css";
 
 function getPageTitle(pathname: string, isEn: boolean) {
+  if (pathname === "/me/read") return isEn ? "My Books" : "我的绘本";
   if (pathname.startsWith("/me/books")) return isEn ? "My Books" : "我的绘本";
   if (pathname.startsWith("/me/growth")) return isEn ? "Moments" : "成长记录";
   if (pathname.startsWith("/me/characters")) {
@@ -113,7 +114,7 @@ export default function AccountHeader() {
             >
               <SignOut size={15} /> {busy ? t("退出中", "Signing out") : t("退出", "Sign out")}
             </button>
-          ) : !loading ? (
+          ) : !loading && pathname !== "/me/characters" ? (
             <Link
               className={styles.headerButton}
               href={buildLoginPath(pathname)}

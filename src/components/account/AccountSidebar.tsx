@@ -34,7 +34,7 @@ export default function AccountSidebar() {
         <small>{t("我的家庭", "My Family")}</small>
       </Link>
       <nav className={styles.nav} aria-label={t("个人中心导航", "Family account navigation")}>
-        {NAV_ITEMS.map((item) => {
+        {NAV_ITEMS.filter(item => process.env.NEXT_PUBLIC_STUDIO_WORKER !== "1" || item.href !== "/me/inspiration").map((item) => {
           const active = item.exact
             ? pathname === item.href || (item.href === "/me" && pathname.startsWith("/me/growth"))
             : pathname === item.href || pathname.startsWith(`${item.href}/`);

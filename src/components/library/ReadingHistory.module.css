@@ -305,3 +305,13 @@
     font-size: 0.96rem;
   }
 }
+
+@media (max-width: 680px) {
+  .bookGrid:has(> :only-child) { grid-template-columns: minmax(0, 1fr); }
+  .bookGrid > :only-child :global(.library-catalog-card-link) {
+    display: grid; grid-template-columns: 36% minmax(0,1fr); align-items: center; gap: 14px;
+  }
+  .bookGrid > :only-child :global(.library-catalog-card-copy) :is(h3,strong) {
+    white-space: normal; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical;
+  }
+}

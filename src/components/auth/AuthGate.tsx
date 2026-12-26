@@ -34,7 +34,7 @@ export default function AuthGate({
     if (inline) {
       return (
         <section className={className}>
-          <LoginPanel next={next} variant={loginVariant} />
+          <LoginPanel embedded next={next} variant={loginVariant} />
         </section>
       );
     }

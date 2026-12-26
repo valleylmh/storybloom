@@ -1,3 +1,5 @@
+import { isHomePath, isPublicAnalyticsUrl } from "./analytics-consent";
+
 export const A7S_COLLECT_ENDPOINT = "https://a7s.ai/api/collect";
 
 const AUTOMATED_USER_AGENT_RE =
@@ -27,7 +29,7 @@ export function shouldReportA7sCrawler(
   if (!isAutomatedUserAgent(userAgent)) return false;
   if (pathname === "/api" || pathname.startsWith("/api/")) return false;
   if (STATIC_ASSET_PATH_RE.test(pathname)) return false;
-  return true;
+  return ["/robots.txt", "/sitemap.xml", "/llms.txt"].includes(pathname) || isPublicAnalyticsUrl(pathname);
 }
 
 export function extractClientIp(headers: Pick<Headers, "get">): string {
@@ -51,12 +53,19 @@ export function buildA7sCrawlerEvent(
     .trim()
     .slice(0, 256);
 
+  const url = new URL(request.url);
+  let referrer = "";
+  try {
+    const source = new URL(request.headers.get("referer") || "");
+    if (/^https?:$/.test(source.protocol)) referrer = source.origin + "/";
+  } catch { /* No usable referrer. */ }
+
   return {
     t: Math.floor(nowMs / 1000),
-    u: request.url,
+    u: url.origin + url.pathname,
     ua,
     ip: extractClientIp(request.headers),
-    r: request.headers.get("referer") ?? "",
+    r: referrer,
     st: status,
     ...(sa ? { sa } : {}),
   };
@@ -74,15 +83,16 @@ export function reportA7sCrawler(
   const secretKey = (options.secretKey ?? process.env.A7S_SECRET_KEY)?.trim();
   if (!secretKey) return null;
 
-  let pathname: string;
+  let url: URL;
   try {
-    pathname = new URL(request.url).pathname;
+    url = new URL(request.url);
   } catch {
     return null;
   }
 
   const ua = request.headers.get("user-agent") ?? "";
-  if (!shouldReportA7sCrawler(pathname, ua)) return null;
+  if (!shouldReportA7sCrawler(url.pathname, ua)) return null;
+  if (isHomePath(url.pathname) && !isPublicAnalyticsUrl(url.href)) return null;
 
   const fetchImpl = options.fetchImpl ?? fetch;
   const payload = {

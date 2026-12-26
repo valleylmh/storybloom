@@ -1,5 +1,7 @@
 "use client";
 
+import { useLocale } from "@/components/i18n/LocaleProvider";
+
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { ArrowLeft } from "@phosphor-icons/react";
@@ -13,15 +15,18 @@ export default function LoginPanel({
   next = "/",
   variant = "default",
   locale,
+  embedded = false,
   initialMode = "signin",
 }: {
   next?: string;
   variant?: LoginPanelVariant;
   locale?: AuthLocale;
+  embedded?: boolean;
   initialMode?: LoginModalMode;
 }) {
   const pathname = usePathname();
-  const resolvedLocale = detectAuthLocale(pathname, locale);
+  const { locale: appLocale } = useLocale();
+  const resolvedLocale = detectAuthLocale(pathname, locale ?? appLocale);
   const copy = getAuthCopy(resolvedLocale);
   const family = variant === "family";
   const homeHref = resolvedLocale === "en" ? "/en" : "/";
@@ -29,12 +34,16 @@ export default function LoginPanel({
   return (
     <section className="family-login-shell" lang={resolvedLocale === "en" ? "en" : "zh-CN"}>
       <div className="family-login">
-        <Link href={homeHref} className="family-back">
-          <ArrowLeft /> {copy.backHome}
-        </Link>
-        <Link href={homeHref} className="family-login-brand">
-          StoryBloom<span>{family ? copy.brandFamily : copy.brandDefault}</span>
-        </Link>
+        {!embedded && (
+          <>
+            <Link href={homeHref} className="family-back">
+              <ArrowLeft /> {copy.backHome}
+            </Link>
+            <Link href={homeHref} className="family-login-brand">
+              StoryBloom<span>{family ? copy.brandFamily : copy.brandDefault}</span>
+            </Link>
+          </>
+        )}
         <p className="family-kicker">
           {family ? copy.kickerFamily : copy.kickerDefault}
         </p>

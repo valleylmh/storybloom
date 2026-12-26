@@ -498,8 +498,8 @@ export default function AccountSettingsPanel() {
         </h2>
         <p className={styles.lead}>
           {t(
-            "登录后绘本和成长记录自动同步到账号；本地清理用于移除设备缓存。每日灵感邮件仍需单独订阅。",
-            "Signed-in books and moments sync automatically to your account; clearing device data only removes local browser caches. Daily Ideas emails stay opt-in.",
+            "登录后绘本和成长记录自动同步到账号；本地清理用于移除设备缓存。",
+            "Signed-in books and moments sync automatically to your account. Clearing device data only removes local browser caches.",
           )}
         </p>
         <div className={styles.accountStatusBox}>
@@ -606,7 +606,7 @@ export default function AccountSettingsPanel() {
         )}
       </section>
 
-      <section className={styles.card}>
+      {process.env.NEXT_PUBLIC_STUDIO_WORKER !== "1" && <section className={styles.card}>
         <p className={styles.eyebrow}>DAILY INSPIRATION EMAIL</p>
         <h2>{t("每日灵感邮件", "Daily Story Ideas Email")}</h2>
         <p className={styles.lead}>
@@ -638,7 +638,7 @@ export default function AccountSettingsPanel() {
         {newsletterNotice ? (
           <p className={styles[newsletterNotice.tone]}>{newsletterNotice.message}</p>
         ) : null}
-      </section>
+      </section>}
 
       {session ? (
         <section className={styles.card}>

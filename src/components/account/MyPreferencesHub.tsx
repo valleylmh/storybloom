@@ -153,7 +153,7 @@ export default function MyPreferencesHub() {
         </header>
 
         <div className={styles.quickGrid}>
-          {desktopQuickLinks.map((item) => {
+          {desktopQuickLinks.filter(item => process.env.NEXT_PUBLIC_STUDIO_WORKER !== "1" || item.href !== "/me/inspiration").map((item) => {
             const Icon = item.icon;
             return (
               <Link
@@ -257,7 +257,7 @@ export default function MyPreferencesHub() {
           className={styles.mobileListGroup}
           aria-label={t("我的空间", "My Space")}
         >
-          {mobileSpaceRows.map((item) => {
+          {mobileSpaceRows.filter(item => process.env.NEXT_PUBLIC_STUDIO_WORKER !== "1" || item.href !== "/me/inspiration").map((item) => {
             const Icon = item.icon;
             return (
               <Link

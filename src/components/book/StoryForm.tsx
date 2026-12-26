@@ -19,6 +19,9 @@ declare global {
         container: HTMLElement,
         options: {
           sitekey: string;
+          size?: "flexible" | "compact";
+          appearance?: "interaction-only" | "always";
+          language?: string;
           callback: (token: string) => void;
           "expired-callback": () => void;
           "error-callback": () => void;
@@ -433,6 +436,8 @@ export default function StoryForm({
 
     turnstileWidgetIdRef.current = window.turnstile.render(turnstileContainerRef.current, {
       sitekey: TURNSTILE_SITE_KEY,
+      size: turnstileContainerRef.current.clientWidth < 300 ? "compact" : "flexible",
+      language: locale === "zh" ? "zh-cn" : "en",
       callback: (token) => {
         setTurnstileToken(token);
         setTurnstileError(null);

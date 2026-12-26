@@ -1,4 +1,6 @@
 "use client";
+import EnglishGift from "./EnglishGift";
+import { useLocale } from "@/components/i18n/LocaleProvider";
 
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
@@ -39,6 +41,8 @@ export default function IllustratedGift({ book }: { book: IllustratedGiftBook })
     }
   }
 
+  const { isEn } = useLocale();
+  if (isEn) return <EnglishGift slug={book.slug} pages={pages} cover={`/gift-books/${book.slug}/cover.webp`} />;
   return <main className={styles.gift} style={{ backgroundColor: book.background }}>
     <nav className={styles.topbar}><Link href="/gifts" className={styles.brand}>STORYBLOOM <span>礼物绘本</span></Link><button onClick={share}>分享这本礼物 ↗</button></nav>
     {!open ? <section className={styles.hero}>

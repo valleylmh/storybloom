@@ -1,3 +1,10 @@
+@media (max-width: 680px) {
+  :global(body:has(.family-platform-nav)) .triggerWrap,
+  :global(body:has(.family-platform-nav)) .headerSlot {
+    display: none;
+  }
+}
+
 /* Warm terracotta floating Book Finder trigger & slide-over panel */
 
 .triggerWrap {
@@ -854,10 +861,6 @@
   .triggerMainBtn {
     width: 48px;
     height: 48px;
-  }
-
-  :global(body:has(.analytics-consent-banner)) .triggerWrap {
-    visibility: hidden;
   }
 
   .backdrop {

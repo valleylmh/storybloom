@@ -1,5 +1,7 @@
 "use client";
 
+import { useLocale } from "@/components/i18n/LocaleProvider";
+
 import { useState, type CSSProperties } from "react";
 import { ArrowCounterClockwise, Crop, SpinnerGap, X } from "@phosphor-icons/react";
 import {
@@ -32,6 +34,7 @@ export default function CharacterImageCropDialog({
   onClose: () => void;
   onSave: (crop: FamilyImageCrop) => Promise<void>;
 }) {
+  const { t } = useLocale();
   const [crop, setCrop] = useState(() => normalizeFamilyImageCrop(initialCrop));
   const [error, setError] = useState("");
 
@@ -44,7 +47,7 @@ export default function CharacterImageCropDialog({
     try {
       await onSave(crop);
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : "裁剪保存失败，请稍后重试");
+      setError(cause instanceof Error ? cause.message : t("裁剪保存失败，请稍后重试", "Could not save the crop. Try again."));
     }
   }
 
@@ -55,22 +58,22 @@ export default function CharacterImageCropDialog({
         if (event.target === event.currentTarget && !busy) onClose();
       }}
     >
-      <section className="family-dialog family-crop-dialog" aria-label={`裁剪${imageName}`}>
+      <section className="family-dialog family-crop-dialog" aria-label={t(`裁剪${imageName}`, `Crop ${imageName}`)}>
         <button type="button" className="family-close" disabled={busy} onClick={onClose}>
           <X />
         </button>
         <p className="family-kicker">IMAGE CROP</p>
-        <h2>裁剪当前图片</h2>
-        <p className="family-crop-hint">调整卡片中的取景范围，不会修改或覆盖原始照片。</p>
+        <h2>{t("裁剪当前图片", "Crop image")}</h2>
+        <p className="family-crop-hint">{t("调整卡片中的取景范围，不会修改或覆盖原始照片。", "Adjust the framing on the card. Your original photo stays unchanged.")}</p>
 
         <div className="family-crop-preview">
-          <img src={imageUrl} alt={`${imageName}裁剪预览`} style={getFamilyImageCropStyle(crop)} />
-          <span><Crop size={18} /> 卡片可见范围</span>
+          <img src={imageUrl} alt={t(`${imageName}裁剪预览`, `Crop preview for ${imageName}`)} style={getFamilyImageCropStyle(crop)} />
+          <span><Crop size={18} /> {t("卡片可见范围", "Card preview")}</span>
         </div>
 
         <div className="family-crop-controls">
           <label>
-            <span>左右位置</span>
+            <span>{t("左右位置", "Horizontal position")}</span>
             <input
               type="range"
               min="0"
@@ -81,7 +84,7 @@ export default function CharacterImageCropDialog({
             />
           </label>
           <label>
-            <span>上下位置</span>
+            <span>{t("上下位置", "Vertical position")}</span>
             <input
               type="range"
               min="0"
@@ -92,7 +95,7 @@ export default function CharacterImageCropDialog({
             />
           </label>
           <label>
-            <span>缩放 {crop.zoom.toFixed(2)}×</span>
+            <span>{t("缩放", "Zoom")} {crop.zoom.toFixed(2)}×</span>
             <input
               type="range"
               min="1"
@@ -112,10 +115,10 @@ export default function CharacterImageCropDialog({
             disabled={busy}
             onClick={() => setCrop({ ...DEFAULT_FAMILY_IMAGE_CROP })}
           >
-            <ArrowCounterClockwise />重置
+            <ArrowCounterClockwise />{t("重置", "Reset")}
           </button>
           <button type="button" className="family-primary" disabled={busy} onClick={() => void save()}>
-            {busy ? <><SpinnerGap className="spin" />正在保存</> : "保存裁剪"}
+            {busy ? <><SpinnerGap className="spin" />{t("正在保存", "Saving")}</> : t("保存裁剪", "Save crop")}
           </button>
         </div>
       </section>

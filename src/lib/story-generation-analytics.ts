@@ -1,11 +1,11 @@
 import type { GenerateResponse } from "@/types";
-import { trackA7sEvent } from "./a7s";
+import { canTrackGeneration, trackA7sEvent } from "./a7s";
+import { GENERATION_METRICS_KEY as key } from "./analytics-consent";
 import { summarizeIllustrationProgress } from "./illustration-request-policy";
 
 // Local join keys never go into the A7s properties. Keep a bounded recovery
 // window for reloads, illustration retries and late task responses.
 type Attempt = { id: string; task: string; story?: string; done?: boolean; started: number };
-const key = "storybloom:generation-metrics:v1";
 const ttl = 7 * 86400000;
 let memory: Attempt[] = [];
 let storageFailed = false;
@@ -35,6 +35,7 @@ function record(event: "story_generate_click" | "story_generated", id: string) {
 }
 
 export function startGenerationClick(intent: { current?: string }): string | undefined {
+  if (!canTrackGeneration()) return;
   if (intent.current) return intent.current;
   try {
     const id = Array.from(crypto.getRandomValues(new Uint8Array(16)),
@@ -46,7 +47,7 @@ export function startGenerationClick(intent: { current?: string }): string | und
 }
 
 export function bindGenerationTask(task: string, id?: string) {
-  if (!id) return;
+  if (!id || !canTrackGeneration()) return;
   const rows = read();
   if (!rows.some(row => row.task === task || row.id === id)) {
     save([...rows, { id, task, started: Date.now() }]);
@@ -54,6 +55,7 @@ export function bindGenerationTask(task: string, id?: string) {
 }
 
 export function bindGeneratedStory(task: string, story: string) {
+  if (!canTrackGeneration()) return;
   const rows = read();
   const row = rows.find(item => item.task === task);
   if (!row || row.story || rows.some(item => item.story === story)) return;
@@ -64,12 +66,14 @@ export function bindGeneratedStory(task: string, story: string) {
 type Preview = Pick<GenerateResponse, "storyId" | "pages" | "totalPages" | "imagesPending">;
 
 export async function trackReadyStory(result: Preview) {
+  if (!canTrackGeneration()) return;
   const { storyId, pages, totalPages } = result;
   if (!storyId || result.imagesPending || pages.length !== totalPages ||
       summarizeIllustrationProgress(pages).status !== "ready" ||
       !pages.every((p, i) => p.page === i + 1 && p.imageUrl?.trim())) return;
 
   function complete() {
+    if (!canTrackGeneration()) return;
     const rows = read();
     const row = rows.find(item => item.story === storyId);
     if (!row || row.done) return;

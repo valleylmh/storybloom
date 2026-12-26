@@ -1,5 +1,7 @@
 "use client";
 
+import { useLocale } from "@/components/i18n/LocaleProvider";
+
 import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
@@ -83,7 +85,8 @@ export default function AuthFormCard({
   } = useAuth();
   const pathname = usePathname();
   const router = useRouter();
-  const resolvedLocale = detectAuthLocale(pathname, locale);
+  const { locale: appLocale } = useLocale();
+  const resolvedLocale = detectAuthLocale(pathname, locale ?? appLocale);
   const copy = getAuthCopy(resolvedLocale);
   const returnTo = sanitizeReturnTo(next);
 

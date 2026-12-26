@@ -414,6 +414,9 @@ export default function HomeExperience({ initialLocale, featuredBooks, children 
   children: ReactNode;
 }) {
   const locale = initialLocale;
+  // A bare server link would navigate before React can transfer the draft.
+  const [canSwitchLanguage, setCanSwitchLanguage] = useState(false);
+  useEffect(() => { setCanSwitchLanguage(true); }, []);
   const [personalizationEntry, setPersonalizationEntry] = useState("");
   const [creationEntryKey, setCreationEntryKey] = useState("");
   const [step, setStep] = useState<AppStep>("form");
@@ -1305,6 +1308,23 @@ export default function HomeExperience({ initialLocale, featuredBooks, children 
                 <Link
                   href={locale === "zh" ? "/en" : "/"}
                   className="home-language-toggle"
+                  aria-disabled={!canSwitchLanguage}
+                  tabIndex={canSwitchLanguage ? 0 : -1}
+                  onClick={event => {
+                    if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+                    const next = locale === "zh" ? "en" : "zh";
+                    const field = document.querySelector<HTMLTextAreaElement>("#home-story-idea");
+                    try {
+                      if (field) sessionStorage.setItem("storybloom.locale-draft", JSON.stringify({
+                        next, value: field.value, cursor: field.selectionStart, time: Date.now(),
+                      }));
+                    } catch {
+                      if (field?.value && !window.confirm(locale === "zh" ? "浏览器禁止保存草稿，切换会清空输入。继续吗？" : "Storage is disabled. Switch and discard your draft?")) {
+                        event.preventDefault();
+                        return;
+                      }
+                    }
+                  }}
                   aria-label={text.localeLabel}
                   hrefLang={locale === "zh" ? "en" : "zh-CN"}
                 >
@@ -1322,7 +1342,7 @@ export default function HomeExperience({ initialLocale, featuredBooks, children 
                 </Link>
               </div>
             </div>
-            <nav className="home-primary-nav" aria-label="家庭故事平台">
+            <nav className="home-primary-nav" aria-label={locale === "zh" ? "家庭故事平台" : "Family story platform"}>
               <Link href={localizedPath("/library", locale)}>
                 <BookOpenText aria-hidden="true" />
                 <span>{locale === "zh" ? "绘本馆" : "Library"}</span>

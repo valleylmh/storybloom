@@ -1341,7 +1341,7 @@ export default function LibraryNarrationToolbar({
   });
 
   useEffect(() => {
-    if (!autoStart || autoStartedRef.current || currentPageIndex !== 0 || !turnModeActive) return;
+    if (!autoStart || autoStartedRef.current || !turnModeActive) return;
     autoStartedRef.current = true;
     initialPositionConsumedRef.current = true;
     if (contentId && seriesAudioPlayer.isPlayingHandoffFor(contentId)) {
@@ -1361,9 +1361,11 @@ export default function LibraryNarrationToolbar({
       );
       return;
     }
-    void startPagePlayback(0);
+    // An explicit Listen action can resume a saved page. Series handoffs above start at zero.
+    void startPagePlayback(initialPositionMs);
   }, [
     autoStart,
+    initialPositionMs,
     contentId,
     currentPageIndex,
     currentWholeBookAudio,

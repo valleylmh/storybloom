@@ -1,4 +1,6 @@
 "use client";
+import EnglishGift from "./EnglishGift";
+import { useLocale } from "@/components/i18n/LocaleProvider";
 
 import Image from "next/image";
 import Link from "next/link";
@@ -48,6 +50,8 @@ export default function GraduationGift() {
     }
   }
 
+  const { isEn } = useLocale();
+  if (isEn) return <EnglishGift slug="summer-pocket" pages={pages} cover="/gift-books/summer-pocket/cover.webp" />;
   return <main className={styles.gift}>
     <nav className={styles.topbar}><Link href="/gifts" className={styles.brand}>STORYBLOOM <span>礼物绘本</span></Link><button onClick={share}>分享这本礼物 ↗</button></nav>
     {!open ? <section className={styles.hero}>

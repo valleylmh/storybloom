@@ -567,11 +567,11 @@ export default function LibrarySpotlight({ picks }: { picks: LibraryPick[] }) {
                   </h2>
                   <p className={styles.description}>{displayDescription}</p>
                   <p className={styles.meta}>
-                    {displaySeries}
+                    <span>{displaySeries}</span>
                     <i />
-                    {pick.age.min}–{pick.age.max} {t("岁", "yrs")}
+                    <span>{pick.age.min}–{pick.age.max} {t("岁", "yrs")}</span>
                     <i />
-                    {isEn ? `~${pick.minutes} min` : `约 ${pick.minutes} 分钟`}
+                    <span>{isEn ? `~${pick.minutes} min` : `约 ${pick.minutes} 分钟`}</span>
                   </p>
                 </div>
                 <div className={styles.actions}>

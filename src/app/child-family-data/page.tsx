@@ -1,3 +1,4 @@
+import TrustLanguage from "../privacy/TrustLanguage";
 import { pageMetadata } from "@/lib/seo";
 import Link from "next/link";
 import styles from "../privacy/TrustDocument.module.css";
@@ -11,6 +12,7 @@ export const metadata = pageMetadata({
 
 export default function ChildFamilyDataPage() {
   return (
+    <TrustLanguage child>
     <main className={styles.page}>
       <nav className={styles.topbar} aria-label="页面导航">
         <Link className={styles.brand} href="/">
@@ -176,8 +178,9 @@ export default function ChildFamilyDataPage() {
               <li>不把隐私控制、导出和删除作为付费权益。</li>
             </ul>
             <p>
-              当前访问分析默认关闭，并只在明确允许后记录公开内容页；家庭、成长、创作、账户、登录和分享页面不会记录或发送访问事件。
-              从公开页站内跳转时，已加载的 Vercel 脚本文件可能暂时保留，但自动追踪和事件过滤仍会阻止敏感页记录；Microsoft Clarity 会话回放也已暂停。
+              公开页面默认使用 A7s 进行无 Cookie 统计。家庭、成长、账户、登录、私人书架、阅读历史和分享页面不统计访问。
+              绘本生成只用随机编号关联点击和成功次数，不上传故事内容、姓名、照片或录音。会话回放已暂停。
+              <Link href="/privacy#analytics-controls">管理本浏览器的统计设置</Link>
               仍需继续评估的是免费额度所使用的部分设备／浏览器散列信号。
             </p>
           </section>
@@ -212,5 +215,6 @@ export default function ChildFamilyDataPage() {
         </p>
       </aside>
     </main>
+    </TrustLanguage>
   );
 }

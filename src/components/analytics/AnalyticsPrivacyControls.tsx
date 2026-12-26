@@ -1,76 +1,53 @@
 "use client";
 
+import { useLocale } from "@/components/i18n/LocaleProvider";
 import { useEffect, useState } from "react";
 import {
-  ANALYTICS_CONSENT_EVENT,
-  ANALYTICS_CONSENT_STORAGE_KEY,
+  observeAnalyticsPreference,
+  analyticsEnabled,
   clearKnownAnalyticsCookies,
-  readAnalyticsConsent,
+  isAnalyticsExcluded,
   writeAnalyticsConsent,
-  type AnalyticsConsentStatus,
 } from "@/lib/analytics-consent";
 
-const STATUS_COPY: Record<AnalyticsConsentStatus, string> = {
-  undecided: "尚未选择；当前不会记录或发送任何访问分析。",
-  denied: "已关闭；当前设备不会记录或发送匿名访问分析。",
-  granted:
-    "已允许；只统计公开内容页面，家庭、成长、创作、账户、登录和分享页面仍然排除。",
-};
-
 export default function AnalyticsPrivacyControls() {
-  const [status, setStatus] = useState<AnalyticsConsentStatus>("undecided");
-  const [ready, setReady] = useState(false);
+  const { t } = useLocale();
+  const [enabled, setEnabled] = useState<boolean | null>(null);
+  const [excluded, setExcluded] = useState(false);
 
   useEffect(() => {
-    const refresh = () => {
-      setStatus(readAnalyticsConsent());
-      setReady(true);
-    };
-    const onStorage = (event: StorageEvent) => {
-      if (event.key === ANALYTICS_CONSENT_STORAGE_KEY) refresh();
-    };
+    function refresh() {
+      setEnabled(analyticsEnabled());
+      setExcluded(isAnalyticsExcluded());
+    }
     refresh();
-    window.addEventListener(ANALYTICS_CONSENT_EVENT, refresh);
-    window.addEventListener("storage", onStorage);
-    return () => {
-      window.removeEventListener(ANALYTICS_CONSENT_EVENT, refresh);
-      window.removeEventListener("storage", onStorage);
-    };
+    return observeAnalyticsPreference(refresh);
   }, []);
 
-  function update(nextStatus: "granted" | "denied") {
-    const shouldReload = status === "granted" && nextStatus === "denied";
-    writeAnalyticsConsent(nextStatus);
-    if (nextStatus === "denied") clearKnownAnalyticsCookies();
-    setStatus(nextStatus);
-    if (shouldReload) window.location.reload();
+  function toggle() {
+    if (enabled === null || excluded) return;
+    writeAnalyticsConsent(enabled ? "denied" : "granted");
+    if (enabled) clearKnownAnalyticsCookies();
   }
 
   return (
     <div className="analytics-privacy-controls">
       <p role="status">
-        <strong>当前设备：</strong>
-        {ready ? STATUS_COPY[status] : "正在读取设置…"}
+        <strong>{t("当前浏览器", "This browser")}</strong>
+        {enabled === null ? t("正在读取设置…", "Loading…")
+          : excluded ? t("已排除 A7s 统计", "Excluded from A7s analytics")
+          : enabled ? t("已开启匿名统计", "Analytics on")
+          : t("已关闭匿名统计", "Analytics off")}
       </p>
-      <div>
-        <button
-          type="button"
-          aria-pressed={status === "denied"}
-          onClick={() => update("denied")}
-        >
-          关闭匿名分析
-        </button>
-        <button
-          type="button"
-          className="analytics-consent-allow"
-          aria-pressed={status === "granted"}
-          onClick={() => update("granted")}
-        >
-          允许公开页面匿名分析
-        </button>
-      </div>
+      {!excluded && (
+        <div>
+          <button type="button" disabled={enabled === null} onClick={toggle}>
+            {enabled ? t("关闭匿名分析", "Turn off analytics") : t("开启匿名分析", "Turn on analytics")}
+          </button>
+        </div>
+      )}
       <small>
-        设置只保存在当前浏览器；清理浏览器数据后会恢复为默认关闭并再次询问。
+        {t("选择仅保存在此浏览器。清除网站数据后，公开页面会恢复默认统计。", "Your choice is saved in this browser. Clearing site data restores the default public analytics setting.")}
       </small>
     </div>
   );

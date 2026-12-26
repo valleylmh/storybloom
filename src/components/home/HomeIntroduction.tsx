@@ -101,9 +101,9 @@ export default function HomeIntroduction({ locale = "zh" }: { locale?: SiteLocal
             <Link href={localizedPath("/library/topics", locale)}>
               {en ? "All topics" : "全部专题"}
             </Link>
-            <Link href={localizedPath("/inspiration", locale)}>
+            {process.env.NEXT_PUBLIC_STUDIO_WORKER !== "1" && <Link href={localizedPath("/inspiration", locale)}>
               {en ? "Daily ideas" : "每日灵感"}
-            </Link>
+            </Link>}
           </nav>
         </div>
 
@@ -130,8 +130,8 @@ export default function HomeIntroduction({ locale = "zh" }: { locale?: SiteLocal
             <summary>{en ? "Can I read without an account?" : "需要登录才能使用吗？"}</summary>
             <p>
               {en
-                ? "Public library books, daily story ideas, and guest story creation all work without signing in. Sign in to sync books across devices."
-                : "公开绘本馆、每日灵感和临时创作都无需登录；登录账号后，绘本与成长记录可跨设备同步。"}
+                ? "Read public books and create a guest story without signing in. Sign in to sync books across devices."
+                : "公开绘本馆和临时创作都无需登录；登录账号后，绘本与成长记录可跨设备同步。"}
             </p>
           </details>
           <details>

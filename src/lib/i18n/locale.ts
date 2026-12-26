@@ -64,6 +64,11 @@ export function buildLocaleCookieString(locale: AppLocale): string {
   return `${LOCALE_COOKIE_NAME}=${locale}; Path=/; Max-Age=${LOCALE_COOKIE_MAX_AGE}; SameSite=Lax`;
 }
 
+function browserStorage() {
+  try { return typeof window === "undefined" ? null : window.localStorage; }
+  catch { return null; }
+}
+
 export function readStoredLocale(options?: {
   cookieString?: string | null;
   storage?: Pick<Storage, "getItem"> | null;
@@ -71,9 +76,7 @@ export function readStoredLocale(options?: {
   const storage =
     options?.storage !== undefined
       ? options.storage
-      : typeof window !== "undefined"
-        ? window.localStorage
-        : null;
+      : browserStorage();
 
   if (storage) {
     try {
@@ -104,9 +107,7 @@ export function persistLocale(
   const storage =
     options?.storage !== undefined
       ? options.storage
-      : typeof window !== "undefined"
-        ? window.localStorage
-        : null;
+      : browserStorage();
 
   if (storage) {
     try {

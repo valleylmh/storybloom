@@ -162,6 +162,7 @@ function loadTsxComponent(filePath: string, pathname = "/login"): ComponentType<
         return ({ children, href, ...rest }: Record<string, unknown>) =>
           createElement("a", { href, ...rest }, children as never);
       }
+      if (id === "@/components/i18n/LocaleProvider") return { useLocale: () => ({ locale: pathname.startsWith("/en") ? "en" : "zh" }) };
       if (id === "next/navigation") {
         return {
           usePathname: () => pathname,

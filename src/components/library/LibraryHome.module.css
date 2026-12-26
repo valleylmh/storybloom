@@ -563,6 +563,22 @@ html:has(.dialog[open]), body:has(.dialog[open]) { overflow: hidden; }
     overflow: hidden;
   }
 }
-@media (max-width: 379px) {
+@media (max-width: 390px) {
   .brand h1 { position: absolute; clip-path: inset(50%); width: 1px; height: 1px; overflow: hidden; }
+}
+
+@media (max-width: 680px) {
+  .top nav :is(button,a), .top nav .searchButton, .top nav .headerLocaleToggle button {
+    min-width: 44px; min-height: 44px; padding-inline: 0; justify-content: center;
+  }
+  .meta span { white-space: nowrap; }
+  .meta span:first-child { min-width: 0; text-overflow: ellipsis; overflow: hidden; }
+}
+@media (max-width: 365px) {
+  .featureCopy .meta { flex-wrap: wrap; row-gap: 3px; }
+  .featureCopy .meta span:first-child { flex-basis: 100%; }
+  .featureCopy .meta i:first-of-type { display: none; }
+}
+@media (max-width: 390px) {
+  .top nav { gap: 0; }
 }

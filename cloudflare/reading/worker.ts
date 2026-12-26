@@ -1,3 +1,4 @@
+import { renderRouteError } from "../route-error";
 import { legacyEnglishLibraryPath } from "../../src/lib/library/paths";
 
 type Bindings = {
@@ -62,7 +63,7 @@ export default {
     const result = await env.ASSETS.fetch(new Request(target,{method:request.method}));
     if (result.status===404) {
       const temporary=/^\/(?:en\/)?(?:me|family|custom|growth|auth|login|inspiration|s)(?:\/|$)/.test(path);
-      return respond('<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>StoryBloom</title><main style="max-width:620px;margin:14vh auto;padding:24px;font:18px/1.8 system-ui;color:#473629"><h1>StoryBloom</h1><p>'+(temporary?maintenance:'找不到此页面。')+'</p><a href="/library">进入绘本馆 →</a></main>',temporary?503:404,"text/html; charset=utf-8");
+      return respond(renderRouteError(request, temporary), temporary ? 503 : 404, "text/html; charset=utf-8");
     }
     const type = path === "/sitemap.xml" ? "application/xml; charset=utf-8" :
       path === "/manifest.webmanifest" ? "application/manifest+json" :

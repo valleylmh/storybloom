@@ -18,7 +18,7 @@ const globalStyles = readFileSync(
 
 describe("library series anchor navigation", () => {
   it("links each series tab to its matching on-page section", () => {
-    expect(catalogSource).toContain('aria-label="系列故事导航"');
+    expect(catalogSource).toContain('aria-label={t("系列故事导航", "Story series navigation")}');
     expect(catalogSource).toContain(
       'href={`#library-series-${item.id}`}',
     );

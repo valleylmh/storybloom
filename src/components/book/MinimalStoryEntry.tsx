@@ -89,6 +89,9 @@ declare global {
         container: HTMLElement,
         options: {
           sitekey: string;
+          size?: "flexible" | "compact";
+          appearance?: "interaction-only" | "always";
+          language?: string;
           callback: (token: string) => void;
           "expired-callback": () => void;
           "error-callback": () => void;
@@ -607,13 +610,25 @@ export default function MinimalStoryEntry({
         return;
       }
     }
+    if (homeHero && field && !initialGrowthVersion) {
+      try {
+        const key = "storybloom.locale-draft";
+        const draft = JSON.parse(sessionStorage.getItem(key) || "null");
+        sessionStorage.removeItem(key);
+        if (draft?.next === locale && typeof draft.value === "string" && Date.now() - draft.time < 120000) {
+          setIdea(draft.value.slice(0, 100));
+          requestAnimationFrame(() => field.setSelectionRange(draft.cursor, draft.cursor));
+          return;
+        }
+      } catch { /* Storage may be unavailable. */ }
+    }
     const sharedIdea = readStoryCreationParameters(new URL(window.location.href))
       .get(DAILY_IDEA_QUERY_KEY)
       ?.trim();
     if (sharedIdea && !initialGrowthVersion) {
       setIdea(sharedIdea.slice(0, 100));
     }
-  }, [homeHero, initialGrowthVersion]);
+  }, [homeHero, initialGrowthVersion, locale]);
 
   useEffect(() => {
     if (!sourceBookId) return;
@@ -716,8 +731,12 @@ export default function MinimalStoryEntry({
 
     widgetIdRef.current = window.turnstile.render(turnstileContainerRef.current, {
       sitekey: TURNSTILE_SITE_KEY,
+      appearance: "interaction-only",
+      size: turnstileContainerRef.current.clientWidth < 300 ? "compact" : "flexible",
+      language: locale === "zh" ? "zh-cn" : "en",
       callback: (token: string) => {
         setTurnstileToken(token);
+        setMessage(current => current === text.verify ? null : current);
         setIdentityError((prev) =>
           prev.includes("安全验证") || prev.includes("security") ? "" : prev,
         );
@@ -728,7 +747,7 @@ export default function MinimalStoryEntry({
           window.turnstile.reset(widgetIdRef.current);
         }
       },
-      "error-callback": () => setTurnstileToken(""),
+      "error-callback": () => { setTurnstileToken(""); setMessage(text.verify); },
     });
 
     return () => {
@@ -737,7 +756,7 @@ export default function MinimalStoryEntry({
         widgetIdRef.current = null;
       }
     };
-  }, [turnstileEnabled, turnstileLoaded]);
+  }, [turnstileEnabled, turnstileLoaded, locale, text.verify]);
 
   useEffect(() => {
     let active = true;
@@ -1289,6 +1308,7 @@ export default function MinimalStoryEntry({
     }
     if (turnstileEnabled && !turnstileToken) {
       setMessage(text.verify);
+      turnstileContainerRef.current?.scrollIntoView({ block: "center" });
       return;
     }
     if (remainingFreeGenerations <= 0) return;
@@ -1450,6 +1470,7 @@ export default function MinimalStoryEntry({
         <Script
           src="https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit"
           strategy="afterInteractive"
+          onError={() => setMessage(text.verify)}
           onLoad={() => setTurnstileLoaded(true)}
           onReady={() => setTurnstileLoaded(true)}
         />
@@ -1577,8 +1598,8 @@ export default function MinimalStoryEntry({
             sourceBookId ? (locale === "zh" ? "选择角色和画风" : "Choose cast and style") :
             homeHero
               ? locale === "zh"
-                ? "AI 生成绘本"
-                : "Create with AI"
+                ? "下一步，确认绘本角色"
+                : "Next, review characters"
               : growthEnabled
                 ? text.growthAction
                 : text.action
@@ -1589,7 +1610,7 @@ export default function MinimalStoryEntry({
           ) : homeHero ? (
             <>
               <MagicWand aria-hidden="true" weight="fill" />
-              {sourceBookId && (locale === "zh" ? "选择角色" : "Choose cast")}
+              {sourceBookId ? (locale === "zh" ? "选择角色" : "Choose cast") : (locale === "zh" ? "下一步" : "Next")}
             </>
           ) : (
             <span aria-hidden="true">→</span>
@@ -1610,8 +1631,8 @@ export default function MinimalStoryEntry({
         <>
           <p className="minimal-home-model-note">
             {locale === "zh"
-              ? "绘本插画已默认使用 GPT Image 生图模型"
-              : "Storybook illustrations use GPT Image by default"}
+              ? "下一步确认角色和画风，确认生成后才使用额度。"
+              : "Review the cast and art style before using a credit."}
           </p>
           <HomeStoryStarters
             locale={locale} idea={idea} inputRef={ideaInputRef} onUse={changeIdea}
@@ -2078,7 +2099,18 @@ export default function MinimalStoryEntry({
 
       {turnstileEnabled ? (
         <div className={`minimal-turnstile-wrap${turnstileToken ? " verified" : ""}`}>
+          {!turnstileToken && message !== text.verify && (
+            <span className="verification-status" role="status">
+              {locale === "zh" ? "正在进行安全验证，可继续填写故事…" : "Checking security. You can keep writing…"}
+            </span>
+          )}
           <div className="minimal-turnstile" ref={turnstileContainerRef} />
+          {!turnstileToken && message === text.verify && (
+            <button type="button" className="verify-retry" onClick={() => {
+              if (widgetIdRef.current && window.turnstile) window.turnstile.reset(widgetIdRef.current);
+              else setMessage(locale === "zh" ? "验证服务未加载，请检查网络。" : "Verification unavailable. Check your connection.");
+            }}>{locale === "zh" ? "重新验证 · 保留输入" : "Retry verification · Keep draft"}</button>
+          )}
           {turnstileToken ? (
             <span className="minimal-turnstile-ok">
               <span aria-hidden="true">✓</span>

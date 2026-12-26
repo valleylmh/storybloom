@@ -1,5 +1,7 @@
 "use client";
 
+import { usePageTitle } from "@/components/i18n/usePageTitle";
+
 import Link from "next/link";
 import { formatLocalizedSleepTimerStatus } from "@/lib/i18n/locale";
 import { useLocale } from "@/components/i18n/LocaleProvider";
@@ -137,6 +139,7 @@ export default function LibraryBookExperience({
   const router = useRouter();
   const { locale, isEn, t } = useLocale();
   const title = isEn && englishTitle ? englishTitle : originalTitle;
+  usePageTitle(contentType === "library" && isEn ? englishTitle : undefined);
   const followLocale = contentType === "library" && !requestedLanguage;
   const initialLanguageMode = requestedLanguage ?? (followLocale ? locale : "zh");
   const preferenceKey = followLocale ? `storybloom.narration.${locale}.${contentId}` : null;
@@ -295,6 +298,14 @@ export default function LibraryBookExperience({
           try { sessionStorage.removeItem("storybloom.next-book"); } catch { /* Optional storage. */ }
           setLanguageMode(handoff.language);
           setAutoAdvance(true);
+          setReaderMode("turn");
+          setAutoStart(true);
+        } else if (contentType === "library" && new URLSearchParams(location.search).get("listen") === "en") {
+          setLanguageMode("en");
+          if (progress && !progress.completedAt) {
+            setPageIndex(Math.max(0, Math.min(progress.pageIndex, pages.length - 1)));
+            if (progress.languageMode === "en") setInitialPositionMs(progress.positionMs ?? 0);
+          }
           setReaderMode("turn");
           setAutoStart(true);
         } else if (autoStartOnMount) {

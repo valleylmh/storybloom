@@ -1,3 +1,4 @@
+import TrustLanguage from "../privacy/TrustLanguage";
 import { pageMetadata } from "@/lib/seo";
 import Link from "next/link";
 import AnalyticsPrivacyControls from "@/components/analytics/AnalyticsPrivacyControls";
@@ -54,7 +55,7 @@ const PROCESSORS = [
   ["已配置的 AI 服务", "处理故事、插图或朗读请求。文本和图片供应商会随部署配置及故障切换策略变化。"],
   ["小米 MiMo", "经单独授权，为每页视频旁白处理该角色的参考录音和本页文字。"],
   ["阿里云百炼", "处理既有百炼音色的状态查询和撤销，以及已配置的普通旁白。"],
-  ["Vercel Analytics", "默认关闭；当前设备明确允许后，只统计公开内容页面的基础访问。"],
+  ["A7s Analytics", "统计公开页面访问、阅读互动和匿名生成次数。可在此页关闭。"],
   ["Microsoft Clarity", "当前暂停接入，不加载会话回放脚本；页面保留全局遮罩标记作为未来重新评估时的安全默认。"],
   ["Tawk.to", "只有用户主动打开在线客服后才加载，处理用户在客服窗口中提交的内容。"],
   ["Resend", "处理主动提交并完成确认的每日灵感邮件订阅与投递。"],
@@ -63,6 +64,7 @@ const PROCESSORS = [
 
 export default function PrivacyPage() {
   return (
+    <TrustLanguage>
     <main className={styles.page}>
       <nav className={styles.topbar} aria-label="页面导航">
         <Link className={styles.brand} href="/">
@@ -199,14 +201,18 @@ export default function PrivacyPage() {
             <h2>分析、防滥用与客服</h2>
             <h3>访问分析</h3>
             <p>
-              访问分析默认关闭。只有当前设备明确允许后，Vercel Analytics 才会记录绘本馆、每日灵感、隐私说明等公开内容页的基础访问；
-              首页创作、成长记录、家庭角色、账户、登录和公开分享页均通过路由白名单与事件 URL 过滤器阻止记录和发送。
-              如果已在公开页加载分析脚本后通过站内链接进入敏感页面，脚本文件可能暂时保留到刷新页面，但自动追踪已关闭，敏感页面事件仍会被过滤。
-              Microsoft Clarity 会话回放目前暂停接入，不会因为环境变量存在而加载。
+              首页、绘本馆和绘本 Skill 等公开页面默认使用 A7s 统计访问、来源、滚动深度、外链点击和部分功能使用次数。
+              统计脚本不在浏览器保存跨日访客标识。页面网址会去掉片段和业务参数，只保留推广参数和广告点击标记。
+              账户、登录、成长记录、家庭角色、私人书架、阅读历史和分享链接不统计访问。
+            </p>
+            <p>
+              创作时，我们用每次随机生成的编号关联点击和生成成功两项计数。
+              设备会短期保留任务和绘本的对应关系，以免重复计数。A7s 不接收任务号、绘本编号、孩子姓名、故事正文、照片或录音。
+              Microsoft Clarity 会话回放目前暂停接入。
             </p>
             <div id="analytics-controls" className={styles.callout}>
               <strong>当前设备的访问分析选择</strong>
-              <p>拒绝或尚未选择都不会影响绘本生成、登录、私有云、下载、分享或客服功能。</p>
+              <p>关闭统计不会影响绘本生成、登录、私有云、下载、分享或客服功能。</p>
               <AnalyticsPrivacyControls />
             </div>
             <h3>防滥用</h3>
@@ -300,5 +306,6 @@ export default function PrivacyPage() {
         </p>
       </aside>
     </main>
+    </TrustLanguage>
   );
 }

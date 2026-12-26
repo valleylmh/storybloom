@@ -8,13 +8,13 @@ function source(path: string) {
 }
 
 describe("family story platform navigation", () => {
-  it("keeps the three primary destinations explicit", () => {
+  it("keeps mobile destinations explicit in both languages", () => {
     const nav = source("../src/components/layout/FamilyPlatformNav.tsx");
-    expect(nav).toContain('label: "绘本馆"');
-    expect(nav).toContain('label: "创作"');
-    expect(nav).toContain('label: "成长"');
-    expect(nav).toContain('label: "书架"');
-    expect(nav).toContain('href: "/#story-creation"');
+    expect(nav).toContain('label: isEn ? "Library" : "绘本馆"');
+    expect(nav).toContain('label: isEn ? "Create" : "创作"');
+    expect(nav).toContain('label: isEn ? "Moments" : "成长"');
+    expect(nav).toContain('label: isEn ? "Me" : "我的"');
+    expect(nav).toContain('isEn ? "/en#story-creation" : "/#story-creation"');
     expect(nav).toContain("isReaderDetail(pathname)");
   });
 
@@ -25,7 +25,8 @@ describe("family story platform navigation", () => {
     expect(home).toContain("今晚读一本");
     expect(creation).toContain("把成长写成 AI 绘本");
     expect(creation).toContain("让孩子听见自己的故事");
-    expect(creation).toContain("绘本插画已默认使用 GPT Image 生图模型");
+    expect(creation).toContain("下一步确认角色和画风");
+    expect(creation).toContain("Review the cast and art style");
     expect(creation).toContain("经授权克隆的家人声音");
     expect(starters).not.toContain("home-starter-pager");
     expect(starters).not.toContain("home-starter-dot");
@@ -65,10 +66,10 @@ describe("family story platform navigation", () => {
   });
 
   it("keeps local and private-cloud guidance in My instead of the homepage", () => {
-    const account = source("../src/components/account/AccountOverview.tsx");
-    expect(account).toContain("本机与私有云分开管理");
-    expect(account).toContain("登录不会自动上传");
-    expect(account).toContain("只有你主动选择导入的内容");
+    const settings = source("../src/components/account/AccountSettingsPanel.tsx");
+    expect(settings).toContain("登录后绘本和成长记录自动同步到账号");
+    expect(settings).toContain("本地清理用于移除设备缓存");
+    expect(settings).toContain("首次上传现场照片需要监护人授权");
   });
 
   it("shows an illustration or a book-cover placeholder for every recent work", () => {

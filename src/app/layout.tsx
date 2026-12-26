@@ -46,6 +46,9 @@ export default function RootLayout({
         {process.env.NEXT_PUBLIC_READING_ONLY === "1" && <style>{`
           .library-cta,.library-reader-personalize,a[href*="#story-creation"]:not([data-agent-create]),a[href^="/me"],a[href="/login"],a[href="/custom"],a[href="/inspiration"],a[href="/en/inspiration"]{display:none!important}
         `}</style>}
+        {process.env.NEXT_PUBLIC_STUDIO_WORKER === "1" && <style>{`
+          a[href="/custom"],a[href="/inspiration"],a[href="/en/inspiration"]{display:none!important}
+        `}</style>}
         <meta
           name="google-site-verification"
           content="q5VVkwXgzlXATGPVkfoAdsMnEVNXDytB0dVufv_eHy8"
@@ -54,21 +57,6 @@ export default function RootLayout({
           name="google-site-verification"
           content="xsZ_hQ8caAKgUqLQD2aFL0SEMPdRJZ_0Fb3yuBxqrc8"
         />
-        <script
-          dangerouslySetInnerHTML={{
-            __html:
-              "window.a7s=window.a7s||function(){(window.a7s.q=window.a7s.q||[]).push(arguments)};",
-          }}
-        />
-        <script
-          defer
-          data-site="s_8n1jdg5d"
-          data-scroll-depth
-          data-outbound-links
-          data-url-privacy="standard"
-          referrerPolicy="no-referrer"
-          src="https://a7s.ai/js/a7s-quality-privacy.js"
-        />
       </head>
       <body data-clarity-mask="true">
         <Providers>
@@ -76,9 +64,9 @@ export default function RootLayout({
           <GlobalMiniAudioPlayer />
           <FamilyPlatformNav />
           <Footer />
+          <AnalyticsConsentManager />
         </Providers>
         <WebAppRuntime />
-        <AnalyticsConsentManager />
         <TawkToChat />
       </body>
     </DocumentLanguage>

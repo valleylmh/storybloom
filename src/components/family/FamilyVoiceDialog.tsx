@@ -1,5 +1,7 @@
 "use client";
 
+import { useLocale } from "@/components/i18n/LocaleProvider";
+
 import { useEffect, useId, useRef, useState } from "react";
 import { Microphone, SpinnerGap, X } from "@phosphor-icons/react";
 import {
@@ -63,6 +65,7 @@ export default function FamilyVoiceDialog({
   onClose: () => void;
   onCreate: (recording: FamilyVoiceRecording | null) => Promise<void>;
 }) {
+  const { t } = useLocale();
   const [status, setStatus] = useState<
     "idle" | "requesting" | "recording" | "recorded"
   >("idle");
@@ -164,13 +167,13 @@ export default function FamilyVoiceDialog({
     if (durationSeconds < FAMILY_VOICE_MIN_SAMPLE_SECONDS) {
       setStatus("idle");
       setElapsedSeconds(0);
-      setError(`请至少录制 ${FAMILY_VOICE_MIN_SAMPLE_SECONDS} 秒。`);
+      setError(t(`请至少录制 ${FAMILY_VOICE_MIN_SAMPLE_SECONDS} 秒。`, `Record at least ${FAMILY_VOICE_MIN_SAMPLE_SECONDS} seconds.`));
       return;
     }
     if (durationSeconds > FAMILY_VOICE_MAX_SAMPLE_SECONDS) {
       setStatus("idle");
       setElapsedSeconds(0);
-      setError(`录音超过 ${FAMILY_VOICE_MAX_SAMPLE_SECONDS} 秒，请重新录制。`);
+      setError(t(`录音超过 ${FAMILY_VOICE_MAX_SAMPLE_SECONDS} 秒，请重新录制。`, `This recording exceeds ${FAMILY_VOICE_MAX_SAMPLE_SECONDS} seconds. Record again.`));
       return;
     }
 
@@ -179,7 +182,7 @@ export default function FamilyVoiceDialog({
       if (!isValidFamilyVoiceSampleSize(blob.size)) {
         setStatus("idle");
         setElapsedSeconds(0);
-        setError("录音文件超过 10MB，请缩短录音后重试。");
+        setError(t("录音文件超过 10MB，请缩短录音后重试。", "The file exceeds 10 MB. Try a shorter recording."));
         return;
       }
       setElapsedSeconds(durationSeconds);
@@ -188,7 +191,7 @@ export default function FamilyVoiceDialog({
     } catch {
       setStatus("idle");
       setElapsedSeconds(0);
-      setError("录音编码失败，请重新录制。");
+      setError(t("录音编码失败，请重新录制。", "Encoding failed. Please record again."));
     }
   }
 
@@ -242,7 +245,7 @@ export default function FamilyVoiceDialog({
     ) {
       startingRef.current = false;
       setStatus("idle");
-      setError("当前浏览器不支持麦克风录音，请使用最新版 Chrome、Edge 或 Safari。");
+      setError(t("当前浏览器不支持麦克风录音，请使用最新版 Chrome、Edge 或 Safari。", "Microphone recording requires a recent version of Chrome, Edge or Safari."));
       return;
     }
 
@@ -328,11 +331,11 @@ export default function FamilyVoiceDialog({
         (cause.name === "NotAllowedError" || cause.name === "SecurityError");
       setError(
         permissionDenied
-          ? "麦克风权限未开启，请允许访问后重新录制。"
+          ? t("麦克风权限未开启，请允许访问后重新录制。", "Allow microphone access and record again.")
           : cause instanceof Error &&
               cause.message === "family-voice-capture-sample-rate-too-low"
-            ? "当前设备录音采样率低于 16kHz，请更换设备后重试。"
-          : "无法启动麦克风，请检查设备后重试。",
+            ? t("当前设备录音采样率低于 16kHz，请更换设备后重试。", "This device records below 16 kHz. Try another device.")
+          : t("无法启动麦克风，请检查设备后重试。", "Check your microphone and try again."),
       );
     }
   }
@@ -341,17 +344,17 @@ export default function FamilyVoiceDialog({
     event.preventDefault();
     setError("");
     if (!recording && !canReuseSample) {
-      setError("请先完成一段 10–60 秒的录音。");
+      setError(t("请先完成一段 10–60 秒的录音。", "Record a 10–60 second sample first."));
       return;
     }
     if (!consentConfirmed) {
-      setError("请先确认本人或监护人已明确同意声音复刻。");
+      setError(t("请先确认本人或监护人已明确同意声音复刻。", "Confirm voice cloning permission from the speaker or guardian."));
       return;
     }
     try {
       await onCreate(recording);
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : "声音创建失败，请稍后重试。");
+      setError(cause instanceof Error ? cause.message : t("声音创建失败，请稍后重试。", "Could not create voice. Try again."));
     }
   }
 
@@ -386,32 +389,32 @@ export default function FamilyVoiceDialog({
           <X />
         </button>
         <p className="family-kicker">PRIVATE FAMILY VOICE</p>
-        <h2 id={titleId}>{canReuseSample ? `为「${characterName}」授权 MiMo 旁白` : hasExistingVoice ? `重新录制「${characterName}」的声音` : `为「${characterName}」创建声音`}</h2>
+        <h2 id={titleId}>{canReuseSample ? t(`为「${characterName}」授权 MiMo 旁白`, `Authorize MiMo narration for ${characterName}`) : hasExistingVoice ? t(`重新录制「${characterName}」的声音`, `Record again for ${characterName}`) : t(`为「${characterName}」创建声音`, `Create a voice for ${characterName}`)}</h2>
         <p className="family-voice-intro">
-          {canReuseSample ? "可以继续使用已保存的录音，也可以录制一段新的声音。" : "请在安静环境中自然说话 10–60 秒。"}录音保存在家庭私有空间。生成绘本视频时，StoryBloom 会逐页把这段录音和旁白文字发给小米 MiMo。
+          {canReuseSample ? t("可以继续使用已保存的录音，也可以录制一段新的声音。", "Use the saved sample or make a new recording.") : t("请在安静环境中自然说话 10–60 秒。", "Speak naturally for 10–60 seconds in a quiet room.")}{t("录音保存在家庭私有空间。生成绘本视频时，StoryBloom 会逐页把这段录音和旁白文字发给小米 MiMo。", " Your recording stays in private storage. For story videos, StoryBloom sends this recording and each page’s text to Xiaomi MiMo.")}
         </p>
 
         <div className={`family-voice-recorder ${status}`}>
           <span className="family-voice-mic"><Microphone size={30} /></span>
           <strong aria-live="polite">
             {status === "recording"
-              ? "正在录音"
+              ? t("正在录音", "Recording")
               : status === "requesting"
-                ? "正在请求麦克风权限"
+                ? t("正在请求麦克风权限", "Requesting microphone access")
               : status === "recorded"
-                ? "录音已完成"
-                : "准备录音"}
+                ? t("录音已完成", "Recording complete")
+                : t("准备录音", "Ready to record")}
           </strong>
           <span className="family-voice-timer">
             {formatSeconds(elapsedSeconds)} / 1:00
           </span>
           {status === "idle" ? (
             <button type="button" className="family-primary" onClick={() => void startRecording()}>
-              开始录音
+              {t("开始录音", "Start recording")}
             </button>
           ) : status === "requesting" ? (
             <button type="button" className="family-voice-stop" disabled>
-              <SpinnerGap className="spin" />正在打开麦克风
+              <SpinnerGap className="spin" />{t("正在打开麦克风", "Opening microphone")}
             </button>
           ) : status === "recording" ? (
             <button
@@ -421,19 +424,19 @@ export default function FamilyVoiceDialog({
               onClick={stopRecording}
             >
               {canStop
-                ? "停止录音"
-                : `再录 ${Math.ceil(FAMILY_VOICE_MIN_SAMPLE_SECONDS - elapsedSeconds)} 秒`}
+                ? t("停止录音", "Stop recording")
+                : t(`再录 ${Math.ceil(FAMILY_VOICE_MIN_SAMPLE_SECONDS - elapsedSeconds)} 秒`, `Keep going for ${Math.ceil(FAMILY_VOICE_MIN_SAMPLE_SECONDS - elapsedSeconds)} more seconds`)}
             </button>
           ) : (
             <button type="button" className="family-voice-rerecord" onClick={discardRecording}>
-              重新录制
+              {t("重新录制", "Record again")}
             </button>
           )}
         </div>
 
         <div className="family-voice-script">
-          <strong>建议朗读</strong>
-          <p>你好，很高兴和你一起读故事。今天的阳光很温暖，我们慢慢出发，去发现一个充满惊喜的新世界。</p>
+          <strong>{t("建议朗读", "Suggested reading")}</strong>
+          <p>{t("你好，很高兴和你一起读故事。今天的阳光很温暖，我们慢慢出发，去发现一个充满惊喜的新世界。", "Hello, I am glad we can share a story today. The sun feels warm. Let’s take our time and explore a new world full of surprises.")}</p>
         </div>
 
         {previewUrl ? (
@@ -448,7 +451,7 @@ export default function FamilyVoiceDialog({
             onChange={(event) => setConsentConfirmed(event.target.checked)}
           />
           <span>
-            我确认这是本人声音，或已获得本人或其监护人的明确授权。我同意将这段录音与每页文字发送至小米 MiMo，用于生成家庭绘本视频旁白。
+            {t("我确认这是本人声音，或已获得本人或其监护人的明确授权。我同意将这段录音与每页文字发送至小米 MiMo，用于生成家庭绘本视频旁白。", "This is my voice or I have explicit permission from the speaker or guardian. I agree to send this recording and each page’s text to Xiaomi MiMo for family story video narration.")}
           </span>
         </label>
 
@@ -458,16 +461,16 @@ export default function FamilyVoiceDialog({
           disabled={!canSubmit}
         >
           {busy ? (
-            <><SpinnerGap className="spin" />正在创建声音</>
+            <><SpinnerGap className="spin" />{t("正在创建声音", "Creating voice")}</>
           ) : canReuseSample && !recording ? (
-            "授权并使用现有录音"
+            t("授权并使用现有录音", "Authorize and use saved recording")
           ) : hasExistingVoice ? (
-            "保存新的真人声音"
+            t("保存新的真人声音", "Save new voice")
           ) : (
-            "创建真人声音"
+            t("创建真人声音", "Create voice")
           )}
         </button>
-        <p className="family-consent">不会创建公开声音页，也不会把录音加入公开分享内容。</p>
+        <p className="family-consent">{t("不会创建公开声音页，也不会把录音加入公开分享内容。", "Your recording will stay out of shared books. No public voice page will be created.")}</p>
       </form>
     </div>
   );

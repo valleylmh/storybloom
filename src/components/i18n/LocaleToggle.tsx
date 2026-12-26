@@ -42,8 +42,10 @@ export default function LocaleToggle({
     const next: AppLocale = locale === "en" ? "zh" : "en";
     setLocale(next);
     onLocaleChange?.(next);
-    if (next === "zh" && EN_TO_ZH_ROUTE[pathname]) {
-      router.push(EN_TO_ZH_ROUTE[pathname]);
+    if (next === "en" && pathname === "/library") {
+      router.push("/en/library" + window.location.search + window.location.hash);
+    } else if (next === "zh" && EN_TO_ZH_ROUTE[pathname]) {
+      router.push(EN_TO_ZH_ROUTE[pathname] + window.location.search + window.location.hash);
     }
   };
 

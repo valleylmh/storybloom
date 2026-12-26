@@ -48,13 +48,16 @@ export default async function EnglishBookPage({ params }: Props) {
     <nav className="library-topbar" aria-label="Breadcrumb">
       <Link href="/en/library">Picture Book Library</Link>
       <Link href={librarySeriesPath(series.id, "en")}>{copy.title}</Link>
-      <LocaleSwitchLink href={libraryBookPath(book)} hrefLang="zh-CN" targetLocale="zh"><span lang="zh-CN">中文</span> · Bilingual reader</LocaleSwitchLink>
+      <LocaleSwitchLink href={`${libraryBookPath(book)}?lang=zh`} hrefLang="zh-CN" targetLocale="zh"><span lang="zh-CN">中文</span> · Bilingual reader</LocaleSwitchLink>
     </nav>
     <header className="library-hero library-book-hero">
       <p className="library-kicker">{copy.title} · {book.pages.length} illustrated pages</p>
       <h1>{readingCopy ? <>{readingCopy.heading} (<span lang="zh-CN">{book.title}</span>)</> : title === book.title ? <><span lang="zh-CN">{book.title}</span> — Read in English</> : <>{title} (<span lang="zh-CN">{book.title}</span>)</>}</h1>
       <p className="library-lead">{readingCopy?.introduction ?? "A picture book for shared reading. Explore the English story below, or open the Chinese and English reader."}</p>
-      <LocaleSwitchLink targetLocale="en" href={libraryBookPath(book)} className="library-cta-btn">Listen in English</LocaleSwitchLink>
+      <div style={{ display: "flex", gap: 12, flexWrap: "wrap", alignItems: "center" }}>
+        <LocaleSwitchLink targetLocale="en" href={`${libraryBookPath(book)}?lang=en`}>Read now</LocaleSwitchLink>
+        <LocaleSwitchLink targetLocale="en" href={`${libraryBookPath(book)}?listen=en`} className="library-cta-btn">Listen in English</LocaleSwitchLink>
+      </div>
     </header>
     {book.idiomMeaning ? <section className="library-meaning-card" aria-label="Idiom meaning"><h2>What does the idiom mean?</h2><p>{book.idiomMeaning.en}</p></section> : null}
     {book.poem ? <section className="library-classic-card" aria-label="Original poem and English translation">
