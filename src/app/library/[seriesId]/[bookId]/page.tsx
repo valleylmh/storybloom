@@ -11,7 +11,7 @@ import { getLibraryContentId } from "@/lib/library/content-id";
 import { bookEnglishTitle } from "@/lib/library/english-titles";
 import { bookReadingCopy } from "@/lib/library/reading-copy";
 import { libraryBookPath } from "@/lib/library/paths";
-import { getLibraryBookAudio } from "@/lib/library-book-audio";
+import { getLibraryAnnouncements, getLibraryBookAudio } from "@/lib/library-book-audio";
 import { getLibraryFeedbackConfig } from "@/lib/email/library-feedback";
 import type { Metadata } from "next";
 import Link from "next/link";
@@ -309,6 +309,9 @@ export default async function LibraryBookPage({
             id: getLibraryContentId(item),
             title: item.title,
             englishTitle: bookEnglishTitle(item),
+            announcements: getLibraryAnnouncements(series.id, item.id, {
+              title: item.title, englishTitle: bookEnglishTitle(item),
+            }),
             cover: item.pages[0]?.imageStatus === "complete" ? item.pages[0].imageUrl : undefined,
             href: `/library/${series.id}/${item.id}`,
             chineseAudio: itemAudio.chineseAudio,

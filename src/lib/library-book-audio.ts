@@ -2,6 +2,8 @@ import "server-only";
 import { createHash } from "node:crypto";
 import { existsSync, readFileSync, statSync } from "node:fs";
 import path from "node:path";
+import mimoAudio from "./library-mimo-audio.json";
+import { formatNextBookAnnouncement } from "./reader/continuous-playback";
 import manifest from "../../miniprogram/chinese-audio-manifest.json";
 import commonIdiomManifest from "../../content-drafts/chengyu/chengyu-71-80-audio.json";
 import secondCommonIdiomManifest from "../../content-drafts/chengyu/chengyu-81-90-audio.json";
@@ -214,6 +216,29 @@ export function getLibraryChineseAudio(
   return undefined;
 }
 
+type MimoBook = BookAudio & { announcements: Record<"zh" | "en", string> };
+const publishedMimo = mimoAudio as Record<string, MimoBook>;
+
+// Only publish a recording when both the spoken title and the immutable key match.
+export function getLibraryAnnouncements(
+  seriesId: string, bookId: string, book: { title: string; englishTitle: string },
+) {
+  const entry = publishedMimo[seriesId + "/" + bookId];
+  const base = getLibraryAssetBaseUrl();
+  if (!entry || !base) return;
+  const urls: Partial<Record<"zh" | "en", string>> = {};
+  for (const mode of ["zh", "en"] as const) {
+    const { text } = formatNextBookAnnouncement(book, mode);
+    const hash = createHash("sha256").update(text).digest("hex");
+    const key = entry.announcements[mode];
+    const match = /^\/library-audio\/v1\/([a-f0-9]{64})\/[a-f0-9]{64}\.mp3$/.exec(key);
+    if (match?.[1] === hash) {
+      urls[mode] = base + key;
+    }
+  }
+  return urls;
+}
+
 export function getLibraryEnglishAudio(
   seriesId: string,
   bookId: string,
@@ -222,6 +247,14 @@ export function getLibraryEnglishAudio(
 ): BookAudio | undefined {
   if (!pages.length || pages.some((page) => !page.enText?.trim())) return undefined;
   const hash = computeLibraryBookAudioHash(pages, "en");
+  if (!manifestOverride) {
+    const entry = publishedMimo[seriesId + "/" + bookId];
+    if (entry) {
+      const { url, duration, contentHash, pageStarts } = entry;
+      const audio = publishedBookAudio({ url, duration, contentHash, pageStarts }, hash, pages.length, getLibraryAssetBaseUrl());
+      if (audio) return audio;
+    }
+  }
   const assetSeriesId = resolveAssetSeriesId(seriesId, bookId);
   const key = `${assetSeriesId}/${bookId}`;
   const source = manifestOverride ?? loadMultilangAudioManifest();

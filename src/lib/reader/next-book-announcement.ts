@@ -8,13 +8,14 @@ import {
   getCachedNarrationAudio,
   setCachedNarrationAudio,
 } from "@/lib/client-audio-cache";
-import { formatNextBookAnnouncement } from "@/lib/reader/continuous-playback";
+import { formatNextBookAnnouncement, type SeriesPlaylistItem } from "@/lib/reader/continuous-playback";
 
 const ANNOUNCEMENT_TIMEOUT_MS = 15_000;
 const INLINE_AUDIO_CACHE_TTL_MS = 7 * 24 * 60 * 60 * 1000;
 const SIGNED_URL_EXPIRY_BUFFER_MS = 60_000;
 const ANNOUNCEMENT_STORY_ID = "library-next-book-announcement";
 
+type AnnouncementBook = Pick<SeriesPlaylistItem, "title" | "englishTitle" | "announcements">;
 type ReadyAnnouncementEntry = {
   url: string;
   cacheKey: string;
@@ -25,7 +26,7 @@ const readyAnnouncements = new Map<string, ReadyAnnouncementEntry>();
 const inflightAnnouncements = new Map<string, Promise<string | null>>();
 
 function announcementMemoryKey(
-  book: { title: string; englishTitle?: string },
+  book: AnnouncementBook,
   mode: BrowserNarrationMode,
 ) {
   const { text, ttsMode } = formatNextBookAnnouncement(book, mode);
@@ -65,10 +66,12 @@ function isUrlUsable(input: {
  * browsers can chain into the spoken prompt without any async/timer gap.
  */
 export function getReadyAnnouncementUrl(
-  book: { title: string; englishTitle?: string },
+  book: AnnouncementBook,
   mode: BrowserNarrationMode,
 ): string | null {
   const { memoryKey } = announcementMemoryKey(book, mode);
+  const published = book.announcements?.[mode === "en" ? "en" : "zh"];
+  if (published) return published;
   const entry = readyAnnouncements.get(memoryKey);
   if (!entry) return null;
   if (!isUrlUsable({ audioUrl: entry.url, expiresAt: entry.expiresAt })) {
@@ -79,7 +82,7 @@ export function getReadyAnnouncementUrl(
 }
 
 export function invalidateAnnouncementAudio(
-  book: { title: string; englishTitle?: string },
+  book: AnnouncementBook,
   mode: BrowserNarrationMode,
 ) {
   const { memoryKey } = announcementMemoryKey(book, mode);
@@ -91,11 +94,13 @@ export function invalidateAnnouncementAudio(
 }
 
 export function prefetchAnnouncementAudio(
-  book: { title: string; englishTitle?: string },
+  book: AnnouncementBook,
   mode: BrowserNarrationMode,
   options: { fetchImpl?: typeof fetch; signal?: AbortSignal } = {},
 ): Promise<string | null> {
-  if (process.env.NEXT_PUBLIC_READING_ONLY === "1") return Promise.resolve(null);
+  const published = book.announcements?.[mode === "en" ? "en" : "zh"];
+  if (published) return Promise.resolve(published);
+  if (process.env.NEXT_PUBLIC_STUDIO_WORKER === "1" || process.env.NEXT_PUBLIC_READING_ONLY === "1") return Promise.resolve(null);
   const ready = getReadyAnnouncementUrl(book, mode);
   if (ready) return Promise.resolve(ready);
 
@@ -199,7 +204,7 @@ export function prefetchAnnouncementAudio(
  * and cloud TTS announcement audio was not preloaded in time or failed.
  */
 export function speakAnnouncementInForeground(
-  book: { title: string; englishTitle?: string },
+  book: AnnouncementBook,
   mode: BrowserNarrationMode,
   onFinished: () => void,
 ): () => void {

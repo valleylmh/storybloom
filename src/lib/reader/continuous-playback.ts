@@ -9,6 +9,7 @@ export type SeriesPlaylistItem = {
   id: string;
   title: string;
   englishTitle?: string;
+  announcements?: Partial<Record<"en" | "zh", string>>;
   href: string;
   cover?: string;
   chineseAudio?: BookAudio;
