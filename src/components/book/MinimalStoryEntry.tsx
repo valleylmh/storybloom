@@ -103,15 +103,24 @@ declare global {
   }
 }
 
+// Kept in React state for one return to the form, separate from the request.
+export type StoryRetryDraft = {
+  idea: string;
+  growthEnabled: boolean;
+  settings?: Pick<StoryCastConfirmResult, "retryCast" | "style" | "ageGroup" | "language" | "pageCount">;
+  reselectImages?: boolean;
+};
+
 interface Props {
   locale: AppLocale;
+  initialRetryDraft?: StoryRetryDraft;
   freeGenerationLimit: number;
   remainingFreeGenerations: number;
   initialGrowthEnabled?: boolean;
   initialGrowthVersion?: GrowthVersionCreationPreset;
   homeHero?: boolean;
   sourceBookId?: string;
-  onSubmit: (data: Record<string, unknown>, generationId?: string) => Promise<void> | void;
+  onSubmit: (data: Record<string, unknown>, generationId?: string, retry?: StoryRetryDraft) => Promise<void> | void;
 }
 
 type FamilyChoice = {
@@ -412,6 +421,7 @@ export default function MinimalStoryEntry({
   freeGenerationLimit,
   remainingFreeGenerations,
   initialGrowthEnabled = false,
+  initialRetryDraft,
   initialGrowthVersion,
   homeHero = false,
   sourceBookId,
@@ -420,12 +430,12 @@ export default function MinimalStoryEntry({
   // One form activation can open a cast dialog before the actual request.
   const clickId = useRef<string | undefined>(undefined);
   const sending = useRef(false);
-  async function onSubmit(data: Record<string, unknown>) {
+  async function onSubmit(data: Record<string, unknown>, retry?: StoryRetryDraft) {
     if (sending.current) return;
     sending.current = true;
     try {
       // A restored dialog can be confirmed without a new form activation.
-      await submitGeneration(data, startGenerationClick(clickId));
+      await submitGeneration(data, startGenerationClick(clickId), retry);
     } finally {
       clickId.current = undefined;
       sending.current = false;
@@ -440,7 +450,8 @@ export default function MinimalStoryEntry({
   const familyUserId = session?.user.id || "";
   const [promptIndex, setPromptIndex] = useState(0);
   const [homePrompt, setHomePrompt] = useState({ group: 0, hint: 0 });
-  const [idea, setIdea] = useState(initialGrowthDraft?.idea || "");
+  const [retry] = useState(initialRetryDraft);
+  const [idea, setIdea] = useState(initialGrowthDraft?.idea || retry?.idea || "");
   const ideaInputRef = useRef<HTMLTextAreaElement>(null);
   const [ideaFocused, setIdeaFocused] = useState(false);
   const [submitting, setSubmitting] = useState(false);
@@ -463,7 +474,7 @@ export default function MinimalStoryEntry({
       : [],
   );
   const [growthEnabled, setGrowthEnabled] = useState(
-    creatingGrowthVersion || initialGrowthEnabled,
+    creatingGrowthVersion || (retry?.growthEnabled ?? initialGrowthEnabled),
   );
   const [growthOccurredOn, setGrowthOccurredOn] = useState(
     initialGrowthDraft?.occurredOn || getLocalDateValue(),
@@ -503,6 +514,7 @@ export default function MinimalStoryEntry({
   const [identityOpen, setIdentityOpen] = useState(false);
   const [pendingIdea, setPendingIdea] = useState("");
   const [identityError, setIdentityError] = useState("");
+  const retrySettings = retry && retry.idea.trim() === pendingIdea ? retry.settings : undefined;
   const [personalizationContext, setPersonalizationContext] =
     useState<LibraryPersonalizationContext | null>(null);
   const [personalizationDraft, setPersonalizationDraft] =
@@ -1265,7 +1277,19 @@ export default function MinimalStoryEntry({
         ...(result.growthEnabled && initialGrowthVersion
           ? { targetMomentId: initialGrowthVersion.targetMomentId }
           : {}),
-      });
+      }, homeHero && !sourceBookId ? {
+        idea,
+        growthEnabled: result.growthEnabled,
+        settings: {
+          retryCast: result.retryCast,
+          style: result.style,
+          ageGroup: result.ageGroup,
+          language: result.language,
+          pageCount: result.pageCount,
+        },
+        reselectImages: Boolean(preset || orderedFamilyIds.length ||
+          nextStoryReferences.some(ref => ref.storyReferenceToken)),
+      } : undefined);
       if (growthRecordDraft) resetGrowthDraft();
       setIdentityOpen(false);
       window.localStorage.removeItem(PENDING_IDENTITY_KEY);
@@ -1629,6 +1653,13 @@ export default function MinimalStoryEntry({
 
       {homeHero && !sourceBookId && (
         <>
+          {retry && retry.idea === idea && (
+            <p className="minimal-home-model-note" role="status">
+              {retry.reselectImages
+                ? (locale === "zh" ? "已恢复草稿，请重新选择参考图或家庭角色。" : "Draft restored. Please reselect your reference images or family characters.")
+                : (locale === "zh" ? "已恢复草稿，可修改后再试。" : "Draft restored. You can edit it before trying again.")}
+            </p>
+          )}
           <p className="minimal-home-model-note">
             {locale === "zh"
               ? "下一步确认角色和画风，确认生成后才使用额度。"
@@ -2124,6 +2155,7 @@ export default function MinimalStoryEntry({
         <StoryCastDialog
           key={personalizationDraft?.id}
           idea={pendingIdea}
+          retryCast={retrySettings?.retryCast}
           locale={locale}
           isLoggedIn={Boolean(familyUserId)}
           familyChoices={familyChoices}
@@ -2136,10 +2168,10 @@ export default function MinimalStoryEntry({
           } : undefined}
           showGrowthOption={Boolean(homeHero && !sourceBookId)}
           initialGrowthEnabled={growthEnabled}
-          initialStyle={personalizationDraft?.selectedStyle ?? (growthEnabled ? growthIllustrationStyle : continuationStyle || "watercolor")}
-          initialAgeGroup={sourceSpec?.ageGroup ?? (growthEnabled ? growthReadingStage : "4-5")}
-          initialPageCount={sourceSpec?.storyBeats.length}
-          initialLanguage={locale === "zh" ? "zh-en" : "en-zh"}
+          initialStyle={retrySettings?.style ?? personalizationDraft?.selectedStyle ?? (growthEnabled ? growthIllustrationStyle : continuationStyle || "watercolor")}
+          initialAgeGroup={retrySettings?.ageGroup ?? sourceSpec?.ageGroup ?? (growthEnabled ? growthReadingStage : "4-5")}
+          initialPageCount={retrySettings?.pageCount ?? sourceSpec?.storyBeats.length}
+          initialLanguage={retrySettings?.language ?? (locale === "zh" ? "zh-en" : "en-zh")}
           submitting={submitting}
           externalError={identityError}
           turnstilePending={turnstileEnabled && !turnstileToken}

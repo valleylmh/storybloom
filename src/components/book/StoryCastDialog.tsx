@@ -75,6 +75,7 @@ type Adaptation = {
 
 export type StoryCastConfirmResult = {
   confirmedAppearance?: Appearance;
+  retryCast: ExtractedStoryEntity[];
   protagonistName: string;
   protagonistFamilyCharacterId?: string;
   selectedFamilyCharacterIds: string[];
@@ -310,6 +311,7 @@ function buildSlotsFromEntities(
 
 export default function StoryCastDialog({
   idea,
+  retryCast,
   locale,
   isLoggedIn,
   familyChoices,
@@ -332,6 +334,7 @@ export default function StoryCastDialog({
   onConfirm,
 }: {
   idea: string;
+  retryCast?: ExtractedStoryEntity[];
   locale: "zh" | "en";
   isLoggedIn: boolean;
   familyChoices: CastFamilyChoice[];
@@ -359,6 +362,8 @@ export default function StoryCastDialog({
   // A library preset describes the source, not the child's name or cast.
   const defaultAdaptation = idea === adaptation?.defaultIdea;
   const [slots, setSlots] = useState<CastSlot[]>(() => {
+    // Recover only typed names and roles. Never auto-attach a photo on retry.
+    if (retryCast?.length) return buildSlotsFromEntities(retryCast, [], locale);
     if (!defaultAdaptation) {
       return buildSlotsFromEntities(extractStoryEntitiesLocally(idea, locale), familyChoices, locale, Boolean(adaptation));
     }
@@ -417,7 +422,7 @@ export default function StoryCastDialog({
 
   // Run lightweight AI entity extraction when dialog opens; fall back seamlessly.
   useEffect(() => {
-    if (defaultAdaptation) {
+    if (defaultAdaptation || retryCast?.length) {
       setExtracting(false);
       return;
     }
@@ -454,7 +459,7 @@ export default function StoryCastDialog({
       controller.abort();
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [idea, locale, defaultAdaptation]);
+  }, [idea, locale, defaultAdaptation, retryCast]);
 
   // Close on Escape unless submitting.
   useEffect(() => {
@@ -812,6 +817,9 @@ export default function StoryCastDialog({
         : undefined;
 
     const result: StoryCastConfirmResult = {
+      retryCast: slots.map(({ name, relation, kind, isProtagonist }) => ({
+        name, relation, kind, isProtagonist,
+      })),
       protagonistName,
       protagonistFamilyCharacterId: protagonist.familyCharacterId || undefined,
       selectedFamilyCharacterIds,

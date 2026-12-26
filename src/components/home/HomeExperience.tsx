@@ -24,7 +24,7 @@ import StoryWorkbench, { type WorkspaceControls } from "@/components/book/StoryW
 import type { StoryDraft } from "@/lib/story-stream";
 import { createStoryTiming, type StoryTiming } from "@/lib/story-timing";
 import { localSetting } from "@/lib/workbench-client";
-import MinimalStoryEntry from "@/components/book/MinimalStoryEntry";
+import MinimalStoryEntry, { type StoryRetryDraft } from "@/components/book/MinimalStoryEntry";
 import WaitingLibraryShelf from "@/components/library/WaitingLibraryShelf";
 import {
   shouldMountBookPreview,
@@ -134,7 +134,7 @@ const COPY = {
     unavailableHint: "服务端任务可能已过期、中断或不在当前实例中。你可以返回重新生成；本机已有作品不会被删除。",
     failedTitle: "故事文本生成失败",
     failedHint: "任务已明确返回失败，没有开始自动重试。你可以检查故事信息后重新生成。",
-    unavailableAction: "返回重新生成",
+    unavailableAction: "返回编辑草稿",
     localLimitError: (limit: number) => `今日 ${limit} 次免费生成机会已用完，请明天再试。`,
     failedPages: (pages: string) => `失败页码：${pages}。`,
     genericFailure: "生成失败，请稍后再试。",
@@ -190,7 +190,7 @@ const COPY = {
     unavailableHint: "The server task may have expired, stopped, or be unavailable on this instance. You can start again; books already saved on this device are not deleted.",
     failedTitle: "Story text generation failed",
     failedHint: "The task returned a failure and was not retried automatically. Review the story details and start again when ready.",
-    unavailableAction: "Back to create again",
+    unavailableAction: "Back to draft",
     localLimitError: (limit: number) => `You have used all ${limit} free generations today. Please try again tomorrow.`,
     failedPages: (pages: string) => `Failed pages: ${pages}.`,
     genericFailure: "Generation failed. Please try again later.",
@@ -339,8 +339,13 @@ function readTaskIdFromUrl() {
   return getGenerationTaskIdFromSearch(window.location.search);
 }
 
-function getStoryDocumentTitle(pages: StoryPage[]) {
+function getStoryDocumentTitle(pages: StoryPage[], locale: AppLocale) {
   const illustrationStatus = summarizeIllustrationProgress(pages).status;
+  if (locale === "en") {
+    if (illustrationStatus === "ready") return "Your book is ready · StoryBloom";
+    if (illustrationStatus === "partially_failed") return "Some illustrations need attention · StoryBloom";
+    return "Illustrating your book · StoryBloom";
+  }
   return illustrationStatus === "ready"
     ? "绘本好了 · StoryBloom"
     : illustrationStatus === "partially_failed"
@@ -348,8 +353,9 @@ function getStoryDocumentTitle(pages: StoryPage[]) {
       : "故事已完成 · 插图生成中 · StoryBloom";
 }
 
-function formatGenerationElapsed(ms: number) {
+function formatGenerationElapsed(ms: number, locale: AppLocale) {
   const seconds = Math.max(0, Math.floor(ms / 1000));
+  if (locale === "en") return seconds < 60 ? `${seconds}s` : `${Math.floor(seconds / 60)}m`;
   if (seconds < 1) return "不到 1 秒";
   if (seconds < 60) return `${seconds} 秒`;
   return `${Math.floor(seconds / 60)} 分钟`;
@@ -429,6 +435,11 @@ export default function HomeExperience({ initialLocale, featuredBooks, children 
   const timing = useRef<StoryTiming>();
   const writes = useRef(Promise.resolve());
   const [readingIdea, setReadingIdea] = useState("");
+  const [retryDraft, setRetryDraft] = useState<StoryRetryDraft>();
+  useEffect(() => {
+    // The returning form takes its own initial copy. Never seed a later new book.
+    if (step === "form") setRetryDraft(undefined);
+  }, [step]);
   const [readingSeries, setReadingSeries] = useState("");
   const [generationStartedAtMs, setGenerationStartedAtMs] = useState<number | null>(
     null,
@@ -498,7 +509,16 @@ export default function HomeExperience({ initialLocale, featuredBooks, children 
     setCurrentTaskId(null);
     setActiveGrowthDraft(null);
     setActiveTargetMomentId(null);
-    setError(message || null);
+    const limit = message?.match(/今日\s*(\d+)\s*次免费生成机会已用完/);
+    if (locale === "en" && message && /[\u4e00-\u9fff]/.test(message)) {
+      if (limit) setError(text.localLimitError(Number(limit[1])));
+      else if (/验证/.test(message)) setError("Please complete the security check and try again.");
+      else if (/登录/.test(message)) setError("Please sign in again and review your draft.");
+      else if (/参考图/.test(message)) setError("Please reselect your reference images and try again.");
+      else setError(null);
+    } else {
+      setError(message || null);
+    }
     setStep(stage);
   }
 
@@ -688,6 +708,7 @@ export default function HomeExperience({ initialLocale, featuredBooks, children 
       return;
     }
 
+    setRetryDraft(undefined);
     if (localSetting("pause." + recovery.taskId)) localSetting("pause." + task.result.storyId, "1");
     bindGeneratedStory(recovery.taskId, task.result.storyId);
     setSaveState("saving");
@@ -727,7 +748,9 @@ export default function HomeExperience({ initialLocale, featuredBooks, children 
     setSelected(1);
     setPaused(!!localSetting("pause." + recovery.taskId));
     timing.current = undefined;
-    setReadingIdea(recovery.readingIdea || recovery.growthRecordDraft?.idea || "");
+    const idea = recovery.readingIdea || recovery.growthRecordDraft?.idea || "";
+    setReadingIdea(idea);
+    setRetryDraft(idea ? { idea, growthEnabled: Boolean(recovery.growthRecordDraft) } : undefined);
     setReadingSeries("");
     setCurrentTaskId(recovery.taskId);
     setActiveGrowthDraft(recovery.growthRecordDraft || null);
@@ -1009,23 +1032,27 @@ export default function HomeExperience({ initialLocale, featuredBooks, children 
 
   useLayoutEffect(() => {
     if (step === "submitting" || step === "generating_text") {
-      document.title = "绘本生成中 · StoryBloom";
+      document.title = locale === "en" ? "Creating your book · StoryBloom" : "绘本生成中 · StoryBloom";
       return;
     }
 
     if (result && shouldMountBookPreview(step, true)) {
-      document.title = getStoryDocumentTitle(result.pages);
+      document.title = getStoryDocumentTitle(result.pages, locale);
       return;
     }
 
+    if (step === "failed" || step === "unrecoverable") {
+      document.title = (step === "failed" ? text.failedTitle : text.unavailableTitle) + " · StoryBloom";
+      return;
+    }
     document.title = homeSearchCopy(locale).title;
-  }, [locale, result, step]);
+  }, [locale, result, step, text.failedTitle, text.unavailableTitle]);
 
   useEffect(() => {
     if (result && shouldMountBookPreview(step, true)) void trackReadyStory(result);
   }, [result, step]);
 
-  async function handleGenerate(formData: Record<string, unknown>, generationId?: string) {
+  async function handleGenerate(formData: Record<string, unknown>, generationId?: string, retry?: StoryRetryDraft) {
     const currentLocalUsage = readLocalFreeUsage();
     if (currentLocalUsage >= FREE_GENERATION_DAILY_LIMIT) {
       setLocalFreeUsage(currentLocalUsage);
@@ -1066,6 +1093,9 @@ export default function HomeExperience({ initialLocale, featuredBooks, children 
     const submittedIdea = (typeof generationData.customTheme === "string" && generationData.customTheme.trim())
       || normalizedGrowthDraft?.idea || "";
     setReadingIdea(submittedIdea);
+    setRetryDraft(retry ?? (submittedIdea
+      ? { idea: submittedIdea, growthEnabled: Boolean(normalizedGrowthDraft) }
+      : undefined));
     setReadingSeries("");
     // A one-sentence creation should flow directly from story text to
     // illustration. A growth record must not introduce a separate review
@@ -1195,7 +1225,7 @@ export default function HomeExperience({ initialLocale, featuredBooks, children 
     setError(null);
     setGenerationStartedAtMs(null);
     setStep(summarizeIllustrationProgress(record.result.pages).status);
-    document.title = getStoryDocumentTitle(record.result.pages);
+    document.title = getStoryDocumentTitle(record.result.pages, locale);
   }
 
   function handleHistoryContinue(record: StoryHistoryRecord) {
@@ -1231,7 +1261,7 @@ export default function HomeExperience({ initialLocale, featuredBooks, children 
     ).status;
     setStep(illustrationStatus);
     setGenerationStartedAtMs(null);
-    document.title = getStoryDocumentTitle(nextResult.pages);
+    document.title = getStoryDocumentTitle(nextResult.pages, locale);
     const illustrationSummary = summarizeIllustrationProgress(nextResult.pages);
     if (illustrationSummary.pending === 0) {
       if (activeTaskIdRef.current) {
@@ -1390,6 +1420,7 @@ export default function HomeExperience({ initialLocale, featuredBooks, children 
                     freeGenerationLimit={FREE_GENERATION_DAILY_LIMIT}
                     remainingFreeGenerations={remainingFreeGenerations}
                     initialGrowthEnabled
+                    initialRetryDraft={retryDraft}
                     homeHero
                     onSubmit={handleGenerate}
                   />
@@ -1482,17 +1513,18 @@ export default function HomeExperience({ initialLocale, featuredBooks, children 
               <p className="generation-elapsed" role="status">
                 {locale === "zh"
                   ? `已等待 ${formatGenerationElapsed(
-                      generationNowMs - generationStartedAtMs,
+                      generationNowMs - generationStartedAtMs, locale,
                     )}`
                   : `Elapsed ${formatGenerationElapsed(
-                      generationNowMs - generationStartedAtMs,
+                      generationNowMs - generationStartedAtMs, locale,
                     )}`}
               </p>
             ) : null}
             </div>
             {error ? (
               <div className="generation-retry-note" role="status">
-                {error}
+                {locale === "en" && /[\u4e00-\u9fff]/.test(error)
+                  ? "Checking the status of your story again…" : error}
               </div>
             ) : null}
             {waitingLibrary}
@@ -1510,7 +1542,7 @@ export default function HomeExperience({ initialLocale, featuredBooks, children 
                 (step === "failed" ? text.failedHint : text.unavailableHint)}
             </p>
             <button type="button" className="cta-btn" onClick={handleAbandonGeneration}>
-              {text.unavailableAction}
+              {retryDraft ? text.unavailableAction : (locale === "zh" ? "返回创作" : "Back to create")}
             </button>
           </div>
         ) : null}

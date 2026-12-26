@@ -4,10 +4,12 @@
   height: 100vh;
   height: min(100dvh, var(--cast-height, 100dvh));
   z-index: 150;
-  grid-template: minmax(0, 1fr) / minmax(0, 1fr);
+  /* WebKit must recenter the dialog as roles and advanced settings expand. */
   overscroll-behavior: contain;
-  display: grid;
-  place-items: center;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
   padding: 20px;
   background: rgba(38, 30, 22, 0.45);
   backdrop-filter: blur(6px);
@@ -17,6 +19,7 @@
 .dialog {
   width: min(600px, 100%);
   max-height: 100%;
+  min-height: 0;
   min-width: 0;
   display: flex;
   flex-direction: column;
@@ -656,7 +659,7 @@
 @media (max-width: 600px) {
   .backdrop {
     padding: max(8px, env(safe-area-inset-top)) env(safe-area-inset-right) 0 env(safe-area-inset-left);
-    align-items: end;
+    justify-content: flex-end;
   }
 
   .dialog {
