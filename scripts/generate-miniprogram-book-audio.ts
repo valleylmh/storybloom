@@ -4,12 +4,13 @@ import { createRequire } from "node:module";
 import { createHash } from "node:crypto";
 import { execFileSync } from "node:child_process";
 import path from "node:path";
-import { getSupabaseAdmin } from "../src/lib/email/supabase-admin";
+import { S3Client, PutObjectCommand, HeadObjectCommand } from "@aws-sdk/client-s3";
 import { resolveNarrationRequest } from "../src/lib/narration-audio-server";
 import { synthesizeTokenPlanTtsAudio } from "../src/lib/token-plan-tts-server";
 import { validBookAudio } from "../miniprogram/src/core/book-audio";
 import { bookAudioHash } from "./lib/miniprogram-book-audio";
-import { exportMiniContent } from "./lib/miniprogram-content";
+import { publishedBookAudio } from "../src/lib/published-book-audio";
+import { exportMiniContent, normalizeMediaBase } from "./lib/miniprogram-content";
 import { getAllSeries, getSeriesBooks } from "../src/lib/library";
 import type { Book, BookAudio } from "../miniprogram/src/core/types";
 const require = createRequire(import.meta.url);
@@ -18,7 +19,41 @@ createRequire(require.resolve("next/package.json"))("@next/env").loadEnvConfig(p
 process.env.BAILIAN_TOKEN_KEY ||= process.env.DASHSCOPE_TOKEN_KEY;
 process.env.TOKEN_PLAN_TTS_TIMEOUT_MS ||= "60000";
 const root = path.resolve("miniprogram/book-audio-cache");
-const bucket = "library-audio-public";
+const audioBase = "/library-audio/";
+const publicOrigin = normalizeMediaBase(process.env.NEXT_PUBLIC_LIBRARY_ASSET_BASE_URL || "");
+function r2Client() {
+  const { R2_ACCOUNT_ID, R2_ACCESS_KEY_ID, R2_SECRET_ACCESS_KEY, R2_BUCKET } = process.env;
+  if (!R2_ACCOUNT_ID || !R2_ACCESS_KEY_ID || !R2_SECRET_ACCESS_KEY || !R2_BUCKET) {
+    throw new Error("Missing R2 configuration");
+  }
+  return new S3Client({
+    region: "auto",
+    endpoint: `https://${R2_ACCOUNT_ID}.r2.cloudflarestorage.com`,
+    credentials: { accessKeyId: R2_ACCESS_KEY_ID, secretAccessKey: R2_SECRET_ACCESS_KEY },
+    requestChecksumCalculation: "WHEN_REQUIRED",
+  });
+}
+
+async function publishPublicAudio(client: S3Client, asset: BookAudio, file: string) {
+  if (!asset.url.startsWith(audioBase) || !/^v1\/[a-f0-9]{64}\/[a-f0-9]{64}\.mp3$/.test(asset.url.slice(audioBase.length))) {
+    throw new Error("Invalid public audio key");
+  }
+  const target = { Bucket: process.env.R2_BUCKET!, Key: asset.url.slice(1) };
+  const bytes = await readFile(file);
+  const md5 = createHash("md5").update(bytes).digest();
+  try {
+    await client.send(new PutObjectCommand({
+      ...target, Body: bytes, ContentType: "audio/mpeg", ContentMD5: md5.toString("base64"),
+      CacheControl: "public, max-age=31536000, immutable", IfNoneMatch: "*",
+    }));
+  } catch (error) {
+    if ((error as { $metadata?: { httpStatusCode?: number } }).$metadata?.httpStatusCode !== 412) throw error;
+  }
+  const stored = await client.send(new HeadObjectCommand(target));
+  if (stored.ContentLength !== bytes.length || stored.ETag !== `"${md5.toString("hex")}"`) {
+    throw new Error("R2 audio verification failed");
+  }
+}
 const manifestFile = path.join(root, "manifest.json");
 const upload = process.argv.includes("--upload");
 const concurrency = Math.max(1, Math.min(8, Number(process.argv.find(a => a.startsWith("--workers="))?.split("=")[1] || 4)));
@@ -29,6 +64,7 @@ const draftIds = process.argv.find(a => a.startsWith("--draft-books="))?.slice("
 const draftSeries = process.argv.find(a => a.startsWith("--draft-series="))?.slice("--draft-series=".length);
 const bundledOutput = process.argv.includes("--bundled");
 async function main() {
+  if (upload && (!publicOrigin || new URL(publicOrigin).origin !== publicOrigin)) throw new Error("Set NEXT_PUBLIC_LIBRARY_ASSET_BASE_URL to your own HTTPS R2 origin");
   if (bundledOutput && upload) throw new Error("Choose bundled output or upload");
   if (draftIds && (!draftSeries || !/^[a-z0-9-]+$/.test(draftSeries))) throw new Error("Invalid draft series");
   if (draftSeries && !draftIds) throw new Error("Draft series requires explicit book IDs");
@@ -57,15 +93,7 @@ async function main() {
     }
   }
   await mkdir(root, { recursive: true });
-  const admin = bundledOutput ? undefined : getSupabaseAdmin();
-  if (upload) {
-    const { data, error } = await admin!.storage.getBucket(bucket);
-    if (error) {
-      if (!/not found/i.test(error.message)) throw new Error("Cannot inspect public library audio bucket");
-      const created = await admin!.storage.createBucket(bucket, { public: true, allowedMimeTypes: ["audio/mpeg", "application/json"], fileSizeLimit: 52428800 });
-      if (created.error) throw new Error("Cannot create dedicated library audio bucket");
-    } else if (!data.public) throw new Error("Dedicated library bucket is private; refusing to change existing permissions");
-  }
+  const client = upload ? r2Client() : undefined;
   const publicManifestFile = path.resolve("miniprogram/chinese-audio-manifest.json");
   const publicManifest: Record<string, BookAudio> = JSON.parse(await readFile(publicManifestFile, "utf8"));
   let cachedManifest: Record<string, BookAudio> = {};
@@ -83,7 +111,7 @@ async function main() {
     Object.assign(local, bundledManifest);
   }
   const verifyRemote = async (asset: BookAudio, bytes?: number) => {
-    const check = await fetch(asset.url, { method: "HEAD", signal: AbortSignal.timeout(30000) });
+    const check = await fetch(publicOrigin + asset.url, { method: "HEAD", redirect: "error", signal: AbortSignal.timeout(30000) });
     const size = Number(check.headers.get("content-length"));
     if (!check.ok || !check.headers.get("content-type")?.startsWith("audio/") || size <= 0 || (bytes !== undefined && size !== bytes)) throw new Error("Public audio verification failed");
   };
@@ -116,7 +144,7 @@ async function main() {
       const book = books[cursor++];
       try {
         const contentHash = bookAudioHash(book);
-        if (!bundledOutput && publicManifest[book.id]?.contentHash === contentHash && validBookAudio(publicManifest[book.id], book.pages.length)) {
+        if (!bundledOutput && publishedBookAudio(publicManifest[book.id], contentHash, book.pages.length, publicOrigin || "https://local.invalid")) {
           if (upload) await verifyRemote(publicManifest[book.id]);
           completed++;
           console.log(JSON.stringify({ completed, total: books.length, book: book.id, status: "reused-public" }));
@@ -131,7 +159,7 @@ async function main() {
           const decoded = execFileSync("ffmpeg", ["-v", "error", "-i", mp3, "-f", "s16le", "-ac", "1", "-ar", "24000", "pipe:1"], { maxBuffer: 64 * 1024 * 1024 });
           if (Math.abs(decoded.length / 48000 - bundled.duration) > 0.05) throw new Error("Bundled duration drift");
           const fileHash = createHash("sha256").update(bytes).digest("hex");
-          asset = bundledOutput ? bundled : { ...bundled, url: admin!.storage.from(bucket).getPublicUrl(`v1/${contentHash}/${fileHash}.mp3`).data.publicUrl };
+          asset = bundledOutput ? bundled : { ...bundled, url: `${audioBase}v1/${contentHash}/${fileHash}.mp3` };
         } else {
           const chunks: Buffer[] = [], pageStarts: number[] = [];
           let samples = 0;
@@ -173,7 +201,7 @@ async function main() {
           const decoded = execFileSync("ffmpeg", ["-v", "error", "-i", mp3, "-f", "s16le", "-ac", "1", "-ar", "24000", "pipe:1"], { maxBuffer: 64 * 1024 * 1024 });
           if (Math.abs(decoded.length / 48000 - duration) > 0.05) throw new Error("Encoded duration drift");
           const object = `v1/${contentHash}/${audioHash}.mp3`;
-          asset = { url: bundledOutput ? `/library/${book.id}/zh-${contentHash.slice(0, 16)}.mp3` : admin!.storage.from(bucket).getPublicUrl(object).data.publicUrl, pageStarts, duration, contentHash };
+          asset = { url: bundledOutput ? `/library/${book.id}/zh-${contentHash.slice(0, 16)}.mp3` : audioBase + object, pageStarts, duration, contentHash };
         }
         if (bundledOutput) {
           if (!validBookAudio({ ...asset, url: `https://local.invalid${asset.url}` }, book.pages.length)) throw new Error("Invalid bundled asset");
@@ -185,13 +213,9 @@ async function main() {
           console.log(JSON.stringify({ completed, total: books.length, book: book.id, seconds: Math.round(asset.duration), bundled: true }));
           continue;
         }
-        const object = new URL(asset.url).pathname.split(`/object/public/${bucket}/`)[1];
-        if (!object || !validBookAudio(asset, book.pages.length)) throw new Error("Invalid published asset");
-        if (upload) {
-          for (const [name, bytes, contentType] of [[object, await readFile(mp3), "audio/mpeg"], [object.replace(/\.mp3$/, ".json"), Buffer.from(JSON.stringify(asset)), "application/json"]] as const) {
-            const result = await admin!.storage.from(bucket).upload(name, bytes, { contentType, cacheControl: "31536000", upsert: false });
-            if (result.error && !/already exists|duplicate/i.test(result.error.message)) throw new Error("Audio upload failed");
-          }
+        if (!publishedBookAudio(asset, contentHash, book.pages.length, publicOrigin || "https://local.invalid")) throw new Error("Invalid published asset");
+        if (client) {
+          await publishPublicAudio(client, asset, mp3);
           await verifyRemote(asset, (await stat(mp3)).size);
           await save(book.id, asset);
         }

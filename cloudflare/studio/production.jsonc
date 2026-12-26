@@ -61,7 +61,7 @@
     "STORYBLOOM_PRODUCTION_JOBS_ENABLED": "1",
     "GENERATION_WORKER_CLAIM_LIMIT": "1",
     "VERCEL_ENV": "production",
-    "NEXT_PUBLIC_APP_URL": "https://storybloom.valleylmh.vip"
+    "NEXT_PUBLIC_APP_URL": "https://books.example.org"
   },
   "triggers": {
     "crons": [

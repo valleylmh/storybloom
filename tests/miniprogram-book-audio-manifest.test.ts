@@ -3,21 +3,30 @@ import { describe, expect, it } from "vitest";
 import { getAllSeries, getSeriesBooks } from "../src/lib/library";
 import { exportMiniContent } from "../scripts/lib/miniprogram-content";
 import { bookAudioHash } from "../scripts/lib/miniprogram-book-audio";
-import { validBookAudio } from "../miniprogram/src/core/book-audio";
+import { publishedBookAudio } from "../src/lib/published-book-audio";
 import type { BookAudio } from "../miniprogram/src/core/types";
 
 describe("published Chinese book audio assets", () => {
-  it("covers every published illustrated book with matching text and complete timing", () => {
+  it("maps every migrated recording to a published book with matching text and timing", () => {
     const exported = exportMiniContent(getAllSeries(), getSeriesBooks, "");
     const manifest = JSON.parse(readFileSync("miniprogram/chinese-audio-manifest.json", "utf8")) as Record<string, BookAudio>;
-    expect(Object.keys(manifest).sort()).toEqual(Object.keys(exported.books).sort());
-    for (const book of Object.values(exported.books)) {
-      const audio = manifest[book.id];
+    expect(Object.keys(manifest).length).toBeGreaterThanOrEqual(251);
+    const urls = new Set<string>();
+    for (const [id, audio] of Object.entries(manifest)) {
+      const book = exported.books[id];
+      expect(book, id).toBeDefined();
       expect(audio.contentHash, book.id).toBe(bookAudioHash(book));
-      expect(validBookAudio(audio, book.pages.length), book.id).toBe(true);
-      const url = new URL(audio.url);
-      expect(url.pathname).toContain("/object/public/library-audio-public/");
+      const published = publishedBookAudio(audio, bookAudioHash(book), book.pages.length, "https://media.example.org");
+      expect(published?.url).toBe("https://media.example.org" + audio.url);
+      const url = new URL(published!.url);
+      expect(url.pathname).toBe(audio.url);
+      expect(publishedBookAudio(audio, audio.contentHash, book.pages.length, "")).toBeUndefined();
+      expect(publishedBookAudio(published, audio.contentHash, book.pages.length, "https://other.example.org")).toBeUndefined();
+      expect(url.pathname).toMatch(/^\/library-audio\/v1\/[a-f0-9]{64}\/[a-f0-9]{64}\.mp3$/);
+      expect(url.pathname.split("/")[3]).toBe(audio.contentHash);
+      urls.add(audio.url);
       expect(url.search).toBe("");
     }
+    expect(urls.size).toBe(Object.keys(manifest).length);
   });
 });

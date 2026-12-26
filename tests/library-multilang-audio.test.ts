@@ -1,4 +1,8 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
+vi.hoisted(() => {
+  vi.stubEnv("NEXT_PUBLIC_STUDIO_WORKER", "1");
+  vi.stubEnv("NEXT_PUBLIC_LIBRARY_ASSET_BASE_URL", "https://media.example.org");
+});
 import { getAllSeries, getBook, getSeriesBooks } from "@/lib/library";
 import {
   computeLibraryBookAudioHash,

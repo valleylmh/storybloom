@@ -29,6 +29,6 @@
     "STORYBLOOM_PRODUCTION_JOBS_ENABLED":"1",
     "GENERATION_WORKER_CLAIM_LIMIT":"1",
     "VERCEL_ENV":"studio-test",
-    "NEXT_PUBLIC_APP_URL":"https://sbtest-1224.valleylmh.vip"
+    "NEXT_PUBLIC_APP_URL":"https://preview.example.org"
   }
 }

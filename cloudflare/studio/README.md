@@ -30,7 +30,7 @@ Use an isolated checkout and dependencies matching pnpm-lock.yaml. Do not copy
 local .env files, user data or uploads to the build. Use the production public
 URL, Supabase public URL and anon key, Turnstile site key, free generation limit,
 NEXT_PUBLIC_STUDIO_WORKER=1 and NEXT_PUBLIC_STORY_IMAGE_CONCURRENCY=4.
-Leave NEXT_PUBLIC_READING_ONLY and NEXT_PUBLIC_LIBRARY_ASSET_BASE_URL unset.
+Leave NEXT_PUBLIC_READING_ONLY unset. Configure NEXT_PUBLIC_APP_URL and NEXT_PUBLIC_LIBRARY_ASSET_BASE_URL with your HTTPS origins during build and deployment. Replace example.org values in each Worker configuration.
 Run the normal Next build followed by:
 
 ```sh

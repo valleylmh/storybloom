@@ -759,7 +759,7 @@ async function getCharacterReferenceImage(referenceId?: string) {
   if (process.env.STORYBLOOM_WORKER_ASSETS === "1") {
     const binding = (await import("../../cloudflare/studio/runtime")).assets.getStore();
     if (!binding) throw new GenerationProviderError("configuration");
-    const response = await binding.fetch(new Request("https://storybloom.valleylmh.vip/characters/" + fileName));
+    const response = await binding.fetch(new Request(new URL("/characters/" + fileName, process.env.NEXT_PUBLIC_APP_URL || "https://assets.invalid")));
     if (!response.ok || !response.headers.get("content-type")?.startsWith("image/")) {
       throw new GenerationProviderError("not_found");
     }

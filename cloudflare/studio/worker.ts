@@ -36,9 +36,9 @@ const routes = new Map<string,object>([
 ]);
 
 function previewAllowed(request:Request,env:Bindings) {
-  const hostname = new URL(request.url).hostname;
-  if (env.STUDIO_MODE === "production" && hostname === "storybloom.valleylmh.vip") return true;
-  if (hostname !== "sbtest-1224.valleylmh.vip" && hostname !== "sbcheck-1224.valleylmh.vip") return false;
+  const origin = new URL(request.url).origin;
+  if (env.STUDIO_MODE === "production") return origin === env.NEXT_PUBLIC_APP_URL;
+  if (env.STUDIO_MODE !== "preview" || origin !== env.NEXT_PUBLIC_APP_URL) return false;
   // The catalog client explicitly omits credentials. Only these public GETs are anonymous.
   if (request.method === "GET" && /^\/api\/library\/(reading-)?catalog$/.test(new URL(request.url).pathname)) return true;
   const key=env.STUDIO_PREVIEW_KEY;

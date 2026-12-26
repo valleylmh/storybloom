@@ -1,7 +1,11 @@
 import { readFileSync } from "node:fs";
 import { createHash } from "node:crypto";
-import { expect, it } from "vitest";
+import { expect, it, vi } from "vitest";
 import { validBookAudio } from "../miniprogram/src/core/book-audio";
+vi.hoisted(() => {
+  vi.stubEnv("NEXT_PUBLIC_STUDIO_WORKER", "1");
+  vi.stubEnv("NEXT_PUBLIC_LIBRARY_ASSET_BASE_URL", "https://media.example.org");
+});
 import { getLibraryChineseAudio } from "../src/lib/library-book-audio";
 import { parseBuffer } from "music-metadata";
 
@@ -23,7 +27,7 @@ ids.push(
 it.each(ids)("serves every prepared Chinese page for %s", id => {
   const { book } = JSON.parse(readFileSync(`content-drafts/qiche/${id}.json`, "utf8"));
   const manifest = JSON.parse(readFileSync("miniprogram/chinese-audio-manifest.json", "utf8"));
-  const audio = manifest[`qiche/${id}`];
+  const audio = { ...manifest[`qiche/${id}`], url: "https://media.example.org" + manifest[`qiche/${id}`].url };
   expect(validBookAudio(audio, book.pages.length)).toBe(true);
   expect(audio.contentHash).toBe(createHash("sha256").update(JSON.stringify({ version: 1, texts: book.pages.map((p: { zhText: string }) => p.zhText.trim()) })).digest("hex"));
   expect(getLibraryChineseAudio("qiche", id, book.pages)).toEqual(audio);
@@ -75,8 +79,8 @@ it("prefers the public traffic-light MP3 and retains the matching bundled backup
   const manifest = JSON.parse(readFileSync("miniprogram/chinese-audio-manifest.json", "utf8"));
   const original = manifest[`qiche/${id}`];
   const audio = getLibraryChineseAudio("qiche", id, book.pages)!;
-  expect(audio).toEqual(original);
-  expect(audio.url).toContain("/object/public/library-audio-public/");
+  expect(audio).toEqual({ ...original, url: "https://media.example.org" + original.url });
+  expect(audio.url).toMatch(/^https:\/\/media\.example\.org\/library-audio\/v1\//);
   const bytes = readFileSync(`public/library/qiche/${id}/zh-${original.contentHash.slice(0, 16)}.mp3`);
   const { format } = await parseBuffer(bytes);
   expect(format.codec).toBe("MPEG 2 Layer 3");

@@ -351,7 +351,7 @@ async function main() {
   const secretAccessKey = (process.env.R2_SECRET_ACCESS_KEY || "").trim();
   const bucket = (process.env.R2_BUCKET || "storybloom-assets").trim();
   const publicBaseUrl = (
-    process.env.NEXT_PUBLIC_LIBRARY_ASSET_BASE_URL || "https://assets.valleylmh.vip"
+    process.env.NEXT_PUBLIC_LIBRARY_ASSET_BASE_URL || ""
   ).replace(/\/+$/, "");
 
   const missing = [
@@ -359,6 +359,7 @@ async function main() {
     !accessKeyId && "R2_ACCESS_KEY_ID",
     !secretAccessKey && "R2_SECRET_ACCESS_KEY",
     !bucket && "R2_BUCKET",
+    !publicBaseUrl && options.apply && !options.noPurge && "NEXT_PUBLIC_LIBRARY_ASSET_BASE_URL",
   ].filter(Boolean);
 
   const rootPublicDir = path.resolve(process.cwd(), "public");

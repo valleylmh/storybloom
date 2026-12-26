@@ -1,10 +1,15 @@
 import { existsSync, statSync } from "node:fs";
 import path from "node:path";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
+import { toLibraryAssetPath } from "../src/lib/library-assets";
 import publishedAudio from "../miniprogram/chinese-audio-manifest.json";
 import latestDrafts from "../content-drafts/chengyu/chengyu-66-70.json";
 import nextDrafts from "../content-drafts/chengyu/chengyu-61-65.json";
 import drafts from "../content-drafts/chengyu/chengyu-51-60.json";
+vi.hoisted(() => {
+  vi.stubEnv("NEXT_PUBLIC_STUDIO_WORKER", "1");
+  vi.stubEnv("NEXT_PUBLIC_LIBRARY_ASSET_BASE_URL", "https://media.example.org");
+});
 import { getLibraryChineseAudio } from "../src/lib/library-book-audio";
 import { getLibraryBookCategoryLabel, resolveLibraryBookMetadata } from "../src/lib/library/metadata";
 import { createLibraryBookSummary } from "../src/lib/library/catalog";
@@ -43,7 +48,7 @@ describe("approved proverb and eight-character idiom books", () => {
       expect(book?.metadata?.tags).toEqual(draft.metadata?.tags);
       for (const page of book?.pages ?? []) {
         expect(page.imageStatus).toBe("complete");
-        const file = path.join(process.cwd(), "public", page.imageUrl!);
+        const file = path.join(process.cwd(), "public", toLibraryAssetPath(page.imageUrl!));
         expect(existsSync(file), file).toBe(true);
         expect(statSync(file).size).toBeGreaterThan(1000);
         expect(statSync(file).size).toBeLessThanOrEqual(300 * 1024);
@@ -137,7 +142,7 @@ describe("approved proverb and eight-character idiom books", () => {
       } else {
         // Already published books now prefer the verified remote manifest.
         const published = (publishedAudio as Record<string, { url: string }>)[`${book.seriesId}/${book.id}`];
-        expect(audio.url).toBe(published?.url);
+        expect(audio.url).toBe("https://media.example.org" + published?.url);
       }
       expect(audio.pageStarts).toHaveLength(book.pages.length);
       expect(audio.pageStarts[0]).toBe(0);

@@ -2,7 +2,7 @@ import { cp, mkdir, readFile, readdir, rm, stat, writeFile } from "node:fs/promi
 import { createRequire } from "node:module";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { normalizeMediaBase, publicMediaPath } from "./lib/miniprogram-content";
+import { compactReaderModule, normalizeMediaBase, publicMediaPath } from "./lib/miniprogram-content";
 import type { Book, Catalog } from "../miniprogram/src/core/types";
 
 // Independent test artifact: the uploaded offline release is not modified.
@@ -14,7 +14,10 @@ const allBooks = process.argv.includes("--all");
 const output = path.join(project, allBooks ? "full-library" : withBookAudio ? "api-audio-preview" : withAudio ? "audio-preview" : "web-media-preview");
 async function main() {
   if (allBooks && (!withBookAudio || withAudio)) throw new Error("全量书目使用 --book-audio 预生成中文整本音频");
-  const base = normalizeMediaBase(process.argv.slice(2).find(arg => !arg.startsWith("--")) || "https://storybloom.valleylmh.vip");
+  const local = JSON.parse(await readFile(path.join(project, "config.local.json"), "utf8"));
+  const base = normalizeMediaBase(process.argv.slice(2).find(arg => !arg.startsWith("--")) ||
+    local.mediaBaseUrl || process.env.NEXT_PUBLIC_APP_URL || process.env.NEXT_PUBLIC_LIBRARY_ASSET_BASE_URL || "");
+  if (!base) throw new Error("请配置自己的 HTTPS 插画地址 mediaBaseUrl 或 NEXT_PUBLIC_APP_URL");
   const require = createRequire(import.meta.url);
   const catalog: Catalog = allBooks ? require(path.join(project, "dist/data/catalog.js")).default : require(path.join(project, "release/dist/data/catalog.js"));
   const books: Record<string, Book> = allBooks ? require(path.join(project, "dist/reader/data/books.js")).default : require(path.join(project, "release/dist/reader/data/books.js"));
@@ -77,9 +80,8 @@ async function main() {
     await rm(path.join(output, "dist/reader"), { recursive: true, force: true });
   }
   await writeFile(path.join(output, "dist/data/catalog.js"), `module.exports = ${JSON.stringify(catalog)};\n`);
-  if (!withAudio) await writeFile(path.join(output, "dist/reader/data/books.js"), `module.exports = ${JSON.stringify(books)};\n`);
+  if (!withAudio) await writeFile(path.join(output, "dist/reader/data/books.js"), compactReaderModule(books));
   const config = JSON.parse(await readFile(path.join(project, "project.config.json"), "utf8"));
-  const local = JSON.parse(await readFile(path.join(project, "config.local.json"), "utf8"));
   if (!/^wx[0-9a-f]{16}$/.test(local.appid || "")) throw new Error("请配置真实 AppID");
   config.appid = local.appid;
   const title = allBooks ? "绘本馆" : withBookAudio ? "绘本馆 · 中文整本朗读测试" : withAudio ? "绘本馆 · 朗读测试" : "绘本馆 · 网站图片测试";

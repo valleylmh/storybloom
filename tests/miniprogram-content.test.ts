@@ -1,7 +1,8 @@
+import { runInNewContext } from "node:vm";
 import { describe, expect, it } from "vitest";
 import { getLibraryContentId } from "../src/lib/library/content-id";
 import { getAllSeries, getSeriesBooks } from "../src/lib/library";
-import { exportMiniContent, normalizeMediaBase, publicMediaPath } from "../scripts/lib/miniprogram-content";
+import { compactReaderModule, exportMiniContent, normalizeMediaBase, publicMediaPath } from "../scripts/lib/miniprogram-content";
 import type { LibraryBook } from "../src/types/library";
 import { existsSync } from "node:fs";
 import path from "node:path";
@@ -68,4 +69,12 @@ describe("mini program public content boundary", () => {
   it.each(["https://provider.example.com/signed.mp3?token=x", "audio/../key.mp3", "audio/%2e%2e/key.mp3", "audio//key.mp3", "/.env"])("rejects unsafe object path %s", value => {
     expect(() => publicMediaPath(value)).toThrow();
   });
+});
+
+
+it("restores every original page and image URL after compact subpackage export", () => {
+  const { books } = exportMiniContent(series, getSeriesBooks, "https://media.example.org");
+  const module = { exports: {} };
+  runInNewContext(compactReaderModule(books), { module });
+  expect(module.exports).toEqual(books);
 });

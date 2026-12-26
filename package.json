@@ -31,7 +31,7 @@
     "mini:preview:audio": "npm run mini:prepare && node --import tsx scripts/preview-miniprogram-web-media.ts --audio",
     "mini:preview:book-audio": "npm run mini:prepare && node --import tsx scripts/preview-miniprogram-web-media.ts --book-audio",
     "mini:preview:api-audio": "npm run mini:prepare && node --import tsx scripts/preview-miniprogram-web-media.ts --api-audio",
-    "mini:full": "npm run mini:prepare && node --import tsx scripts/preview-miniprogram-web-media.ts --book-audio --all"
+    "mini:full": "npm run mini:prepare -- --full && node --import tsx scripts/preview-miniprogram-web-media.ts --book-audio --all"
   },
   "dependencies": {
     "@pdf-lib/upng": "1.0.1",

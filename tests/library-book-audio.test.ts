@@ -2,6 +2,10 @@ import { describe, expect, it, vi } from "vitest";
 import { statSync } from "node:fs";
 import path from "node:path";
 import { BookAudioTransport, type BookAudio } from "../src/lib/reader/book-audio-transport";
+vi.hoisted(() => {
+  vi.stubEnv("NEXT_PUBLIC_STUDIO_WORKER", "1");
+  vi.stubEnv("NEXT_PUBLIC_LIBRARY_ASSET_BASE_URL", "https://media.example.org");
+});
 import { getLibraryChineseAudio } from "../src/lib/library-book-audio";
 import { getAllSeries, getSeriesBooks } from "../src/lib/library";
 import { libraryAssetUrl, toLibraryAssetPath } from "../src/lib/library-assets";
@@ -28,7 +32,7 @@ describe("reused library Chinese audio", () => {
         expect(audio.url).toBe(libraryAssetUrl(expectedPath));
         expect(statSync(path.resolve(`public${localPath}`)).size).toBeGreaterThan(1000);
       } else {
-        expect(audio.url).toContain("/storage/v1/object/public/library-audio-public/");
+        expect(audio.url).toMatch(/^https:\/\/media\.example\.org\/library-audio\/v1\//);
       }
       matched++;
       expect(audio.pageStarts).toHaveLength(book.pages.length);

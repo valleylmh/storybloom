@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-const ASSET_BASE = "https://assets.valleylmh.vip";
+const ASSET_BASE = "https://assets.example.org";
 
 afterEach(() => {
   vi.unstubAllEnvs();
@@ -8,6 +8,18 @@ afterEach(() => {
 });
 
 describe("library-assets helper", () => {
+  it("never chooses a shared CDN or remote recording for an unconfigured fork", async () => {
+    vi.stubEnv("NEXT_PUBLIC_STUDIO_WORKER", "1");
+    vi.stubEnv("NEXT_PUBLIC_LIBRARY_ASSET_BASE_URL", "");
+    vi.resetModules();
+    const { getLibraryAssetOrigin } = await import("@/lib/library-assets");
+    const { getLibraryChineseAudio } = await import("@/lib/library-book-audio");
+    const { getBook } = await import("@/lib/library");
+    const id = "di-tie-wei-shen-me-pao-de-kuai";
+    expect(getLibraryAssetOrigin()).toBeUndefined();
+    expect(getLibraryChineseAudio("qiche", id, getBook("qiche", id)!.pages)).toBeUndefined();
+  });
+
   it("keeps canonical /library paths when NEXT_PUBLIC_LIBRARY_ASSET_BASE_URL is unset", async () => {
     vi.stubEnv("NEXT_PUBLIC_LIBRARY_ASSET_BASE_URL", "");
     vi.resetModules();
@@ -53,6 +65,20 @@ describe("library-assets helper", () => {
     expect(mod.toLibraryAssetPath("https://evil.example/library/chengyu/a/1.webp")).toBe(
       "https://evil.example/library/chengyu/a/1.webp",
     );
+  });
+
+  it("only offloads public illustrations in the Cloudflare build", async () => {
+    vi.stubEnv("NEXT_PUBLIC_STUDIO_WORKER", "1");
+    vi.stubEnv("NEXT_PUBLIC_LIBRARY_ASSET_BASE_URL", ASSET_BASE);
+    vi.resetModules();
+    const { libraryAssetUrl, libraryAssetCrossOrigin } = await import("@/lib/library-assets");
+    const path = "/library/chengyu/shou-zhu-dai-tu/1.webp";
+    expect(libraryAssetUrl(path)).toBe(ASSET_BASE + path);
+    expect(libraryAssetCrossOrigin(libraryAssetUrl(path))).toBe("anonymous");
+    for (const local of ["/api/story-assets/test", "/me/read?book=example", "/library/chengyu/x/zh.mp3"]) {
+      expect(libraryAssetUrl(local)).toBe(local);
+      expect(libraryAssetCrossOrigin(local)).toBeUndefined();
+    }
   });
 
   it("allows configured CDN library URLs in share-store and normalizes back for miniprogram export", async () => {

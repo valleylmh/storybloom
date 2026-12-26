@@ -3,7 +3,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 const out = fileURLToPath(new URL("./dist/",import.meta.url));
 const app = ".next/server/app";
-const origin = "https://storybloom.valleylmh.vip";
+const origin = new URL(process.env.NEXT_PUBLIC_APP_URL).origin;
 if (!fs.readFileSync(app+"/index.html","utf8").includes("故事创作和账号服务暂时维护中")) throw Error("Build with NEXT_PUBLIC_READING_ONLY=1");
 const pages = new Set();
 const copy=(from,to)=>fs.cpSync(from,path.join(out,to),{recursive:true,filter:p=>!p.endsWith(".map") && !p.endsWith(".zip") && !p.endsWith(".DS_Store")});

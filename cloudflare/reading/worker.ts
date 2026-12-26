@@ -1,14 +1,16 @@
 import { legacyEnglishLibraryPath } from "../../src/lib/library/paths";
 
-type Bindings = { ASSETS: { fetch(request: Request): Promise<Response> } };
-const live = "storybloom.valleylmh.vip";
-const media = "https://assets.valleylmh.vip";
+type Bindings = {
+  ASSETS: { fetch(request: Request): Promise<Response> };
+  NEXT_PUBLIC_APP_URL?: string;
+  NEXT_PUBLIC_LIBRARY_ASSET_BASE_URL?: string;
+};
 const maintenance = "故事创作和账号服务暂时维护中，请稍后再试。";
 
 export default {
   async fetch(request: Request, env: Bindings) {
     const url = new URL(request.url);
-    const preview = url.hostname !== live;
+    const preview = url.origin !== env.NEXT_PUBLIC_APP_URL;
     const path = url.pathname;
     const head = request.method === "HEAD";
     function respond(body: BodyInit | null, status: number, type: string, extra: HeadersInit = {}) {
@@ -37,6 +39,10 @@ export default {
     }
     // Keep the preview same-origin for canvas and audio. Never forward cookies to R2.
     if (/^\/library\/[a-z0-9_-]+\/[a-z0-9_-]+\/[a-z0-9_.-]+\.(webp|png|jpe?g|avif|mp3)$/i.test(path)) {
+      const media = env.NEXT_PUBLIC_LIBRARY_ASSET_BASE_URL;
+      if (!media || !media.startsWith("https://") || new URL(media).origin === url.origin) {
+        return respond(null,404,"text/plain");
+      }
       const headers = new Headers();
       for (const h of ["range","if-none-match","if-modified-since","if-range"]) {
         const value=request.headers.get(h);

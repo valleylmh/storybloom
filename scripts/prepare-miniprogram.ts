@@ -3,10 +3,10 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { execFileSync } from "node:child_process";
 import { bookAudioHash } from "./lib/miniprogram-book-audio";
-import { validBookAudio } from "../miniprogram/src/core/book-audio";
+import { publishedBookAudio } from "../src/lib/published-book-audio";
 import type { BookAudio } from "../miniprogram/src/core/types";
 import { getAllSeries, getSeriesBooks } from "../src/lib/library";
-import { exportMiniContent, type AudioManifest } from "./lib/miniprogram-content";
+import { exportMiniContent, normalizeMediaBase, type AudioManifest } from "./lib/miniprogram-content";
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const project = path.join(root, "miniprogram");
@@ -35,15 +35,16 @@ async function prepare() {
   if (config.appid && config.appid !== "touristappid" && !/^wx[0-9a-f]{16}$/.test(config.appid)) throw new Error("AppID 格式不正确");
   const audio: AudioManifest = config.audioManifest
     ? JSON.parse(await readFile(path.resolve(project, config.audioManifest), "utf8")) : {};
-  const exported = exportMiniContent(getAllSeries(), getSeriesBooks, config.mediaBaseUrl || "", audio);
-  let fullAudio: Record<string, BookAudio> = {};
-  for (const filename of ["chinese-audio-manifest.json", "book-audio-cache/manifest.json"]) {
-    try { Object.assign(fullAudio, JSON.parse(await readFile(path.join(project, filename), "utf8"))); }
-    catch (error) { if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error; }
-  }
+  // mini:full injects the image origin in the compact release module.
+  const mediaBase = process.argv.includes("--full") ? "" : config.mediaBaseUrl || "";
+  const exported = exportMiniContent(getAllSeries(), getSeriesBooks, mediaBase, audio);
+  const audioBase = normalizeMediaBase(process.env.NEXT_PUBLIC_LIBRARY_ASSET_BASE_URL || config.mediaBaseUrl || "");
+  const fullAudio: Record<string, BookAudio> = JSON.parse(
+    await readFile(path.join(project, "chinese-audio-manifest.json"), "utf8"),
+  );
   for (const book of Object.values(exported.books)) {
-    const audio = fullAudio[book.id];
-    if (audio && audio.contentHash === bookAudioHash(book) && validBookAudio(audio, book.pages.length)) book.chineseAudio = audio;
+    const audio = publishedBookAudio(fullAudio[book.id], bookAudioHash(book), book.pages.length, audioBase);
+    if (audio) book.chineseAudio = audio;
   }
   for (const image of exported.images) await access(path.join(root, image.source));
   await rm(path.join(source, "data"), { recursive: true, force: true });
@@ -78,7 +79,7 @@ async function prepare() {
     books: exported.catalog.books.length, series: exported.catalog.series.length,
     pages: Object.values(exported.books).reduce((sum, book) => sum + book.pages.length, 0),
     images: exported.images.length, preparedBooks: Object.values(exported.books).filter(book => book.chineseAudio).length, audioSegments: exported.audioSegments,
-    mediaConfigured: Boolean(config.mediaBaseUrl), mainBytes, readerBytes,
+    mediaConfigured: Boolean(mediaBase), mainBytes, readerBytes,
   };
   await json(path.join(project, "export-report.json"), report);
   console.log(JSON.stringify(report, null, 2));

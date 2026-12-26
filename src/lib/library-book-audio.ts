@@ -17,7 +17,8 @@ import { validBookAudio } from "../../miniprogram/src/core/book-audio";
 import type { BookAudio } from "../../miniprogram/src/core/types";
 import { getBook } from "./library";
 import type { StoryPage } from "@/types";
-import { libraryAssetUrl } from "@/lib/library-assets";
+import { publishedBookAudio } from "./published-book-audio";
+import { getLibraryAssetBaseUrl, libraryAssetUrl } from "@/lib/library-assets";
 
 export type MultilangWholeBookMode = "en" | "zh-en";
 export type WholeBookAudioMode = "zh" | MultilangWholeBookMode;
@@ -188,7 +189,8 @@ export function getLibraryChineseAudio(
   const assetSeriesId = resolveAssetSeriesId(seriesId, bookId);
   const key = `${assetSeriesId}/${bookId}`;
   const audio = (manifest as Record<string, BookAudio>)[key];
-  if (audio?.contentHash === hash && validBookAudio(audio, pages.length)) return audio;
+  const published = publishedBookAudio(audio, hash, pages.length, getLibraryAssetBaseUrl());
+  if (published) return published;
   const local =
     (thirdCommonIdiomManifest as Record<string, BookAudio>)[key] ??
     (secondCommonIdiomManifest as Record<string, BookAudio>)[key] ??

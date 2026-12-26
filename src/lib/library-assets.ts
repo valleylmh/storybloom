@@ -14,6 +14,7 @@ function normalizeBase(value: string | undefined): string {
   try {
     const url = new URL(trimmed);
     if (url.protocol !== "https:" && url.protocol !== "http:") return "";
+    if (url.username || url.password || url.search || url.hash) return "";
     return url.toString().replace(/\/+$/, "");
   } catch {
     return "";
@@ -21,7 +22,9 @@ function normalizeBase(value: string | undefined): string {
 }
 
 // Inlined at build time by Next.js; empty means "serve from the current site".
-const LIBRARY_ASSET_BASE_URL = normalizeBase(process.env.NEXT_PUBLIC_LIBRARY_ASSET_BASE_URL);
+const LIBRARY_ASSET_BASE_URL = normalizeBase(
+  process.env.NEXT_PUBLIC_LIBRARY_ASSET_BASE_URL,
+);
 
 export function getLibraryAssetBaseUrl(): string {
   return LIBRARY_ASSET_BASE_URL;
@@ -38,6 +41,8 @@ function isLibraryAssetPath(value: string): boolean {
 /** `/library/chengyu/x/1.webp` → `https://assets.example.com/library/chengyu/x/1.webp` (when configured). */
 export function libraryAssetUrl(path: string): string {
   if (!LIBRARY_ASSET_BASE_URL || !isLibraryAssetPath(path)) return path;
+  // Preserve the same-origin audio transport (including Range requests).
+  if (process.env.NEXT_PUBLIC_STUDIO_WORKER === "1" && /\.mp3(?:[?#]|$)/i.test(path)) return path;
   return `${LIBRARY_ASSET_BASE_URL}${path}`;
 }
 
