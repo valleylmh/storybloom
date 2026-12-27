@@ -13,6 +13,8 @@ import nextChengyuDrafts from "../../../content-drafts/chengyu/chengyu-41-50.jso
 import proverbDrafts from "../../../content-drafts/chengyu/chengyu-51-60.json";
 import commonIdiomDrafts from "../../../content-drafts/chengyu/chengyu-71-80.json";
 import secondCommonIdiomDrafts from "../../../content-drafts/chengyu/chengyu-81-90.json";
+import animatedIdiomDrafts from "../../../content-drafts/chengyu/chengyu-101-105.json";
+import nextAnimatedIdiomDrafts from "../../../content-drafts/chengyu/chengyu-106-110.json";
 import thirdCommonIdiomDrafts from "../../../content-drafts/chengyu/chengyu-91-100.json";
 import { libraryAssetUrl } from "@/lib/library-assets";
 
@@ -293,7 +295,7 @@ function anchoredDraftToBook(draft: AnchoredBookDraft): LibraryBook {
 }
 
 function commonIdiomDraftToBook(
-  draft: (typeof commonIdiomDrafts)[number] | (typeof secondCommonIdiomDrafts)[number] | (typeof thirdCommonIdiomDrafts)[number],
+  draft: (typeof commonIdiomDrafts)[number] | (typeof secondCommonIdiomDrafts)[number] | (typeof thirdCommonIdiomDrafts)[number] | (typeof animatedIdiomDrafts)[number],
 ): LibraryBook {
   const ready = draft.draftStatus === "complete-local";
   const book = anchoredDraftToBook({
@@ -409,6 +411,10 @@ export const CHENGYU_BOOKS: LibraryBook[] = [
   ...commonIdiomDrafts.map(commonIdiomDraftToBook),
   ...secondCommonIdiomDrafts.map(commonIdiomDraftToBook),
   ...thirdCommonIdiomDrafts.map(commonIdiomDraftToBook),
+  ...[...animatedIdiomDrafts, ...nextAnimatedIdiomDrafts].map(draft => {
+    const book = commonIdiomDraftToBook(draft);
+    return { ...book, pages: book.pages.map(page => ({ ...page, animatedIllustration: true })) };
+  }),
 ];
 
 export const CHENGYU_SERIES: LibrarySeries = {

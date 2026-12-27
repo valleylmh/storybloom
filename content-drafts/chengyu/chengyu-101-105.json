@@ -1,0 +1,792 @@
+[
+  {
+    "id": "zhuang-zhou-meng-die",
+    "title": "庄周梦蝶",
+    "subtitle": "是谁梦见了谁？",
+    "englishTitle": "Zhuang Zhou Dreams of a Butterfly",
+    "origin": "《庄子·齐物论》，桃园游历为想象。",
+    "adaptationNote": "《庄子·齐物论》，桃园游历为想象。",
+    "moral": {
+      "zh": "梦与现实有时让人难以分辨。",
+      "en": "Dreams and reality can be hard to tell apart."
+    },
+    "idiomMeaning": {
+      "zh": "梦与现实有时让人难以分辨。",
+      "en": "Dreams and reality can be hard to tell apart."
+    },
+    "visualAnchor": "Match reference Zhuang Zhou teal robe goatee peach garden and orange butterfly.",
+    "order": 101,
+    "ageLabel": "5-8 岁",
+    "createdAt": "2026-12-27",
+    "draftStatus": "complete-local",
+    "metadata": {
+      "category": "idiom",
+      "tags": [
+        "成语故事",
+        "古代生活",
+        "亲子共读"
+      ],
+      "personalizationEnabled": false
+    },
+    "pages": [
+      {
+        "page": 1,
+        "zh": "庄周沿着池塘慢慢走。走着走着，肩上落了一朵桃花。",
+        "en": "A peach blossom landed on Zhuang Zhou’s shoulder as he walked by the pond.",
+        "prompt": "wide garden scholar strolling",
+        "imageFile": "1.webp"
+      },
+      {
+        "page": 2,
+        "zh": "他在树下坐下来，想听听风把花吹到哪儿去。",
+        "en": "He sat under the tree to listen. Where would the wind blow the flowers?",
+        "prompt": "he sits under peach tree",
+        "imageFile": "2.webp"
+      },
+      {
+        "page": 3,
+        "zh": "耳边沙沙，沙沙。他打了个长长的哈欠。",
+        "en": "Rustle, rustle. He gave a long, sleepy yawn.",
+        "prompt": "he yawns",
+        "imageFile": "3.webp"
+      },
+      {
+        "page": 4,
+        "zh": "一只蝴蝶飞近了。庄周闭着眼，鼻尖有点儿痒。",
+        "en": "A butterfly fluttered close. His eyes were shut, but his nose tickled.",
+        "prompt": "naps butterfly near nose",
+        "imageFile": "4.webp"
+      },
+      {
+        "page": 5,
+        "zh": "金灿灿的光里，忽然多了一对翅膀。咦，是我的？",
+        "en": "In the golden light he saw a pair of wings. Were they his?",
+        "prompt": "butterfly fills view sunlight",
+        "imageFile": "5.webp"
+      },
+      {
+        "page": 6,
+        "zh": "轻轻一扇，他就飞过了花枝。他成了一只蝴蝶！",
+        "en": "One little flap carried him over the blossoms. He was a butterfly!",
+        "prompt": "butterfly alone flies past peach blossoms",
+        "imageFile": "6.webp"
+      },
+      {
+        "page": 7,
+        "zh": "从前绕着池塘走，要走好久。现在，扑扑两下就到了水中央。",
+        "en": "It used to take ages to walk around the pond. Two flaps took him to the middle.",
+        "prompt": "butterfly above pond",
+        "imageFile": "7.webp"
+      },
+      {
+        "page": 8,
+        "zh": "水里也有一只蝴蝶。他往左飞，它也往左飞。",
+        "en": "Another butterfly was in the water. When he flew left, so did it.",
+        "prompt": "butterfly looks at reflection",
+        "imageFile": "8.webp"
+      },
+      {
+        "page": 9,
+        "zh": "红鲤鱼吐了个泡泡。啵！水里的翅膀碎成了一圈圈金光。",
+        "en": "A red carp blew a bubble. Pop! The wings below broke into rings of gold.",
+        "prompt": "butterfly and red koi",
+        "imageFile": "9.webp"
+      },
+      {
+        "page": 10,
+        "zh": "他从桥洞下穿过去。凉风挠了挠他的肚皮。",
+        "en": "He sailed under the bridge. A cool breeze tickled his belly.",
+        "prompt": "butterfly swoops under bridge",
+        "imageFile": "10.webp"
+      },
+      {
+        "page": 11,
+        "zh": "草叶比他还高。他在绿油油的林子里钻来钻去。",
+        "en": "The grass towered over him. He wove through a forest of green.",
+        "prompt": "between tall grass",
+        "imageFile": "11.webp"
+      },
+      {
+        "page": 12,
+        "zh": "飞累了，他挑了一朵花做小床。庄周是谁？他早忘啦。",
+        "en": "He chose a flower for a bed. Who was Zhuang Zhou? He had quite forgotten.",
+        "prompt": "lands on a flower",
+        "imageFile": "12.webp"
+      },
+      {
+        "page": 13,
+        "zh": "一片花瓣轻轻落下，碰了碰庄周的脸。",
+        "en": "A petal drifted down and brushed Zhuang Zhou’s cheek.",
+        "prompt": "petal falling onto sleeping scholar cheek",
+        "imageFile": "13.webp"
+      },
+      {
+        "page": 14,
+        "zh": "庄周睁开眼。呀，自己还坐在树下呢！",
+        "en": "He opened his eyes. Why, he was still under the tree!",
+        "prompt": "he opens eyes",
+        "imageFile": "14.webp"
+      },
+      {
+        "page": 15,
+        "zh": "他摊开两只手。翅膀不见了，手心里还留着风吹过的感觉。",
+        "en": "He opened his hands. The wings were gone, but he could still feel the breeze.",
+        "prompt": "examines his palms",
+        "imageFile": "15.webp"
+      },
+      {
+        "page": 16,
+        "zh": "膝头歇着一只蝴蝶。它也刚睡醒吗？",
+        "en": "A butterfly rested on his knee. Had it just woken up too?",
+        "prompt": "watches butterfly resting on knee",
+        "imageFile": "16.webp"
+      },
+      {
+        "page": 17,
+        "zh": "庄周望着水里的自己。刚才，是我梦见自己变成了蝴蝶？",
+        "en": "He looked at his reflection. Did I dream I was a butterfly?",
+        "prompt": "looks down at pond reflection",
+        "imageFile": "17.webp"
+      },
+      {
+        "page": 18,
+        "zh": "还是那只蝴蝶正在做梦，梦见自己是庄周呢？",
+        "en": "Or is that butterfly dreaming right now that it is me?",
+        "prompt": "wide sunset scholar and butterfly",
+        "imageFile": "18.webp"
+      }
+    ]
+  },
+  {
+    "id": "yi-ming-jing-ren",
+    "title": "一鸣惊人",
+    "subtitle": "三年没叫的大鸟",
+    "englishTitle": "A Call That Amazed Everyone",
+    "origin": "《史记·滑稽列传》，修桥情节为虚构。",
+    "adaptationNote": "《史记·滑稽列传》，修桥情节为虚构。",
+    "moral": {
+      "zh": "平时默默无闻，一下子做出惊人的成绩。",
+      "en": "A quiet person suddenly does something remarkable."
+    },
+    "idiomMeaning": {
+      "zh": "平时默默无闻，一下子做出惊人的成绩。",
+      "en": "A quiet person suddenly does something remarkable."
+    },
+    "visualAnchor": "Ancient Qi palace. King short beard red robe gold crown, witty minister in blue black court hat. Riddle bird is a big gorgeous teal golden phoenix.",
+    "order": 102,
+    "ageLabel": "5-8 岁",
+    "createdAt": "2026-12-27",
+    "draftStatus": "complete-local",
+    "metadata": {
+      "category": "idiom",
+      "tags": [
+        "成语故事",
+        "古代生活",
+        "亲子共读"
+      ],
+      "personalizationEnabled": false
+    },
+    "pages": [
+      {
+        "page": 1,
+        "zh": "齐国的宫里，乐曲一支接一支。齐威王听得入了迷。",
+        "en": "Tune after tune filled the palace of Qi. King Wei loved the music.",
+        "prompt": "palace king listening to music",
+        "imageFile": "1.webp"
+      },
+      {
+        "page": 2,
+        "zh": "案上的竹简越堆越高。大王总说，明天再看吧。",
+        "en": "Bamboo reports piled up on his desk. Tomorrow, the king kept saying.",
+        "prompt": "petitions piled by idle king",
+        "imageFile": "2.webp"
+      },
+      {
+        "page": 3,
+        "zh": "可村边的小桥坏了。河这边的粮食，怎么运到河那边去呀？",
+        "en": "But a village bridge was broken. How could the farmers get their grain across?",
+        "prompt": "worried farmers broken wooden bridge",
+        "imageFile": "3.webp"
+      },
+      {
+        "page": 4,
+        "zh": "大臣淳于髡想了想，带着一个谜语进了宫。",
+        "en": "A minister named Chunyu Kun went to the palace with a riddle.",
+        "prompt": "minister arrives before king",
+        "imageFile": "4.webp"
+      },
+      {
+        "page": 5,
+        "zh": "“大王，您猜猜，咱们院子里住着一只什么鸟？”",
+        "en": "“Your Majesty, can you guess what bird lives in our courtyard?”",
+        "prompt": "minister poses riddle",
+        "imageFile": "5.webp"
+      },
+      {
+        "page": 6,
+        "zh": "“它长着宽宽的翅膀，却从来不飞。”",
+        "en": "“It has great wide wings, yet it never flies.”",
+        "prompt": "teal phoenix perched courtyard",
+        "imageFile": "6.webp"
+      },
+      {
+        "page": 7,
+        "zh": "“小麻雀天天来找它说话。它呀，一声也不吭。”",
+        "en": "“Sparrows chat to it every day. It never makes a sound.”",
+        "prompt": "silent phoenix surrounded by sparrows",
+        "imageFile": "7.webp"
+      },
+      {
+        "page": 8,
+        "zh": "“花开了又谢，雪下了又化。整整三年啦！”",
+        "en": "“Flowers have bloomed and faded. Snow has fallen and melted. Three whole years have passed!”",
+        "prompt": "phoenix in snow",
+        "imageFile": "8.webp"
+      },
+      {
+        "page": 9,
+        "zh": "齐威王听懂了。那只一动不动的大鸟，说的不就是自己吗？",
+        "en": "The king understood. Wasn’t he the very bird in the riddle?",
+        "prompt": "king thinking",
+        "imageFile": "9.webp"
+      },
+      {
+        "page": 10,
+        "zh": "他站起来，说：“这只鸟，你可别小看它。”",
+        "en": "He stood up. “Don’t underestimate that bird.”",
+        "prompt": "king rises excited",
+        "imageFile": "10.webp"
+      },
+      {
+        "page": 11,
+        "zh": "“它不飞则已，一飞冲天！”",
+        "en": "“Just wait till it spreads its wings!”",
+        "prompt": "phoenix spreads wings",
+        "imageFile": "11.webp"
+      },
+      {
+        "page": 12,
+        "zh": "“瞧，连最高的屋脊，都在它脚下了。”",
+        "en": "“It will soar so high that even the tallest roof will be far below.”",
+        "prompt": "phoenix high above palace",
+        "imageFile": "12.webp"
+      },
+      {
+        "page": 13,
+        "zh": "“它不鸣则已，一鸣惊人！”",
+        "en": "“And when at last it sings, its call will astonish everyone!”",
+        "prompt": "phoenix calls beak open",
+        "imageFile": "13.webp"
+      },
+      {
+        "page": 14,
+        "zh": "谜语里的小麻雀，全都扭过头来。好响亮的声音呀！",
+        "en": "Every sparrow in the riddle turned around. What a mighty call!",
+        "prompt": "startled sparrows on tree",
+        "imageFile": "14.webp"
+      },
+      {
+        "page": 15,
+        "zh": "这天，乐声停了。齐威王摊开竹简，一卷一卷仔细看。",
+        "en": "That day the music stopped. The king read the reports, one roll at a time.",
+        "prompt": "king studies scrolls",
+        "imageFile": "15.webp"
+      },
+      {
+        "page": 16,
+        "zh": "他还来到河边，听乡亲们讲运粮的难处。",
+        "en": "He went to the river and listened to the farmers.",
+        "prompt": "king meets farmers by broken bridge",
+        "imageFile": "16.webp"
+      },
+      {
+        "page": 17,
+        "zh": "大王请来工匠。咚咚咚，河边响起了木槌声。",
+        "en": "The king sent for builders. Tap, tap, tap went the wooden mallets.",
+        "prompt": "workers repairing bridge king beside",
+        "imageFile": "17.webp"
+      },
+      {
+        "page": 18,
+        "zh": "新桥上，粮车咕噜噜地过河了。你听，这就是大鸟的第一声鸣叫！",
+        "en": "Grain carts rumbled across the new bridge. Listen! That was the great bird’s first call.",
+        "prompt": "farmers crossing restored bridge",
+        "imageFile": "18.webp"
+      }
+    ]
+  },
+  {
+    "id": "jing-gong-zhi-niao",
+    "title": "惊弓之鸟",
+    "subtitle": "没有箭的弓",
+    "englishTitle": "The Goose and the Bowstring",
+    "origin": "《战国策·楚策四》，湖畔场景为改编。",
+    "adaptationNote": "《战国策·楚策四》，湖畔场景为改编。",
+    "moral": {
+      "zh": "受过惊吓后，遇到一点动静就害怕。",
+      "en": "After a fright, even a small sound can cause alarm."
+    },
+    "idiomMeaning": {
+      "zh": "受过惊吓后，遇到一点动静就害怕。",
+      "en": "After a fright, even a small sound can cause alarm."
+    },
+    "visualAnchor": "Ancient Wei lakeside autumn. Skilled archer brown topknot green robe, king purple robe crown. One grey wild goose. No arrows, no wounds.",
+    "order": 103,
+    "ageLabel": "5-8 岁",
+    "createdAt": "2026-12-27",
+    "draftStatus": "complete-local",
+    "metadata": {
+      "category": "idiom",
+      "tags": [
+        "成语故事",
+        "古代生活",
+        "亲子共读"
+      ],
+      "personalizationEnabled": false
+    },
+    "pages": [
+      {
+        "page": 1,
+        "zh": "秋天，魏王和射箭能手更羸来到湖边。",
+        "en": "One autumn day, the king of Wei walked by the lake with Geng Lei, a skilled archer.",
+        "prompt": "king with archer at lake",
+        "imageFile": "1.webp"
+      },
+      {
+        "page": 2,
+        "zh": "一队大雁排着斜斜的长队，从芦苇上空飞过。",
+        "en": "A long slanting line of wild geese swept over the reeds.",
+        "prompt": "geese formation far above reeds",
+        "imageFile": "2.webp"
+      },
+      {
+        "page": 3,
+        "zh": "等了好一会儿，后面才跟来一只。它飞得又低又慢。",
+        "en": "Much later, one more goose came along. It flew low and slow.",
+        "prompt": "lone goose lagging low",
+        "imageFile": "3.webp"
+      },
+      {
+        "page": 4,
+        "zh": "更羸侧过耳朵。“大王，您听。”",
+        "en": "Geng Lei tilted his head. “Listen, Your Majesty.”",
+        "prompt": "archer listening",
+        "imageFile": "4.webp"
+      },
+      {
+        "page": 5,
+        "zh": "那只雁叫一声，歇一歇，又叫一声。没有伙伴回答它。",
+        "en": "The goose called, paused, and called again. No one answered.",
+        "prompt": "lone goose calling",
+        "imageFile": "5.webp"
+      },
+      {
+        "page": 6,
+        "zh": "更羸说：“不用箭，光响一声弓弦，就能让它落下来。”",
+        "en": "“I need no arrow,” said Geng Lei. “The sound of my bowstring alone could bring it down.”",
+        "prompt": "archer shows empty bow to king",
+        "imageFile": "6.webp"
+      },
+      {
+        "page": 7,
+        "zh": "魏王看了看空空的弓。“这怎么可能？”",
+        "en": "The king looked at the empty bow. “How could that be?”",
+        "prompt": "surprised king",
+        "imageFile": "7.webp"
+      },
+      {
+        "page": 8,
+        "zh": "更羸拉开了弓。弓上果然没有箭。",
+        "en": "Geng Lei drew the bow. There really was no arrow.",
+        "prompt": "archer pulls bowstring without arrow",
+        "imageFile": "8.webp"
+      },
+      {
+        "page": 9,
+        "zh": "嘣！弓弦响了。",
+        "en": "Twang! The bowstring rang out.",
+        "prompt": "string released empty bow",
+        "imageFile": "9.webp"
+      },
+      {
+        "page": 10,
+        "zh": "大雁猛地一惊，急忙拍打翅膀。",
+        "en": "Startled, the goose beat its wings in a panic.",
+        "prompt": "startled goose flaps",
+        "imageFile": "10.webp"
+      },
+      {
+        "page": 11,
+        "zh": "它拼命往高处飞，想躲开那支根本没有射来的箭。",
+        "en": "It struggled to fly higher, trying to dodge an arrow that never came.",
+        "prompt": "goose rising",
+        "imageFile": "11.webp"
+      },
+      {
+        "page": 12,
+        "zh": "可它只飞高了一小段，就撑不住了，直往芦苇丛里落。",
+        "en": "It rose a little, then lost its strength and fell among the reeds.",
+        "prompt": "goose glides down to reeds",
+        "imageFile": "12.webp"
+      },
+      {
+        "page": 13,
+        "zh": "芦苇晃了晃。大雁伏在草丛里，翅膀轻轻抖着。",
+        "en": "The reeds shook. The goose lay in the grass, its wings trembling.",
+        "prompt": "resting goose in reeds",
+        "imageFile": "13.webp"
+      },
+      {
+        "page": 14,
+        "zh": "魏王奇怪极了。“你怎么早就知道？”",
+        "en": "The king was amazed. “How did you know?”",
+        "prompt": "puzzled king",
+        "imageFile": "14.webp"
+      },
+      {
+        "page": 15,
+        "zh": "“它飞得慢，我猜它以前受过伤，翅膀还没好。”",
+        "en": "“It flew slowly. I guessed an old wound had not healed.”",
+        "prompt": "archer explains wing with gesture",
+        "imageFile": "15.webp"
+      },
+      {
+        "page": 16,
+        "zh": "“它叫得那么悲凉，大概和同伴走散很久了。”",
+        "en": "“Its call was so sad. It must have been alone for a long time.”",
+        "prompt": "goose with ruffled feathers",
+        "imageFile": "16.webp"
+      },
+      {
+        "page": 17,
+        "zh": "“听见弓响，它以为又有危险。一使劲，旧伤就裂开了。”",
+        "en": "“The sound made it fear another arrow. Flying so hard opened the old wound.”",
+        "prompt": "archer and king gazing",
+        "imageFile": "17.webp"
+      },
+      {
+        "page": 18,
+        "zh": "湖面静了。后来，人们用惊弓之鸟，形容受过惊吓后，一点动静就害怕的人。",
+        "en": "The lake grew quiet. A person who startles easily after a fright is like that goose at the sound of a bow.",
+        "prompt": "wide quiet golden lake goose resting",
+        "imageFile": "18.webp"
+      }
+    ]
+  },
+  {
+    "id": "hua-bing-chong-ji",
+    "title": "画饼充饥",
+    "subtitle": "纸上的芝麻饼",
+    "englishTitle": "A Sesame Flatbread on Paper",
+    "origin": "原创古代生活故事",
+    "adaptationNote": "原创古代生活故事",
+    "moral": {
+      "zh": "用空想安慰自己，解决不了实际问题。",
+      "en": "Wishful thinking alone cannot solve a real problem."
+    },
+    "idiomMeaning": {
+      "zh": "用空想安慰自己，解决不了实际问题。",
+      "en": "Wishful thinking alone cannot solve a real problem."
+    },
+    "visualAnchor": "Ancient Chinese bakery. 7 year old boy mustard yellow robe topknot, mother in indigo. Round sesame flatbread.",
+    "order": 104,
+    "ageLabel": "5-8 岁",
+    "createdAt": "2026-12-27",
+    "draftStatus": "complete-local",
+    "metadata": {
+      "category": "idiom",
+      "tags": [
+        "成语故事",
+        "古代生活",
+        "亲子共读"
+      ],
+      "personalizationEnabled": false
+    },
+    "pages": [
+      {
+        "page": 1,
+        "zh": "小满的肚子里住着一面小鼓。咕噜噜，午饭还没好呀？",
+        "en": "A little drum rumbled in Xiaoman’s tummy. Was lunch ready yet?",
+        "prompt": "hungry boy holds tummy",
+        "imageFile": "1.webp"
+      },
+      {
+        "page": 2,
+        "zh": "他掀开盖子。盘子圆圆的，盘子里的饼呢？",
+        "en": "He lifted the lid. A lovely round plate, but where was the bread?",
+        "prompt": "empty plate",
+        "imageFile": "2.webp"
+      },
+      {
+        "page": 3,
+        "zh": "瞧见桌上的毛笔，小满有了个快办法。",
+        "en": "He spotted a brush. He knew a quick way to make bread!",
+        "prompt": "boy finds ink brush",
+        "imageFile": "3.webp"
+      },
+      {
+        "page": 4,
+        "zh": "笔尖绕个大圈。一张大饼，出锅喽！",
+        "en": "Round went the brush. One big flatbread, ready to eat!",
+        "prompt": "paints circle on paper",
+        "imageFile": "4.webp"
+      },
+      {
+        "page": 5,
+        "zh": "还差点儿芝麻。小满点呀点，连饼边都点满了。",
+        "en": "It needed sesame seeds. Dot, dot, dot, right up to the edge.",
+        "prompt": "adds sesame dots",
+        "imageFile": "5.webp"
+      },
+      {
+        "page": 6,
+        "zh": "“这张饼归我一个人吃！”他得意地举起画。",
+        "en": "“All this for me!” He held up his picture proudly.",
+        "prompt": "shows drawing proudly",
+        "imageFile": "6.webp"
+      },
+      {
+        "page": 7,
+        "zh": "凑近闻闻。没有芝麻香，只有一股墨味儿。",
+        "en": "He sniffed. No toasted sesame. Just ink.",
+        "prompt": "sniffs drawing",
+        "imageFile": "7.webp"
+      },
+      {
+        "page": 8,
+        "zh": "咕噜噜！小鼓敲得更响了。画了这么大的饼，怎么还饿呢？",
+        "en": "Rumble! The drum grew louder. How could he still be hungry after such a big flatbread?",
+        "prompt": "tummy growls",
+        "imageFile": "8.webp"
+      },
+      {
+        "page": 9,
+        "zh": "娘笑了。“这叫画饼充饥。眼睛吃饱了，肚子可没吃着。”",
+        "en": "Mother laughed. “A drawing can feed your eyes, but it can’t fill your tummy.”",
+        "prompt": "mother smiles at boy",
+        "imageFile": "9.webp"
+      },
+      {
+        "page": 10,
+        "zh": "娘端来一盆面粉。“咱们给肚子也做一张吧。”",
+        "en": "She brought a bowl of flour. “Let’s make one for your tummy too.”",
+        "prompt": "mother brings flour",
+        "imageFile": "10.webp"
+      },
+      {
+        "page": 11,
+        "zh": "小满慢慢倒水。雪白的面粉变成了一朵朵小面花。",
+        "en": "Xiaoman poured slowly. The flour gathered into little white clumps.",
+        "prompt": "boy pours water into flour",
+        "imageFile": "11.webp"
+      },
+      {
+        "page": 12,
+        "zh": "娘用手掌推一推，揉一揉。小面花抱成了团。",
+        "en": "Mother pressed and folded until the clumps hugged each other in a ball.",
+        "prompt": "mother kneads",
+        "imageFile": "12.webp"
+      },
+      {
+        "page": 13,
+        "zh": "这回，小满用手掌画圆圈。拍拍拍，面团变成了饼。",
+        "en": "This time he made a circle with his palms. Pat, pat, pat went the dough.",
+        "prompt": "boy flattens dough",
+        "imageFile": "13.webp"
+      },
+      {
+        "page": 14,
+        "zh": "芝麻撒下去，有一粒还粘在了小满的手指上。",
+        "en": "He scattered sesame seeds. One stuck to his finger.",
+        "prompt": "sprinkles sesame",
+        "imageFile": "14.webp"
+      },
+      {
+        "page": 15,
+        "zh": "娘把饼送进炉里。小满站在远处，伸长脖子看。",
+        "en": "Mother put the bread in the oven. Xiaoman watched from a safe distance.",
+        "prompt": "mom puts bread into oven",
+        "imageFile": "15.webp"
+      },
+      {
+        "page": 16,
+        "zh": "饼鼓起了小肚子。香味一个劲儿往小满鼻子里钻。",
+        "en": "The bread puffed out its belly. A warm, nutty smell tickled his nose.",
+        "prompt": "puffing golden bread",
+        "imageFile": "16.webp"
+      },
+      {
+        "page": 17,
+        "zh": "两张饼并排一放，一张扁扁的，一张热乎乎的。",
+        "en": "Side by side lay two flatbreads. One was flat as paper. The other was warm.",
+        "prompt": "boy compares real bread with drawing",
+        "imageFile": "17.webp"
+      },
+      {
+        "page": 18,
+        "zh": "小满把热饼掰成两半。“娘，咱俩一人一半！”小鼓终于不响了。",
+        "en": "Xiaoman broke the warm bread in two. “Half for you, Mother!” At last the drum fell silent.",
+        "prompt": "sharing warm bread with mom",
+        "imageFile": "18.webp"
+      }
+    ]
+  },
+  {
+    "id": "jin-shang-tian-hua",
+    "title": "锦上添花",
+    "subtitle": "一朵小小的桃花",
+    "englishTitle": "A Blossom on Brocade",
+    "origin": "原创古代生活故事",
+    "adaptationNote": "原创古代生活故事",
+    "moral": {
+      "zh": "让美好的事物变得更美好。",
+      "en": "Adding something lovely to make a good thing even better."
+    },
+    "idiomMeaning": {
+      "zh": "让美好的事物变得更美好。",
+      "en": "Adding something lovely to make a good thing even better."
+    },
+    "visualAnchor": "Ancient Chinese weaving workshop. Older sister 18 in teal, little sister 8 pink robe twin buns. Sky blue brocade with embroidered brown branches and birds.",
+    "order": 105,
+    "ageLabel": "5-8 岁",
+    "createdAt": "2026-12-27",
+    "draftStatus": "complete-local",
+    "metadata": {
+      "category": "idiom",
+      "tags": [
+        "成语故事",
+        "古代生活",
+        "亲子共读"
+      ],
+      "personalizationEnabled": false
+    },
+    "pages": [
+      {
+        "page": 1,
+        "zh": "梭子来，梭子去。姐姐的织机唱了一早上的歌。",
+        "en": "Back and forth flew the shuttle. Big Sister’s loom sang all morning.",
+        "prompt": "older sister weaving loom",
+        "imageFile": "1.webp"
+      },
+      {
+        "page": 2,
+        "zh": "阿桃踮起脚尖。“姐姐，今天织出了什么？”",
+        "en": "A Tao stood on tiptoe. “What have you woven today?”",
+        "prompt": "little sister peeks",
+        "imageFile": "2.webp"
+      },
+      {
+        "page": 3,
+        "zh": "姐姐慢慢展开一匹锦。好像一小片蓝天，落进了屋子。",
+        "en": "Her sister unrolled the brocade. A little piece of blue sky seemed to fill the room.",
+        "prompt": "roll of blue brocade",
+        "imageFile": "3.webp"
+      },
+      {
+        "page": 4,
+        "zh": "细看，树枝上还停着小鸟。羽毛一根根，亮闪闪。",
+        "en": "On a branch sat little birds. Every feather shimmered.",
+        "prompt": "close woven birds on branch",
+        "imageFile": "4.webp"
+      },
+      {
+        "page": 5,
+        "zh": "阿桃轻轻摸了摸。真怕手指一碰，小鸟就飞了。",
+        "en": "A Tao touched the cloth gently. What if the birds flew away?",
+        "prompt": "little sister admires",
+        "imageFile": "5.webp"
+      },
+      {
+        "page": 6,
+        "zh": "“这根枝头空着呢。”阿桃问，“能让我添点儿什么吗？”",
+        "en": "“This twig is bare,” she said. “May I add something?”",
+        "prompt": "sisters look at bare twig on fabric",
+        "imageFile": "6.webp"
+      },
+      {
+        "page": 7,
+        "zh": "窗外，一枝桃花探进头来。阿桃眼睛一亮。",
+        "en": "A peach branch peeked in through the window. A Tao had an idea.",
+        "prompt": "girl looks out at peach tree",
+        "imageFile": "7.webp"
+      },
+      {
+        "page": 8,
+        "zh": "她捧起飘落的桃花。粉粉的，正好配那片蓝天。",
+        "en": "She gathered fallen blossoms. Their soft pink went so well with the blue.",
+        "prompt": "girl cups pink blossom",
+        "imageFile": "8.webp"
+      },
+      {
+        "page": 9,
+        "zh": "她挑了一束粉线。要绣多少朵才好呢？",
+        "en": "She picked out pink thread. How many flowers should they stitch?",
+        "prompt": "chooses pink thread",
+        "imageFile": "9.webp"
+      },
+      {
+        "page": 10,
+        "zh": "先拿真花摆摆看。这里一朵，那里一朵，再来一大把！",
+        "en": "She tried real flowers first. One here, one there, then a whole handful!",
+        "prompt": "girl arranges many blossoms over embroidery hiding birds",
+        "imageFile": "10.webp"
+      },
+      {
+        "page": 11,
+        "zh": "“咦，小鸟去哪儿了？”姐妹俩低头找了半天。",
+        "en": "“Where did the birds go?” The sisters bent over the cloth to look.",
+        "prompt": "sisters puzzled",
+        "imageFile": "11.webp"
+      },
+      {
+        "page": 12,
+        "zh": "阿桃一朵一朵地拿开桃花。小鸟露出了眼睛，又露出了尾巴。",
+        "en": "One by one she lifted the flowers. Out came bright eyes, then little tails.",
+        "prompt": "removing flowers",
+        "imageFile": "12.webp"
+      },
+      {
+        "page": 13,
+        "zh": "只留一朵在枝头。瞧，小鸟正抬头闻花香呢！",
+        "en": "She left just one blossom on the twig. Now the bird seemed to be sniffing it!",
+        "prompt": "one blossom at twig tip",
+        "imageFile": "13.webp"
+      },
+      {
+        "page": 14,
+        "zh": "姐姐照着花瓣的样子，一针一针绣起来。",
+        "en": "Her sister followed the shape of the petals, stitch by stitch.",
+        "prompt": "older sister stitching",
+        "imageFile": "14.webp"
+      },
+      {
+        "page": 15,
+        "zh": "阿桃捧着线轴。姐姐拉一下，她就轻轻放一点儿线。",
+        "en": "A Tao held the spool. With each pull she let out a little thread.",
+        "prompt": "little girl holding spool",
+        "imageFile": "15.webp"
+      },
+      {
+        "page": 16,
+        "zh": "最后一针落下。小鸟身旁，开出了一朵永远不会谢的桃花。",
+        "en": "One last stitch. Beside the bird bloomed a flower that would never fade.",
+        "prompt": "close embroidered pink flower beside bird",
+        "imageFile": "16.webp"
+      },
+      {
+        "page": 17,
+        "zh": "“锦本来就美，添上这朵花，更美了。”姐姐说，“这就叫锦上添花。”",
+        "en": "“The brocade was beautiful already,” her sister said. “This flower makes it even lovelier.”",
+        "prompt": "sisters display fabric",
+        "imageFile": "17.webp"
+      },
+      {
+        "page": 18,
+        "zh": "风吹过窗边。树上的花在摇，锦上的花也跟着轻轻摇。",
+        "en": "A breeze came through the window. The flowers on the tree swayed, and so did the one on the cloth.",
+        "prompt": "fabric hangs in window near real peach tree",
+        "imageFile": "18.webp"
+      }
+    ]
+  }
+]

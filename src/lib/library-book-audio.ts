@@ -5,6 +5,8 @@ import path from "node:path";
 import mimoAudio from "./library-mimo-audio.json";
 import { formatNextBookAnnouncement } from "./reader/continuous-playback";
 import manifest from "../../miniprogram/chinese-audio-manifest.json";
+import animatedIdiomAudio from "../../content-drafts/chengyu/chengyu-101-105-audio.json";
+import nextAnimatedIdiomAudio from "../../content-drafts/chengyu/chengyu-106-110-audio.json";
 import commonIdiomManifest from "../../content-drafts/chengyu/chengyu-71-80-audio.json";
 import secondCommonIdiomManifest from "../../content-drafts/chengyu/chengyu-81-90-audio.json";
 import thirdCommonIdiomManifest from "../../content-drafts/chengyu/chengyu-91-100-audio.json";
@@ -21,6 +23,12 @@ import { getBook } from "./library";
 import type { StoryPage } from "@/types";
 import { publishedBookAudio } from "./published-book-audio";
 import { getLibraryAssetBaseUrl, libraryAssetUrl } from "@/lib/library-assets";
+
+const localAnimatedAudio = {
+  zh: { ...animatedIdiomAudio.zh, ...nextAnimatedIdiomAudio.zh },
+  en: { ...animatedIdiomAudio.en, ...nextAnimatedIdiomAudio.en },
+  "zh-en": { ...animatedIdiomAudio["zh-en"], ...nextAnimatedIdiomAudio["zh-en"] },
+};
 
 export type MultilangWholeBookMode = "en" | "zh-en";
 export type WholeBookAudioMode = "zh" | MultilangWholeBookMode;
@@ -194,6 +202,7 @@ export function getLibraryChineseAudio(
   const published = publishedBookAudio(audio, hash, pages.length, getLibraryAssetBaseUrl());
   if (published) return published;
   const local =
+    (localAnimatedAudio.zh as Record<string, BookAudio>)[key] ??
     (thirdCommonIdiomManifest as Record<string, BookAudio>)[key] ??
     (secondCommonIdiomManifest as Record<string, BookAudio>)[key] ??
     (commonIdiomManifest as Record<string, BookAudio>)[key] ??
@@ -259,7 +268,7 @@ export function getLibraryEnglishAudio(
   const key = `${assetSeriesId}/${bookId}`;
   const source = manifestOverride ?? loadMultilangAudioManifest();
   return validateAndNormalizeMultilangEntry(
-    source.en?.[key],
+    source.en?.[key] ?? (manifestOverride ? undefined : (localAnimatedAudio["en"] as Record<string, BookAudio>)[key]),
     assetSeriesId,
     bookId,
     "en",
@@ -285,7 +294,7 @@ export function getLibraryBilingualAudio(
   const key = `${assetSeriesId}/${bookId}`;
   const source = manifestOverride ?? loadMultilangAudioManifest();
   return validateAndNormalizeMultilangEntry(
-    source["zh-en"]?.[key],
+    source["zh-en"]?.[key] ?? (manifestOverride ? undefined : (localAnimatedAudio["zh-en"] as Record<string, BookAudio>)[key]),
     assetSeriesId,
     bookId,
     "zh-en",

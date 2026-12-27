@@ -446,6 +446,16 @@ function illustratedPage(c: Pen, image: Artwork, book: Album, n: number, copy: C
     {gap:17,leading:1.39, ...(textLines ? { record: { page: n, lines: textLines } } : {})});
 }
 
+// Shared by the printed spread and the live illustration above its still frame.
+export function spreadArtFrame(layout: Album["edition"]["layouts"][number]) {
+  switch (layout) {
+    case "arch": return { x:70, y:125, w:760, h:800 };
+    case "gallery": return { x:82, y:128, w:736, h:736 };
+    case "night": return { x:940, y:56, w:802, h:888 };
+    default: return { x:layout === "right" ? 900 : 0, y:0, w:900, h:H };
+  }
+}
+
 export async function drawAlbumPage(
   canvas: HTMLCanvasElement, book: Album, n: number, en: boolean, previewImage?: HTMLImageElement, boxes: CaptionBox[] = [], textLines?: DrawnTextLine[],
 ) {
@@ -680,7 +690,7 @@ export async function drawAlbumPage(
         c.lineTo(x+850,935);
         c.lineTo(x+50,935);
         c.fill();
-        framedPhoto(c,image,{x:x+70,y:125,w:760,h:800},edition.focusY[n-1]);
+        framedPhoto(c,image,spreadArtFrame(layout),edition.focusY[n-1]);
         star(c,x+106,78,30,theme.gold);
         star(c,x+783,90,20,theme.gold);
       } else if (gallery) {
@@ -690,12 +700,12 @@ export async function drawAlbumPage(
         c.shadowOffsetY = 16;
         c.fillRect(x+56,88,788,824);
         c.shadowColor = "transparent";
-        framedPhoto(c,image,{x:x+82,y:128,w:736,h:736},edition.focusY[n-1]);
+        framedPhoto(c,image,spreadArtFrame(layout),edition.focusY[n-1]);
         rect("#dac4a6a8", x+351,62,198,60);
       } else if (night) {
-        framedPhoto(c,image,{x:x+40,y:56,w:802,h:888},edition.focusY[n-1]);
+        framedPhoto(c,image,spreadArtFrame(layout),edition.focusY[n-1]);
         for (const [a,b,r] of [[140,156,16],[230,224,8],[740,102,13],[760,810,19],[80,702,8],[633,877,10]]) star(c,a,b,r,gold);
-      } else framedPhoto(c,image,{x,y:0,w:900,h:H},edition.focusY[n-1]);
+      } else framedPhoto(c,image,spreadArtFrame(layout),edition.focusY[n-1]);
     } else {
       rect(theme.lining,x,0,900,H);
       star(c,x+450,455,62,theme.gold);

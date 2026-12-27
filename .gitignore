@@ -12,6 +12,12 @@ public/library/
 
 # raw generation working files kept outside git
 /content-drafts/*
+!/content-drafts/chengyu/
+/content-drafts/chengyu/*
+!/content-drafts/chengyu/chengyu-101-105.json
+!/content-drafts/chengyu/chengyu-106-110.json
+!/content-drafts/chengyu/chengyu-101-105-audio.json
+!/content-drafts/chengyu/chengyu-106-110-audio.json
 !/content-drafts/richang/
 /content-drafts/richang/*
 !/content-drafts/richang/an-an-man-man-shuo.json

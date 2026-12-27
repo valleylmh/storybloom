@@ -209,6 +209,7 @@ export interface StoryInput {
 }
 
 export interface StoryPage {
+  animatedIllustration?: boolean;
   editRevision?: number;
   illustrationOutdated?: boolean;
   referencePendingUntil?: number;

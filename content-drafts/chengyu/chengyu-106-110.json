@@ -1,0 +1,792 @@
+[
+  {
+    "id": "yi-ye-zhi-qiu",
+    "title": "一叶知秋",
+    "subtitle": "秋天的第一封信",
+    "englishTitle": "A Letter from Autumn",
+    "origin": "根据成语含义创作的古代生活故事。",
+    "adaptationNote": "角色与情节为虚构，不作历史典故。",
+    "moral": {
+      "zh": "从小小的迹象看出事物的变化。",
+      "en": "A small clue can reveal a bigger change."
+    },
+    "idiomMeaning": {
+      "zh": "从小小的迹象看出事物的变化。",
+      "en": "A small clue can reveal a bigger change."
+    },
+    "visualAnchor": "Autumn ancient Chinese courtyard, girl age seven in yellow robe twin buns, grandma in plum. Golden fan shaped ginkgo leaf.",
+    "order": 106,
+    "ageLabel": "5-8 岁",
+    "createdAt": "2026-12-27",
+    "draftStatus": "complete-local",
+    "metadata": {
+      "category": "idiom",
+      "tags": [
+        "成语故事",
+        "古代生活",
+        "亲子共读"
+      ],
+      "personalizationEnabled": false
+    },
+    "pages": [
+      {
+        "page": 1,
+        "zh": "小葵摇着团扇，扇得手都酸了。夏天怎么这么长呀？",
+        "en": "Kui fanned herself until her arm ached. Would summer ever end?",
+        "prompt": "girl fanning in summer",
+        "imageFile": "1.webp"
+      },
+      {
+        "page": 2,
+        "zh": "院里的银杏树也有一千把小扇子。可它一把也不肯摇。",
+        "en": "The ginkgo tree had a thousand little fans. It wouldn’t wave a single one.",
+        "prompt": "sunny green ginkgo tree",
+        "imageFile": "2.webp"
+      },
+      {
+        "page": 3,
+        "zh": "忽然，一把小扇子离开枝头，打着旋儿往下飘。",
+        "en": "Then one little fan broke free and twirled down.",
+        "prompt": "single golden leaf fluttering",
+        "imageFile": "3.webp"
+      },
+      {
+        "page": 4,
+        "zh": "啪嗒，正好落在小葵膝头。",
+        "en": "Plop! It landed right in her lap.",
+        "prompt": "leaf lands on girl lap",
+        "imageFile": "4.webp"
+      },
+      {
+        "page": 5,
+        "zh": "小葵举起叶子，对着太阳瞧。扇子边儿上，镶了一道金！",
+        "en": "She held it up to the sun. A golden ribbon ran along its edge!",
+        "prompt": "girl examines leaf",
+        "imageFile": "5.webp"
+      },
+      {
+        "page": 6,
+        "zh": "“奶奶，谁给叶子涂的颜色？”奶奶笑了。“秋天捎信来喽。”",
+        "en": "“Grandma, who painted this leaf?” Grandma smiled. “Autumn has sent a letter.”",
+        "prompt": "shows grandma leaf",
+        "imageFile": "6.webp"
+      },
+      {
+        "page": 7,
+        "zh": "小葵仰起头。“可树上还有那么多绿叶子呀！”",
+        "en": "Kui looked up. “But there are so many green leaves left!”",
+        "prompt": "grandma points to green canopy",
+        "imageFile": "7.webp"
+      },
+      {
+        "page": 8,
+        "zh": "“那咱们听一听，还有谁收到信了？”小葵把扇子放了下来。",
+        "en": "“Let’s listen. Who else got a letter?” Kui put down her fan.",
+        "prompt": "curious girl listening",
+        "imageFile": "8.webp"
+      },
+      {
+        "page": 9,
+        "zh": "唧唧，唧唧。墙根儿的蟋蟀唱起了晚歌。",
+        "en": "Chirp, chirp. A cricket by the wall sang its evening song.",
+        "prompt": "cricket in grass",
+        "imageFile": "9.webp"
+      },
+      {
+        "page": 10,
+        "zh": "第二天一早，草尖上挂满了凉丝丝的小水珠。",
+        "en": "In the morning, cool drops of dew clung to the grass.",
+        "prompt": "girl notices dew on leaves",
+        "imageFile": "10.webp"
+      },
+      {
+        "page": 11,
+        "zh": "昨天还青着脸的柿子，今天悄悄红了半边。",
+        "en": "Yesterday the persimmons were green. Today one cheek on each had turned orange.",
+        "prompt": "sees orange persimmons",
+        "imageFile": "11.webp"
+      },
+      {
+        "page": 12,
+        "zh": "一阵风钻进鼻子里。甜甜的，原来桂花也开啦！",
+        "en": "A sweet breeze tickled her nose. The tiny golden flowers were blooming!",
+        "prompt": "smells golden osmanthus",
+        "imageFile": "12.webp"
+      },
+      {
+        "page": 13,
+        "zh": "屋檐下的燕子一只接一只飞起来，在天上排起了队。",
+        "en": "Swallows took off from the eaves and gathered in the sky.",
+        "prompt": "swallows in sky",
+        "imageFile": "13.webp"
+      },
+      {
+        "page": 14,
+        "zh": "小葵挎着篮子跑回家。“奶奶，我找到好多封信！”",
+        "en": "Kui ran home with her basket. “Grandma, I found lots of letters!”",
+        "prompt": "brings a basket to grandma",
+        "imageFile": "14.webp"
+      },
+      {
+        "page": 15,
+        "zh": "她把两片叶子并排放好。“第一封信，是它送来的。”",
+        "en": "She put two leaves side by side. “This one brought the very first letter.”",
+        "prompt": "girl compares golden leaf with green one",
+        "imageFile": "15.webp"
+      },
+      {
+        "page": 16,
+        "zh": "过了些日子，树上的小扇子一把接一把换上了金衣裳。",
+        "en": "As the days went by, one little fan after another turned gold.",
+        "prompt": "many yellow leaves in tree",
+        "imageFile": "16.webp"
+      },
+      {
+        "page": 17,
+        "zh": "小葵张开双手。哗啦啦，这回连头发里都藏着信！",
+        "en": "Kui held out her hands. Letters rained down and hid in her hair!",
+        "prompt": "girls hands catch falling leaves",
+        "imageFile": "17.webp"
+      },
+      {
+        "page": 18,
+        "zh": "奶奶说：“看见一片叶子变黄，就知道秋天来了。这叫一叶知秋。”",
+        "en": "“One golden leaf told you autumn was coming,” said Grandma. “One small clue can tell a big story.”",
+        "prompt": "girl and grandma under golden canopy",
+        "imageFile": "18.webp"
+      }
+    ]
+  },
+  {
+    "id": "ru-yu-de-shui",
+    "title": "如鱼得水",
+    "subtitle": "会敲鼓的小水轮",
+    "englishTitle": "A Fish in Water",
+    "origin": "根据成语含义创作的古代生活故事。",
+    "adaptationNote": "角色与情节为虚构，不作历史典故。",
+    "moral": {
+      "zh": "找到了适合自己的环境，做起事来格外顺手。",
+      "en": "In the right surroundings, things come naturally."
+    },
+    "idiomMeaning": {
+      "zh": "找到了适合自己的环境，做起事来格外顺手。",
+      "en": "In the right surroundings, things come naturally."
+    },
+    "visualAnchor": "Ancient Chinese artisan workshop beside canal. Boy age eight with topknot blue robe and grandpa in brown. Small handmade red wooden paddle wheel.",
+    "order": 107,
+    "ageLabel": "5-8 岁",
+    "createdAt": "2026-12-27",
+    "draftStatus": "complete-local",
+    "metadata": {
+      "category": "idiom",
+      "tags": [
+        "成语故事",
+        "古代生活",
+        "亲子共读"
+      ],
+      "personalizationEnabled": false
+    },
+    "pages": [
+      {
+        "page": 1,
+        "zh": "爷爷的木工房里，刨花卷成了一朵朵小浪花。阿川一看就舍不得走。",
+        "en": "In Grandpa’s workshop, wood shavings curled like little waves. Chuan could watch all day.",
+        "prompt": "boy watches grandpa carve",
+        "imageFile": "1.webp"
+      },
+      {
+        "page": 2,
+        "zh": "今天，他们做了一只红轮子。轮子四周伸出一圈小木掌。",
+        "en": "Today they made a red wheel with little wooden paddles all around it.",
+        "prompt": "boy holds red paddle wheel",
+        "imageFile": "2.webp"
+      },
+      {
+        "page": 3,
+        "zh": "阿川把轮子架起来。“转吧，转吧！”",
+        "en": "Chuan set it on its stand. “Go on, spin!”",
+        "prompt": "attaches to dry stand",
+        "imageFile": "3.webp"
+      },
+      {
+        "page": 4,
+        "zh": "轮子稳稳当当，一动也不动。",
+        "en": "The wheel sat perfectly still.",
+        "prompt": "wheel stuck",
+        "imageFile": "4.webp"
+      },
+      {
+        "page": 5,
+        "zh": "阿川用指头拨了一下。转了两圈，停了。",
+        "en": "He gave it a flick. Two turns, then it stopped.",
+        "prompt": "boy spins wheel with finger",
+        "imageFile": "5.webp"
+      },
+      {
+        "page": 6,
+        "zh": "他鼓起腮帮子，呼！轮子只轻轻晃了一晃。",
+        "en": "He puffed out his cheeks and blew. The wheel barely wobbled.",
+        "prompt": "boy tries blowing",
+        "imageFile": "6.webp"
+      },
+      {
+        "page": 7,
+        "zh": "“要让它一直转，我得长几个腮帮子呀？”",
+        "en": "“How many cheeks would I need to keep this thing spinning?”",
+        "prompt": "boy tired",
+        "imageFile": "7.webp"
+      },
+      {
+        "page": 8,
+        "zh": "爷爷指了指窗外。“听，谁在哗啦哗啦地拍手？”",
+        "en": "Grandpa pointed outside. “Listen. Who’s clapping out there?”",
+        "prompt": "grandpa points at stream",
+        "imageFile": "8.webp"
+      },
+      {
+        "page": 9,
+        "zh": "阿川抱起小水轮。“我知道啦，去找小溪！”",
+        "en": "Chuan picked up the waterwheel. “I know! Let’s visit the stream.”",
+        "prompt": "boy carries wheel outside",
+        "imageFile": "9.webp"
+      },
+      {
+        "page": 10,
+        "zh": "溪水推着一片树叶，转了个弯，又把它推远了。",
+        "en": "The current swept a leaf around a bend and carried it away.",
+        "prompt": "boy and grandpa at stream",
+        "imageFile": "10.webp"
+      },
+      {
+        "page": 11,
+        "zh": "爷爷扶稳架子，阿川让最下面的小木掌刚好碰到水。",
+        "en": "Grandpa held the stand steady. Chuan let the lowest paddle dip into the stream.",
+        "prompt": "boy sets red wheel over moving shallow water",
+        "imageFile": "11.webp"
+      },
+      {
+        "page": 12,
+        "zh": "溪水推了一掌，又推一掌。红轮子飞快地转起来，甩出一串水珠！",
+        "en": "The stream pushed one paddle, then the next. The red wheel spun, scattering sparkling drops!",
+        "prompt": "turning wheel splashes",
+        "imageFile": "12.webp"
+      },
+      {
+        "page": 13,
+        "zh": "“瞧它多自在！”爷爷说，“小水轮到了溪里，真是如鱼得水。”",
+        "en": "“Look how happy it is here,” said Grandpa. “That wheel is like a fish in water.”",
+        "prompt": "laughing boy",
+        "imageFile": "13.webp"
+      },
+      {
+        "page": 14,
+        "zh": "阿川忽然有个主意。“爷爷，咱们让它学敲鼓吧！”",
+        "en": "Chuan had an idea. “Grandpa, let’s teach it to play the drum!”",
+        "prompt": "boy fits tiny wooden hammer",
+        "imageFile": "14.webp"
+      },
+      {
+        "page": 15,
+        "zh": "爷爷装上小木槌。轮轴上的小木钉每转一圈，就把槌柄抬起一次。",
+        "en": "Grandpa fitted a little mallet. A peg on the axle lifted its handle once every turn.",
+        "prompt": "waterwheel lifts hammer",
+        "imageFile": "15.webp"
+      },
+      {
+        "page": 16,
+        "zh": "木钉转过去，小木槌落下来。咚！又一圈，咚！",
+        "en": "The peg rolled past. Down came the mallet. Boom! Another turn, another boom!",
+        "prompt": "hammer hits little drum",
+        "imageFile": "16.webp"
+      },
+      {
+        "page": 17,
+        "zh": "孩子们顺着鼓声跑来了。阿川忙着教大家装轮子、调木槌。",
+        "en": "Children came running. Chuan showed them how to fit the wheel and adjust the mallet.",
+        "prompt": "children gather by working waterwheel",
+        "imageFile": "17.webp"
+      },
+      {
+        "page": 18,
+        "zh": "爷爷笑了。“你呀，一进木工房，也像小鱼游进了水里！”",
+        "en": "Grandpa chuckled. “And you, my boy, are a fish in water whenever you’re in the workshop!”",
+        "prompt": "boy and grandpa proud by stream",
+        "imageFile": "18.webp"
+      }
+    ]
+  },
+  {
+    "id": "he-li-ji-qun",
+    "title": "鹤立鸡群",
+    "subtitle": "院子里的高个子",
+    "englishTitle": "A Crane Among the Hens",
+    "origin": "根据成语含义创作的古代生活故事。",
+    "adaptationNote": "角色与情节为虚构，不作历史典故。",
+    "moral": {
+      "zh": "比喻一个人的外表或才干在一群人中格外突出。",
+      "en": "Someone stands out for their appearance or talents."
+    },
+    "idiomMeaning": {
+      "zh": "比喻一个人的外表或才干在一群人中格外突出。",
+      "en": "Someone stands out for their appearance or talents."
+    },
+    "visualAnchor": "Ancient Chinese farm. One very tall white red crowned crane among small brown hens. Seven year old pink robe girl twin buns.",
+    "order": 108,
+    "ageLabel": "5-8 岁",
+    "createdAt": "2026-12-27",
+    "draftStatus": "complete-local",
+    "metadata": {
+      "category": "idiom",
+      "tags": [
+        "成语故事",
+        "古代生活",
+        "亲子共读"
+      ],
+      "personalizationEnabled": false
+    },
+    "pages": [
+      {
+        "page": 1,
+        "zh": "院子里，棕母鸡们挤成一团。远远看去，像一堆会走路的小栗子。",
+        "en": "The brown hens huddled in the yard like a pile of little chestnuts on legs.",
+        "prompt": "flock brown chickens courtyard",
+        "imageFile": "1.webp"
+      },
+      {
+        "page": 2,
+        "zh": "桃桃撒下一把谷子。小栗子们一下子滚散了。",
+        "en": "Tao scattered grain. The little chestnuts rolled apart.",
+        "prompt": "girl scatters grain",
+        "imageFile": "2.webp"
+      },
+      {
+        "page": 3,
+        "zh": "忽然，一大片影子滑过地面。母鸡们齐刷刷抬起头。",
+        "en": "A great shadow swept across the ground. Every hen looked up.",
+        "prompt": "long shadow crosses",
+        "imageFile": "3.webp"
+      },
+      {
+        "page": 4,
+        "zh": "一只白鹤展开翅膀，轻轻落进了院子。",
+        "en": "A white crane spread its wings and landed softly in the yard.",
+        "prompt": "one white crane landing",
+        "imageFile": "4.webp"
+      },
+      {
+        "page": 5,
+        "zh": "一只母鸡昂起头。再昂高一点儿。哎呀，脖子都酸啦！",
+        "en": "One hen looked up. Then up a little more. Oh, her poor neck!",
+        "prompt": "hens stare up at crane",
+        "imageFile": "5.webp"
+      },
+      {
+        "page": 6,
+        "zh": "白鹤站在鸡群里，雪白的身子下面，露出两条细细的长腿。",
+        "en": "There stood the crane among the hens, its snowy body on two long, slender legs.",
+        "prompt": "crane among hens tall",
+        "imageFile": "6.webp"
+      },
+      {
+        "page": 7,
+        "zh": "它迈一步，旁边的小母鸡得倒腾好几下。",
+        "en": "For every step the crane took, a little hen had to take several.",
+        "prompt": "low view long legs",
+        "imageFile": "7.webp"
+      },
+      {
+        "page": 8,
+        "zh": "桃桃站在院门口，和娘玩起了找一找。",
+        "en": "By the gate, Tao and Mother played a spotting game.",
+        "prompt": "girl watches from gate",
+        "imageFile": "8.webp"
+      },
+      {
+        "page": 9,
+        "zh": "“娘，你能找到那只白鹤吗？”“当然，我一眼就看见啦！”",
+        "en": "“Can you find the crane?” asked Tao. “I spotted it at once!”",
+        "prompt": "flock walks after crane",
+        "imageFile": "9.webp"
+      },
+      {
+        "page": 10,
+        "zh": "白鹤弯下长脖子喝水。桃桃赶紧问：“这回呢？”",
+        "en": "The crane bent down to drink. “How about now?” Tao asked.",
+        "prompt": "crane bends to drink beside chickens",
+        "imageFile": "10.webp"
+      },
+      {
+        "page": 11,
+        "zh": "话音刚落，白鹤又把头高高地抬起来。",
+        "en": "Before Mother could answer, the crane lifted its head high.",
+        "prompt": "crane stands up",
+        "imageFile": "11.webp"
+      },
+      {
+        "page": 12,
+        "zh": "“它比大家高出这么多，站在哪儿都显眼。这就叫鹤立鸡群。”",
+        "en": "“It stands out wherever it goes, like a tall crane among hens,” said Mother.",
+        "prompt": "girl points to crane",
+        "imageFile": "12.webp"
+      },
+      {
+        "page": 13,
+        "zh": "果然，大家走到矮树篱后面，只有白鹤的脑袋还在上面晃。",
+        "en": "Sure enough, behind the hedge only the crane’s head bobbed into view.",
+        "prompt": "all behind low hedge only crane head visible",
+        "imageFile": "13.webp"
+      },
+      {
+        "page": 14,
+        "zh": "沙沙沙。树篱底下，有双小爪子忙得很。",
+        "en": "Scratch, scratch. A little pair of feet was busy under the hedge.",
+        "prompt": "hens scratch dirt",
+        "imageFile": "14.webp"
+      },
+      {
+        "page": 15,
+        "zh": "最小的母鸡刨出一串谷粒，咯咯叫着招呼伙伴来吃。",
+        "en": "The smallest hen uncovered some grain and clucked for her friends to share it.",
+        "prompt": "hen finds grains",
+        "imageFile": "15.webp"
+      },
+      {
+        "page": 16,
+        "zh": "白鹤张开大翅膀，院子里又铺开了那片影子。",
+        "en": "The crane opened its great wings. Its shadow spread across the yard again.",
+        "prompt": "crane spreads wings",
+        "imageFile": "16.webp"
+      },
+      {
+        "page": 17,
+        "zh": "它越飞越高，变成蓝天上的一小点白。",
+        "en": "It flew higher and higher until it was a tiny white dot in the blue.",
+        "prompt": "crane flies above field",
+        "imageFile": "17.webp"
+      },
+      {
+        "page": 18,
+        "zh": "“娘，这回换我出题。你能找到那只最会找谷子的小母鸡吗？”",
+        "en": "“My turn, Mother. Can you spot the little hen who’s best at finding grain?”",
+        "prompt": "girl waves beside brown hens",
+        "imageFile": "18.webp"
+      }
+    ]
+  },
+  {
+    "id": "cheng-feng-po-lang",
+    "title": "乘风破浪",
+    "subtitle": "小船长的远航",
+    "englishTitle": "Riding the Wind and Waves",
+    "origin": "根据成语含义创作的古代生活故事。",
+    "adaptationNote": "角色与情节为虚构，不作历史典故。",
+    "moral": {
+      "zh": "勇敢面对困难，向着远大的目标前进。",
+      "en": "Face challenges bravely as you pursue a big dream."
+    },
+    "idiomMeaning": {
+      "zh": "勇敢面对困难，向着远大的目标前进。",
+      "en": "Face challenges bravely as you pursue a big dream."
+    },
+    "visualAnchor": "Ancient Chinese coastal town. Young boy age nine teal robe topknot with uncle dark red robe beard. Wooden model sailboat triangular cream sail.",
+    "order": 109,
+    "ageLabel": "5-8 岁",
+    "createdAt": "2026-12-27",
+    "draftStatus": "complete-local",
+    "metadata": {
+      "category": "idiom",
+      "tags": [
+        "成语故事",
+        "古代生活",
+        "亲子共读"
+      ],
+      "personalizationEnabled": false
+    },
+    "pages": [
+      {
+        "page": 1,
+        "zh": "阿帆最爱趴在栏杆上，数海面上一张张白帆。",
+        "en": "Fan loved leaning on the railing and counting the white sails at sea.",
+        "prompt": "boy watches ships from terrace",
+        "imageFile": "1.webp"
+      },
+      {
+        "page": 2,
+        "zh": "叔叔问：“等你长大，想去哪儿？”",
+        "en": "“Where will you go when you grow up?” asked Uncle.",
+        "prompt": "uncle asks boy",
+        "imageFile": "2.webp"
+      },
+      {
+        "page": 3,
+        "zh": "“我要乘风破浪，到海的那一头去！”阿帆指向远方。",
+        "en": "“I’ll ride the wind and brave the waves, all the way across the sea!”",
+        "prompt": "boy points to waves",
+        "imageFile": "3.webp"
+      },
+      {
+        "page": 4,
+        "zh": "叔叔递给他一只小木船。“船长，先从这只船开始吧。”",
+        "en": "Uncle handed him a little wooden boat. “Captain, let’s start with this one.”",
+        "prompt": "boy holds wooden hull",
+        "imageFile": "4.webp"
+      },
+      {
+        "page": 5,
+        "zh": "阿帆给小船装了一面大大的帆。帆越大，一定跑得越快！",
+        "en": "Fan gave his boat an enormous sail. Surely a bigger sail meant a faster boat!",
+        "prompt": "adds little sail",
+        "imageFile": "5.webp"
+      },
+      {
+        "page": 6,
+        "zh": "他把小船放进院子里的水池。头一趟远航，去池塘对岸！",
+        "en": "He set it in the garden pond. Its first voyage would be to the other side!",
+        "prompt": "boy launches boat in sheltered garden pool",
+        "imageFile": "6.webp"
+      },
+      {
+        "page": 7,
+        "zh": "风来了！帆一下子鼓起来，船身也跟着歪到了一边。",
+        "en": "Here came the wind! The sail billowed and the boat leaned way over.",
+        "prompt": "wind tilts model",
+        "imageFile": "7.webp"
+      },
+      {
+        "page": 8,
+        "zh": "扑通！小船翻了个跟头，露出了圆肚皮。",
+        "en": "Splash! The boat flipped over and showed its round belly.",
+        "prompt": "boat tips over",
+        "imageFile": "8.webp"
+      },
+      {
+        "page": 9,
+        "zh": "阿帆捞回小船，抖了抖湿透的帆。才走了三步远呀。",
+        "en": "Fan fished it out and shook the dripping sail. It had barely gone three steps.",
+        "prompt": "boy retrieves boat",
+        "imageFile": "9.webp"
+      },
+      {
+        "page": 10,
+        "zh": "他跑去看海上的大船。风那么大，它们怎么站得稳呢？",
+        "en": "He studied the great ships at sea. How did they stay upright in all that wind?",
+        "prompt": "boy observes big ships",
+        "imageFile": "10.webp"
+      },
+      {
+        "page": 11,
+        "zh": "叔叔托着一块小石头。“大船的肚子底下，也会放些重东西压舱。”",
+        "en": "Uncle held out a pebble. “Big ships carry weight down low to help them balance.”",
+        "prompt": "uncle shows ballast stone",
+        "imageFile": "11.webp"
+      },
+      {
+        "page": 12,
+        "zh": "阿帆挑了一块扁石子，稳稳地放在船底正中间。",
+        "en": "Fan chose a flat pebble and tucked it low in the center of the boat.",
+        "prompt": "adds stone to toy boat",
+        "imageFile": "12.webp"
+      },
+      {
+        "page": 13,
+        "zh": "小船吃水深了一点儿。阿帆轻轻一推，它晃了晃，又直了起来。",
+        "en": "The boat sat a little lower. Fan nudged it. It rocked, then righted itself.",
+        "prompt": "boat floats straight",
+        "imageFile": "13.webp"
+      },
+      {
+        "page": 14,
+        "zh": "又一阵风吹来。阿帆屏住了呼吸。",
+        "en": "Another gust filled the sail. Fan held his breath.",
+        "prompt": "wind fills small sail",
+        "imageFile": "14.webp"
+      },
+      {
+        "page": 15,
+        "zh": "船头抬起来，越过一道小浪，又越过一道！",
+        "en": "Up went the bow, over one little wave, then another!",
+        "prompt": "boat rides ripples",
+        "imageFile": "15.webp"
+      },
+      {
+        "page": 16,
+        "zh": "“到岸啦！”阿帆绕着水池跑，去接他的小船。",
+        "en": "“Land at last!” Fan raced around the pond to greet his little ship.",
+        "prompt": "boy cheers",
+        "imageFile": "16.webp"
+      },
+      {
+        "page": 17,
+        "zh": "好多年后，阿帆真的站在了大船的甲板上。迎面吹来的风，还是那么有劲。",
+        "en": "Years later, Fan stood on the deck of a great ship. The wind was just as strong as he remembered.",
+        "prompt": "grown teal robed young sailor on deck",
+        "imageFile": "17.webp"
+      },
+      {
+        "page": 18,
+        "zh": "海浪一排接一排。阿帆笑着喊：“扬帆！”这一次，他要去更远的地方。",
+        "en": "Waves rolled toward him in rows. “Raise the sail!” he called. This time he was going much farther.",
+        "prompt": "large sailing ship on sunlit ocean",
+        "imageFile": "18.webp"
+      }
+    ]
+  },
+  {
+    "id": "shui-luo-shi-chu",
+    "title": "水落石出",
+    "subtitle": "河里藏着谁",
+    "englishTitle": "The Mystery in the Stream",
+    "origin": "根据成语含义创作的古代生活故事。",
+    "adaptationNote": "角色与情节为虚构，不作历史典故。",
+    "moral": {
+      "zh": "事情的真相终于显露出来。",
+      "en": "The truth finally comes to light."
+    },
+    "idiomMeaning": {
+      "zh": "事情的真相终于显露出来。",
+      "en": "The truth finally comes to light."
+    },
+    "visualAnchor": "Ancient Chinese village by clear creek with stone arch bridge. Two kids red robe girl twin buns and blue robe boy topknot. Large turtle-shaped gray boulder in creek.",
+    "order": 110,
+    "ageLabel": "5-8 岁",
+    "createdAt": "2026-12-27",
+    "draftStatus": "complete-local",
+    "metadata": {
+      "category": "idiom",
+      "tags": [
+        "成语故事",
+        "古代生活",
+        "亲子共读"
+      ],
+      "personalizationEnabled": false
+    },
+    "pages": [
+      {
+        "page": 1,
+        "zh": "一连下了三天雨。桥下的小溪，涨成了一条黄澄澄的河。",
+        "en": "It rained for three days. The little stream under the bridge turned into a wide, muddy river.",
+        "prompt": "swollen rainy creek",
+        "imageFile": "1.webp"
+      },
+      {
+        "page": 2,
+        "zh": "小满和阿青站在屋檐下，看雨点在河面上敲小鼓。",
+        "en": "Xiaoman and Qing watched from the porch as raindrops drummed on the river.",
+        "prompt": "kids watch from covered porch",
+        "imageFile": "2.webp"
+      },
+      {
+        "page": 3,
+        "zh": "“看那儿！”水面露出一个圆滚滚的灰背脊。",
+        "en": "“Look!” A round gray back poked out of the water.",
+        "prompt": "mysterious round hump in water",
+        "imageFile": "3.webp"
+      },
+      {
+        "page": 4,
+        "zh": "“准是只大乌龟！”小满想象着它伸出脑袋，一口吞掉一大把水草。",
+        "en": "“A giant turtle!” Xiaoman imagined it stretching out its neck to gobble up weeds.",
+        "prompt": "girl imagines giant turtle",
+        "imageFile": "4.webp"
+      },
+      {
+        "page": 5,
+        "zh": "阿青歪着脑袋。“那它的头和尾巴呢？”",
+        "en": "Qing tilted his head. “Where are its head and tail?”",
+        "prompt": "boy puzzled",
+        "imageFile": "5.webp"
+      },
+      {
+        "page": 6,
+        "zh": "他们等到吃晚饭。那家伙连个喷嚏也没打。",
+        "en": "They waited until supper. The creature didn’t so much as sneeze.",
+        "prompt": "kids watch still hump",
+        "imageFile": "6.webp"
+      },
+      {
+        "page": 7,
+        "zh": "第二天，雨停了。檐角的水滴，滴答，滴答，慢慢停了。",
+        "en": "The next day the rain stopped. Drip, drop went the eaves, then all was quiet.",
+        "prompt": "rain stops",
+        "imageFile": "7.webp"
+      },
+      {
+        "page": 8,
+        "zh": "太阳一照，河面亮得像撒了一把碎银子。",
+        "en": "Sunlight scattered silver sparks across the water.",
+        "prompt": "sunshine over creek",
+        "imageFile": "8.webp"
+      },
+      {
+        "page": 9,
+        "zh": "阿青发现，昨天泡在水里的草尖，今天全露出来了。",
+        "en": "Qing noticed that the grass tips, underwater yesterday, were now in plain sight.",
+        "prompt": "water recedes",
+        "imageFile": "9.webp"
+      },
+      {
+        "page": 10,
+        "zh": "“乌龟长大了！”小满喊。灰背脊比昨天高出一大截。",
+        "en": "“The turtle grew!” cried Xiaoman. The gray hump stood much taller today.",
+        "prompt": "more rock emerges",
+        "imageFile": "10.webp"
+      },
+      {
+        "page": 11,
+        "zh": "又过了几天，水退回了小溪里。两个孩子跟着大人走上石桥。",
+        "en": "Days later the stream was back within its banks. The children walked onto the bridge with the grown-ups.",
+        "prompt": "children point from stone bridge",
+        "imageFile": "11.webp"
+      },
+      {
+        "page": 12,
+        "zh": "这下看清了。圆背脊下面，连着一整块灰扑扑的大石头！",
+        "en": "Now they could see. The round back was part of a great gray rock!",
+        "prompt": "stone shaped like turtle visible",
+        "imageFile": "12.webp"
+      },
+      {
+        "page": 13,
+        "zh": "石头缝里，居然还长着一撮绿油油的小草。",
+        "en": "A tuft of green grass even grew out of a crack in the rock.",
+        "prompt": "kids see grass sprouting on rock",
+        "imageFile": "13.webp"
+      },
+      {
+        "page": 14,
+        "zh": "小满笑弯了腰。“怪不得它不打喷嚏，原来是块长了头发的石头！”",
+        "en": "Xiaoman doubled over laughing. “No wonder it never sneezed. It’s a rock with hair!”",
+        "prompt": "children laughing",
+        "imageFile": "14.webp"
+      },
+      {
+        "page": 15,
+        "zh": "小鸟飞来，停在石头上。阿青说：“水一落，石头就露出来了。”",
+        "en": "A bird landed on the rock. “When the water fell, the rock came into view,” said Qing.",
+        "prompt": "birds perch on rock",
+        "imageFile": "15.webp"
+      },
+      {
+        "page": 16,
+        "zh": "小满把它画了下来。“咱们猜了那么久，这件事总算水落石出啦！”",
+        "en": "Xiaoman drew the rock. “After all that guessing, we finally know the truth!”",
+        "prompt": "kids sketch rock",
+        "imageFile": "16.webp"
+      },
+      {
+        "page": 17,
+        "zh": "“等等，石头旁边还有个小圆背！”这回，小圆背伸出了脑袋。",
+        "en": "“Wait! There’s a tiny round back beside it!” This time a little head popped out.",
+        "prompt": "real tiny turtle beside rock",
+        "imageFile": "17.webp"
+      },
+      {
+        "page": 18,
+        "zh": "四只小脚一划，游走了。你猜，这回是谁呀？",
+        "en": "Four little feet paddled away. Can you guess who it was this time?",
+        "prompt": "children watch tiny turtle swim away",
+        "imageFile": "18.webp"
+      }
+    ]
+  }
+]

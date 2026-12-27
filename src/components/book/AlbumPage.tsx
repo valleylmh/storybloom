@@ -5,10 +5,10 @@ import { SpinnerGap } from "@phosphor-icons/react";
 import { drawTurn, leafWidth, type Sheet } from "@/lib/album-turn";
 import { createImage, type CanvasImage } from "@/lib/social-share";
 import {
-  bilingualPairs, getAlbumImage, openingFor, moveCaption, paperThemes,
+  bilingualPairs, getAlbumImage, isPanorama, openingFor, moveCaption, paperThemes,
   type Album, type CaptionPoint, type CopyLanguage,
 } from "@/lib/story-edition";
-import { constrainCaption, drawOpening, EditionFontError, overlaps, type CaptionBox } from "@/lib/story-edition-canvas";
+import { spreadArtFrame, constrainCaption, drawOpening, EditionFontError, overlaps, type CaptionBox } from "@/lib/story-edition-canvas";
 import type { AlbumPlayback } from "@/lib/reader/album-playback";
 import styles from "./StoryWorkbench.module.css";
 
@@ -244,12 +244,22 @@ export function AlbumPage({ book, n, en, playback, animate = false, zoomed = fal
     }
   }
 
+  // Canvas snapshots freeze animated WebP. Keep the snapshot for turns and print,
+  // then let the browser play only the visible spread at rest.
+  const layout = book.edition.layouts[first - 1];
+  const liveArt = !turning && !loading && !problem?.retryable && !second &&
+    book.pages[first - 1]?.animatedIllustration && book.edition.spans[first - 1] === 2 &&
+    !isPanorama(layout) && src ? spreadArtFrame(layout) : null;
   const text = (page: number) => page === 0 ? book.coverTitle : page === backCover ? book.edition.dedication :
     bilingualPairs(book.pages[page-1]?.zhText ?? "",book.pages[page-1]?.enText ?? "")
       .flatMap(row => [row.zh,row.en]).filter(Boolean).join(" ");
   return <div className={styles.paper} data-turning={animate} data-cover={first === 0 || first === backCover}
     data-leaf={first} data-facing={second} data-single={isCoverBoard} data-editable={!!onMove}>
     <canvas ref={canvas} width={width} height={height} aria-hidden="true"/>
+    {liveArt && <img key={src} src={src} alt="" draggable={false} data-album-animation=""
+      style={{ position:"absolute", pointerEvents:"none", objectFit:"contain",
+        left:(x0 + liveArt.x) / width * 100 + "%", top:(y0 + liveArt.y) / height * 100 + "%",
+        width:liveArt.w / width * 100 + "%", height:liveArt.h / height * 100 + "%" }} />}
     <span className="sr-only">{text(first)} {second ? text(second) : ""}</span>
     {second && onFocusPage && !turning && [first,second].map((page,index) => <button key={page}
       className={styles.focusLeaf} aria-pressed={page === n} aria-label={en ? "Edit page "+page : "编辑第 "+page+" 页"}

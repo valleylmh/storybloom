@@ -6,6 +6,16 @@ import type { LibraryBook } from "@/types/library";
  */
 export const ENGLISH_BOOKS: Record<string, { title: string; slug: string }> = {
   // 成语故事
+  "chengyu/yi-ye-zhi-qiu": { title: "A Letter from Autumn", slug: "a-letter-from-autumn" },
+  "chengyu/ru-yu-de-shui": { title: "A Fish in Water", slug: "a-fish-in-water" },
+  "chengyu/he-li-ji-qun": { title: "A Crane Among the Hens", slug: "a-crane-among-the-hens" },
+  "chengyu/cheng-feng-po-lang": { title: "Riding the Wind and Waves", slug: "riding-the-wind-and-waves" },
+  "chengyu/shui-luo-shi-chu": { title: "The Mystery in the Stream", slug: "the-mystery-in-the-stream" },
+  "chengyu/zhuang-zhou-meng-die": { title: "Zhuang Zhou Dreams of a Butterfly", slug: "zhuang-zhou-dreams-of-a-butterfly" },
+  "chengyu/yi-ming-jing-ren": { title: "A Call That Amazed Everyone", slug: "a-call-that-amazed-everyone" },
+  "chengyu/jing-gong-zhi-niao": { title: "The Goose and the Bowstring", slug: "the-goose-and-the-bowstring" },
+  "chengyu/hua-bing-chong-ji": { title: "A Sesame Flatbread on Paper", slug: "a-sesame-flatbread-on-paper" },
+  "chengyu/jin-shang-tian-hua": { title: "A Blossom on Brocade", slug: "a-blossom-on-brocade" },
   "chengyu/shou-zhu-dai-tu": { title: "Waiting by the Stump for a Hare", slug: "waiting-by-the-stump-for-a-hare" },
   "chengyu/hu-jia-hu-wei": { title: "The Fox Borrows the Tiger's Might", slug: "the-fox-borrows-the-tigers-might" },
   "chengyu/hua-she-tian-zu": { title: "Drawing Legs on a Snake", slug: "drawing-legs-on-a-snake" },
