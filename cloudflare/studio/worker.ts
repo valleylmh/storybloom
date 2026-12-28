@@ -1,5 +1,6 @@
 import { assets } from "./runtime";
 import * as character from "../../src/app/api/family/characters/[id]/generate/route";
+import * as familyVoice from "../../src/app/api/family/characters/[id]/voice/route";
 import { NextRequest } from "next/server";
 import { timingSafeEqual } from "node:crypto";
 import { Buffer } from "node:buffer";
@@ -66,8 +67,12 @@ async function dispatch(request:Request,env:Bindings) {
       !["GET","HEAD"].includes(request.method)) return new Response(null,{status:403});
   const file=path.match(/^\/api\/story-assets\/([a-zA-Z0-9_-]{32})$/);
   const page=path.match(/^\/api\/story-workbench\/pages\/(\d{1,2})(?:\/(rewrite|redraw))?$/);
-  const person=path.match(/^\/api\/family\/characters\/([a-f0-9-]{36})\/generate$/i);
-  const mod=person?character:file?asset:page?(page[2]?operation:edit):routes.get(path);
+  const person=path.match(/^\/api\/family\/characters\/([a-f0-9-]{36})\/(generate|voice)$/i);
+  const isVoice=person?.[2].toLowerCase()==="voice";
+  if (isVoice && !["GET","POST","DELETE"].includes(request.method)) {
+    return new Response(null,{status:405,headers:{Allow:"GET, POST, DELETE","Cache-Control":"private, no-store"}});
+  }
+  const mod=person?(isVoice?familyVoice:character):file?asset:page?(page[2]?operation:edit):routes.get(path);
   if(!mod || !["GET","POST","PATCH","DELETE"].includes(request.method) || !Object.hasOwn(mod,request.method)) {
     return Response.json({error:"此服务暂未开放"},{status:503});
   }
