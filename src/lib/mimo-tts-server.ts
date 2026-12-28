@@ -1,4 +1,5 @@
 import "server-only";
+import { MimoAudioFailure, postMimoAudio } from "./mimo-audio-transport";
 
 const DEFAULT_ENDPOINT = "https://api.xiaomimimo.com/v1/chat/completions";
 export const MIMO_TTS_MODEL = "mimo-v2.5-tts";
@@ -60,13 +61,15 @@ export interface MimoTtsResult {
   };
 }
 
-export class MimoTtsError extends Error {
-  readonly status: number;
-
-  constructor(message: string, status = 502, options?: ErrorOptions) {
-    super(message, options);
+export class MimoTtsError extends MimoAudioFailure {
+  constructor(
+    message: string,
+    status = 502,
+    options?: ErrorOptions & { reason?: MimoAudioFailure["reason"]; upstreamStatus?: number },
+  ) {
+    super(message, status, options?.reason ?? "config", options?.upstreamStatus);
     this.name = "MimoTtsError";
-    this.status = status;
+    if (options?.cause) this.cause = options.cause;
   }
 }
 
@@ -127,16 +130,9 @@ export async function synthesizeMimoTtsAudio(
   );
 
   try {
-    const response = await fetch(getEndpoint(), {
-      method: "POST",
-      headers: {
-        "api-key": key,
-        "Content-Type": "application/json",
-      },
-      redirect: "error",
-      cache: "no-store",
-      signal: AbortSignal.timeout(timeoutMs),
-      body: JSON.stringify({
+    const response = await postMimoAudio(
+      getEndpoint(), key,
+      JSON.stringify({
         model: input.model || MIMO_TTS_MODEL,
         messages: [
           { role: "user", content: buildMimoTtsStyleInstruction(input.mode) },
@@ -148,9 +144,9 @@ export async function synthesizeMimoTtsAudio(
         },
         stream: false,
       }),
-    });
+      timeoutMs,
+    );
 
-    const payload = (await response.json().catch(() => null)) as MimoTtsResponse | null;
     if (!response.ok) {
       const limited = response.status === 429;
       throw new MimoTtsError(
@@ -158,18 +154,23 @@ export async function synthesizeMimoTtsAudio(
           ? "小米 MiMo 语音请求较多，请稍后重试。"
           : `小米 MiMo 语音合成失败：HTTP ${response.status}`,
         limited ? 429 : 502,
+        { reason: response.status >= 300 && response.status < 400 ? "redirect" : "upstream_http", upstreamStatus: response.status },
       );
     }
 
+    const payload = (await response.json().catch((error: unknown) => {
+      if (!(error instanceof SyntaxError)) throw error;
+      throw new MimoTtsError("MiMo 返回的数据格式无效，请重试。", 502, { reason: "invalid_json", upstreamStatus: response.status });
+    })) as MimoTtsResponse | null;
     const choice = payload?.choices?.[0];
     const encoded = choice?.message?.audio?.data;
     if (choice?.finish_reason !== "stop" || typeof encoded !== "string" || !encoded) {
-      throw new MimoTtsError("小米 MiMo 未返回完整的语音音频，请重试。", 502);
+      throw new MimoTtsError("小米 MiMo 未返回完整的语音音频，请重试。", 502, { reason: "incomplete", upstreamStatus: response.status });
     }
 
     const bytes = Buffer.from(encoded, "base64");
     if (!isMp3(bytes)) {
-      throw new MimoTtsError("小米 MiMo 返回的音频格式无效。", 502);
+      throw new MimoTtsError("小米 MiMo 返回的音频格式无效。", 502, { reason: "invalid_audio", upstreamStatus: response.status });
     }
 
     return {
@@ -186,10 +187,10 @@ export async function synthesizeMimoTtsAudio(
   } catch (error) {
     if (error instanceof MimoTtsError) throw error;
     if (error instanceof Error && ["AbortError", "TimeoutError"].includes(error.name)) {
-      throw new MimoTtsError("小米 MiMo 语音合成超时，请重试。", 504, { cause: error });
+      throw new MimoTtsError("小米 MiMo 语音合成超时，请重试。", 504, { reason: "timeout" });
     }
     throw new MimoTtsError("小米 MiMo 语音服务暂时无法连接，请重试。", 502, {
-      cause: error,
+      reason: "network",
     });
   }
 }

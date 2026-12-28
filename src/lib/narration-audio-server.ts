@@ -584,9 +584,7 @@ async function findStoredAudio(request: ResolvedNarrationRequest) {
     .list(folder, { limit: 10, search: fileName });
 
   if (error) {
-    console.warn("[audio] story-audio cache is unavailable; using inline audio", {
-      error: error.message,
-    });
+    console.warn("[audio] story-audio cache is unavailable; using inline audio");
     return null;
   }
 
@@ -596,10 +594,8 @@ async function findStoredAudio(request: ResolvedNarrationRequest) {
   let signed: Awaited<ReturnType<typeof createSignedAudioUrl>>;
   try {
     signed = await createSignedAudioUrl(path);
-  } catch (error) {
-    console.warn("[audio] could not sign cached audio; regenerating inline", {
-      error: error instanceof Error ? error.message : String(error),
-    });
+  } catch {
+    console.warn("[audio] could not sign cached audio; regenerating inline");
     return null;
   }
   const storedSize = storedFile.metadata?.size;
@@ -627,18 +623,14 @@ async function storeAudio(request: ResolvedNarrationRequest, audio: GeneratedAud
   );
 
   if (error && !isDuplicateStorageError(error)) {
-    console.warn("[audio] could not persist narration; returning inline audio", {
-      error: error.message,
-    });
+    console.warn("[audio] could not persist narration; returning inline audio");
     return null;
   }
 
   try {
     return await createSignedAudioUrl(path);
-  } catch (error) {
-    console.warn("[audio] could not sign persisted narration; returning inline audio", {
-      error: error instanceof Error ? error.message : String(error),
-    });
+  } catch {
+    console.warn("[audio] could not sign persisted narration; returning inline audio");
     return null;
   }
 }
@@ -739,6 +731,7 @@ async function prepareNarrationAudioUncached(
       request.model === MIMO_TTS_MODEL ||
       request.model === TOKEN_PLAN_TTS_MODEL ||
       request.model === EDGE_TTS_MODEL ||
+      request.model === FAMILY_VOICE_TARGET_MODEL ||
       request.familyCharacterId
     ) {
       throw error;
@@ -752,7 +745,7 @@ async function prepareNarrationAudioUncached(
     console.warn("[audio] TTS provider failed; using fallback", {
       model: request.model,
       fallbackModel: nextRequest.model,
-      error: error instanceof Error ? error.message : String(error),
+      status: error instanceof NarrationAudioError ? error.status : 500,
     });
     return prepareNarrationAudio(nextRequest, options);
   }

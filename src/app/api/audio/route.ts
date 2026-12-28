@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 import { checkAudioRateLimit } from "@/lib/audio-rate-limit";
 import { allowIpRequest } from "@/lib/request-rate-limit";
+import { MimoAudioFailure } from "@/lib/mimo-audio-transport";
 import { hasMimoVoiceConfig } from "@/lib/mimo-family-voice-server";
 import {
   attachStoryAssetSessionCookie,
@@ -70,19 +71,41 @@ function encodeSse(event: string, data: unknown) {
   return `event: ${event}\ndata: ${JSON.stringify(data)}\n\n`;
 }
 
-function errorResponse(error: unknown) {
-  const status =
-    error instanceof NarrationAudioError ||
-    error instanceof AuthenticationError ||
-    error instanceof FamilyCharacterVoiceError
-      ? error.status
-      : 500;
-  const message = error instanceof Error ? error.message : "音频生成失败。";
-  return NextResponse.json({ error: message }, { status });
+type AudioDiagnosticContext = {
+  started: number;
+  voice: "trial" | "family" | "standard";
+  stage: "authorize" | "sample" | "resolve" | "synthesize";
+  model?: string;
+  stream: boolean;
+};
+
+function audioFailure(error: unknown, context: AudioDiagnosticContext) {
+  const known = error instanceof NarrationAudioError ||
+    error instanceof AuthenticationError || error instanceof FamilyCharacterVoiceError;
+  const status = known ? error.status : 500;
+  const cause = error instanceof NarrationAudioError && error.cause instanceof MimoAudioFailure
+    ? error.cause : undefined;
+  // Only controlled labels and numeric diagnostics. Never log messages, causes,
+  // provider payloads, request bodies, voice identifiers or signed URLs.
+  console.error("[audio] request failed", {
+    stage: context.stage,
+    voice: context.voice,
+    model: context.model,
+    stream: context.stream,
+    status,
+    upstreamStatus: cause?.upstreamStatus,
+    reason: cause?.reason ?? (known ? "request_failed" : "unexpected"),
+    durationMs: Date.now() - context.started,
+  });
+  const message = known && (cause || status < 500)
+    ? error.message
+    : "音频生成暂时不可用，请稍后重试。";
+  return { status, message };
 }
 
 function createAudioStream(
   request: Awaited<ReturnType<typeof resolveNarrationRequest>>,
+  context: AudioDiagnosticContext,
 ) {
   const encoder = new TextEncoder();
 
@@ -119,10 +142,8 @@ function createAudioStream(
           close();
         })
         .catch((error: unknown) => {
-          console.error("[audio]", error);
-          send("error", {
-            error: error instanceof Error ? error.message : "音频生成失败。",
-          });
+          const { message } = audioFailure(error, context);
+          send("error", { error: message });
           close();
         });
     },
@@ -155,6 +176,12 @@ export async function POST(req: NextRequest) {
     );
   }
 
+  const context: AudioDiagnosticContext = {
+    started: Date.now(),
+    voice: parsed.data.familyCharacterId ? "family" : parsed.data.voiceSampleToken ? "trial" : "standard",
+    stage: "authorize",
+    stream: req.nextUrl.searchParams.get("stream") === "1",
+  };
   try {
     const familyVoice = parsed.data.familyCharacterId
       ? await getFamilyCharacterVoiceForNarration(
@@ -192,6 +219,7 @@ export async function POST(req: NextRequest) {
         );
       }
       trialActor = await resolveStoryAssetRequestPrincipal(req);
+      context.stage = "sample";
       const cached = await getCachedTrialVoiceSample(
         parsed.data.voiceSampleToken,
         trialActor,
@@ -221,13 +249,16 @@ export async function POST(req: NextRequest) {
     } = parsed.data;
     // storyId always wins when its server-side story exists. text remains an
     // optional fallback for legacy, sample, and custom-book callers.
+    context.stage = "resolve";
     const narrationRequest = await resolveNarrationRequest(narrationInput, {
       familyVoice: familyVoice || undefined,
       trialVoice,
     });
 
-    if (req.nextUrl.searchParams.get("stream") === "1") {
-      return new Response(createAudioStream(narrationRequest), {
+    context.model = narrationRequest.model;
+    context.stage = "synthesize";
+    if (context.stream) {
+      return new Response(createAudioStream(narrationRequest, context), {
         headers: {
           "Content-Type": "text/event-stream; charset=utf-8",
           "Cache-Control": "no-cache, no-transform",
@@ -240,7 +271,7 @@ export async function POST(req: NextRequest) {
     const response = NextResponse.json(result);
     return trialActor ? attachStoryAssetSessionCookie(response, trialActor) : response;
   } catch (error) {
-    console.error("[audio]", error);
-    return errorResponse(error);
+    const { status, message } = audioFailure(error, context);
+    return NextResponse.json({ error: message }, { status });
   }
 }
