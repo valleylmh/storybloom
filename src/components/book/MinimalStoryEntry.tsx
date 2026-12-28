@@ -1,7 +1,6 @@
 "use client";
 
 import { startGenerationClick } from "@/lib/story-generation-analytics";
-import Script from "next/script";
 import Link from "next/link";
 import { FormEvent, useEffect, useRef, useState } from "react";
 import type { SupabaseClient } from "@supabase/supabase-js";
@@ -456,7 +455,8 @@ export default function MinimalStoryEntry({
   const [ideaFocused, setIdeaFocused] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
-  const [turnstileLoaded, setTurnstileLoaded] = useState(false);
+  const [verificationAttempt, setVerificationAttempt] = useState(0);
+  const [verificationFailed, setVerificationFailed] = useState(false);
   const [turnstileToken, setTurnstileToken] = useState("");
   const [turnstileEnabled, setTurnstileEnabled] = useState(false);
   const turnstileContainerRef = useRef<HTMLDivElement | null>(null);
@@ -724,51 +724,84 @@ export default function MinimalStoryEntry({
     setTurnstileEnabled(true);
   }, []);
 
-  useEffect(() => {
-    if (turnstileEnabled && window.turnstile) {
-      setTurnstileLoaded(true);
-    }
-  }, [turnstileEnabled]);
+  function retryVerification() {
+    setVerificationFailed(false);
+    setMessage(current => current === text.verify ? null : current);
+    setTurnstileToken("");
+    setVerificationAttempt(current => current + 1);
+  }
 
   useEffect(() => {
-    if (
-      !turnstileEnabled ||
-      !turnstileLoaded ||
-      !window.turnstile ||
-      !turnstileContainerRef.current ||
-      widgetIdRef.current
-    ) {
-      return;
+    const container = turnstileContainerRef.current;
+    if (!turnstileEnabled || !container) return;
+
+    let active = true;
+    let script: HTMLScriptElement | undefined;
+    function fail() {
+      if (!active) return;
+      setTurnstileToken("");
+      setVerificationFailed(true);
     }
 
-    widgetIdRef.current = window.turnstile.render(turnstileContainerRef.current, {
-      sitekey: TURNSTILE_SITE_KEY,
-      appearance: "interaction-only",
-      size: turnstileContainerRef.current.clientWidth < 300 ? "compact" : "flexible",
-      language: locale === "zh" ? "zh-cn" : "en",
-      callback: (token: string) => {
-        setTurnstileToken(token);
-        setMessage(current => current === text.verify ? null : current);
-        setIdentityError((prev) =>
-          prev.includes("安全验证") || prev.includes("security") ? "" : prev,
-        );
-      },
-      "expired-callback": () => {
-        setTurnstileToken("");
-        if (widgetIdRef.current && window.turnstile) {
-          window.turnstile.reset(widgetIdRef.current);
-        }
-      },
-      "error-callback": () => { setTurnstileToken(""); setMessage(text.verify); },
-    });
+    const timeout = window.setTimeout(fail, 15000);
+    function renderWidget() {
+      if (!active) return;
+      window.clearTimeout(timeout);
+      if (!window.turnstile || !container) return fail();
+      try {
+        widgetIdRef.current = window.turnstile.render(container, {
+          sitekey: TURNSTILE_SITE_KEY,
+          appearance: "interaction-only",
+          size: container.clientWidth < 300 ? "compact" : "flexible",
+          language: locale === "zh" ? "zh-cn" : "en",
+          callback: (token: string) => {
+            if (!active) return;
+            setVerificationFailed(false);
+            setTurnstileToken(token);
+            setMessage(current => current === text.verify ? null : current);
+            setIdentityError((prev) =>
+              prev.includes("安全验证") || prev.includes("security") ? "" : prev,
+            );
+          },
+          "expired-callback": () => {
+            if (!active) return;
+            setTurnstileToken("");
+            if (widgetIdRef.current && window.turnstile) {
+              window.turnstile.reset(widgetIdRef.current);
+            }
+          },
+          "error-callback": fail,
+        });
+      } catch {
+        fail();
+      }
+    }
+
+    if (window.turnstile) {
+      renderWidget();
+    } else {
+      // A failed next/script URL stays cached. Each retry needs a fresh script element.
+      script = document.createElement("script");
+      script.src = "https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit";
+      script.async = true;
+      script.onload = renderWidget;
+      script.onerror = () => {
+        window.clearTimeout(timeout);
+        fail();
+      };
+      document.head.appendChild(script);
+    }
 
     return () => {
+      active = false;
+      window.clearTimeout(timeout);
+      if (script && !window.turnstile) script.remove();
       if (widgetIdRef.current && window.turnstile) {
         window.turnstile.remove(widgetIdRef.current);
-        widgetIdRef.current = null;
       }
+      widgetIdRef.current = null;
     };
-  }, [turnstileEnabled, turnstileLoaded, locale, text.verify]);
+  }, [turnstileEnabled, verificationAttempt, locale, text.verify]);
 
   useEffect(() => {
     let active = true;
@@ -1490,16 +1523,6 @@ export default function MinimalStoryEntry({
       className={`minimal-entry${homeHero ? " minimal-entry-home" : ""}${sourceBookId ? " adaptation-entry" : ""}`}
       aria-labelledby="minimal-entry-title"
     >
-      {turnstileEnabled ? (
-        <Script
-          src="https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit"
-          strategy="afterInteractive"
-          onError={() => setMessage(text.verify)}
-          onLoad={() => setTurnstileLoaded(true)}
-          onReady={() => setTurnstileLoaded(true)}
-        />
-      ) : null}
-
       {homeHero ? null : (
         <>
           <div className="minimal-brand-row">
@@ -2130,17 +2153,21 @@ export default function MinimalStoryEntry({
 
       {turnstileEnabled ? (
         <div className={`minimal-turnstile-wrap${turnstileToken ? " verified" : ""}`}>
-          {!turnstileToken && message !== text.verify && (
+          {!turnstileToken && !verificationFailed && message !== text.verify && (
             <span className="verification-status" role="status">
               {locale === "zh" ? "正在进行安全验证，可继续填写故事…" : "Checking security. You can keep writing…"}
             </span>
           )}
           <div className="minimal-turnstile" ref={turnstileContainerRef} />
-          {!turnstileToken && message === text.verify && (
-            <button type="button" className="verify-retry" onClick={() => {
-              if (widgetIdRef.current && window.turnstile) window.turnstile.reset(widgetIdRef.current);
-              else setMessage(locale === "zh" ? "验证服务未加载，请检查网络。" : "Verification unavailable. Check your connection.");
-            }}>{locale === "zh" ? "重新验证 · 保留输入" : "Retry verification · Keep draft"}</button>
+          {verificationFailed && (
+            <span role="alert">
+              {locale === "zh" ? "安全验证未完成，请重试。若仍失败，请检查网络或内容拦截设置。" : "Verification failed. Retry or check your connection and content blockers."}
+            </span>
+          )}
+          {!turnstileToken && (verificationFailed || message === text.verify) && (
+            <button type="button" className="verify-retry" onClick={retryVerification}>
+              {locale === "zh" ? "重新验证 · 保留输入" : "Retry verification · Keep draft"}
+            </button>
           )}
           {turnstileToken ? (
             <span className="minimal-turnstile-ok">
@@ -2176,11 +2203,7 @@ export default function MinimalStoryEntry({
           externalError={identityError}
           turnstilePending={turnstileEnabled && !turnstileToken}
           onClearExternalError={() => setIdentityError("")}
-          onRetryTurnstile={() => {
-            if (widgetIdRef.current && window.turnstile) {
-              window.turnstile.reset(widgetIdRef.current);
-            }
-          }}
+          onRetryTurnstile={retryVerification}
           onClose={() => { clickId.current = undefined; setIdentityOpen(false); }}
           onLoginClick={(event) =>
             openLoginModalFromLink(event, openLoginModal, {
