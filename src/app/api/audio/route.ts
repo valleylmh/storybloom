@@ -3,6 +3,7 @@ import { z } from "zod";
 import { checkAudioRateLimit } from "@/lib/audio-rate-limit";
 import { allowIpRequest } from "@/lib/request-rate-limit";
 import { MimoAudioFailure } from "@/lib/mimo-audio-transport";
+import { TokenPlanTtsError } from "@/lib/token-plan-tts-server";
 import { hasMimoVoiceConfig } from "@/lib/mimo-family-voice-server";
 import {
   attachStoryAssetSessionCookie,
@@ -83,8 +84,9 @@ function audioFailure(error: unknown, context: AudioDiagnosticContext) {
   const known = error instanceof NarrationAudioError ||
     error instanceof AuthenticationError || error instanceof FamilyCharacterVoiceError;
   const status = known ? error.status : 500;
-  const cause = error instanceof NarrationAudioError && error.cause instanceof MimoAudioFailure
-    ? error.cause : undefined;
+  const cause = error instanceof NarrationAudioError ? error.cause : undefined;
+  const diagnostic = cause instanceof MimoAudioFailure || cause instanceof TokenPlanTtsError
+    ? cause : undefined;
   // Only controlled labels and numeric diagnostics. Never log messages, causes,
   // provider payloads, request bodies, voice identifiers or signed URLs.
   console.error("[audio] request failed", {
@@ -93,11 +95,14 @@ function audioFailure(error: unknown, context: AudioDiagnosticContext) {
     model: context.model,
     stream: context.stream,
     status,
-    upstreamStatus: cause?.upstreamStatus,
-    reason: cause?.reason ?? (known ? "request_failed" : "unexpected"),
+    provider: diagnostic instanceof TokenPlanTtsError ? "bailian" :
+      diagnostic instanceof MimoAudioFailure ? "mimo" : undefined,
+    phase: diagnostic instanceof TokenPlanTtsError ? diagnostic.phase : undefined,
+    upstreamStatus: diagnostic?.upstreamStatus,
+    reason: diagnostic?.reason ?? (known ? "request_failed" : "unexpected"),
     durationMs: Date.now() - context.started,
   });
-  const message = known && (cause || status < 500)
+  const message = known && (cause instanceof MimoAudioFailure || status < 500)
     ? error.message
     : "音频生成暂时不可用，请稍后重试。";
   return { status, message };

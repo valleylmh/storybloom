@@ -2,6 +2,7 @@ import { createHash } from "node:crypto";
 import { NextRequest } from "next/server";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { POST } from "@/app/api/audio/route";
+import { clearPageNarrationMemory, createPageNarration } from "@/lib/reader/page-narration";
 
 const mocks = vi.hoisted(() => ({
   sample: vi.fn(), family: vi.fn(), download: vi.fn(), edge: vi.fn(), upstream: vi.fn(),
@@ -54,6 +55,7 @@ beforeEach(() => {
   mocks.download.mockResolvedValue({ data: new Blob([bytes], { type: "audio/wav" }), error: null });
 });
 afterEach(() => {
+  clearPageNarrationMemory();
   try {
     const logs = JSON.stringify([vi.mocked(console.error).mock.calls, vi.mocked(console.warn).mock.calls]);
     for (const secret of ["private-", bytes.toString("base64"), trial.voiceSampleToken, family.familyCharacterId, sha256]) {
@@ -67,8 +69,72 @@ afterEach(() => {
   }
 });
 
+it.each(["zh", "en", "zh-en"] as const)("routes missing %s library audio through the configured MiMo provider", async mode => {
+  vi.stubEnv("TTS_PROVIDER", "mimo");
+  vi.stubEnv("BAILIAN_TOKEN_KEY", "private-unused");
+  mocks.upstream.mockResolvedValueOnce(Response.json({ choices: [{
+    finish_reason: "stop", message: { audio: { data: "SUQzBA==" } },
+  }] }));
+  const reader = createPageNarration({
+    library: true, mode, storyId: "fixture", signal: new AbortController().signal,
+    pages: [{ page: 1, zhText: "测试", enText: "Test", imageStatus: "complete" }],
+    fetchImpl: async (url, init) => {
+      expect(url).toBe("/api/audio");
+      const body = JSON.parse(String(init?.body));
+      expect(body).not.toHaveProperty("model");
+      return synth(body);
+    },
+  });
+  expect((await reader.request(0)).model).toBe("mimo-v2.5-tts");
+  expect(mocks.upstream).toHaveBeenCalledOnce();
+  expect(JSON.parse(mocks.upstream.mock.calls[0][1].body).model).toBe("mimo-v2.5-tts");
+});
+
+it("does not switch to Bailian when configured MiMo fails", async () => {
+  vi.stubEnv("TTS_PROVIDER", "mimo");
+  vi.stubEnv("BAILIAN_TOKEN_KEY", "private-unused");
+  mocks.upstream.mockResolvedValueOnce(new Response("private-upstream", { status: 401 }));
+  const response = await synth({});
+  expect(response.status).toBe(502);
+  expect(await response.text()).not.toContain("private-");
+  expect(mocks.upstream).toHaveBeenCalledOnce();
+  expect(console.error).toHaveBeenCalledWith("[audio] request failed", expect.objectContaining({
+    provider: "mimo", voice: "standard", upstreamStatus: 401, status: 502,
+  }));
+});
+
+it.each([
+  [401, "auth"], [403, "auth"], [429, "rate_limit"], [503, "upstream_http"],
+] as const)("logs only classified Bailian synthesis diagnostics for HTTP %i", async (status, reason) => {
+  vi.stubEnv("TTS_PROVIDER", "bailian");
+  vi.stubEnv("BAILIAN_TOKEN_KEY", "private-key");
+  mocks.upstream.mockResolvedValueOnce(Response.json({
+    code: status === 401 ? "InvalidApiKey" : "private-code", message: "private-payload",
+  }, { status }));
+  const response = await synth({});
+  expect(response.status).toBe(502);
+  expect(await response.json()).toEqual({ error: "音频生成暂时不可用，请稍后重试。" });
+  expect(mocks.upstream).toHaveBeenCalledOnce();
+  expect(console.error).toHaveBeenCalledWith("[audio] request failed", expect.objectContaining({
+    provider: "bailian", phase: "synthesis", upstreamStatus: status, reason, status: 502,
+  }));
+});
+
+it("distinguishes a signed download failure from a synthesis failure without logging its URL", async () => {
+  vi.stubEnv("TTS_PROVIDER", "bailian");
+  vi.stubEnv("BAILIAN_TOKEN_KEY", "private-key");
+  mocks.upstream.mockResolvedValueOnce(Response.json({ output: {
+    finish_reason: "stop", audio: { url: "https://oss-cn-beijing.aliyuncs.com/file?signature=private-token" },
+  } })).mockResolvedValueOnce(new Response("private-response", { status: 403 }));
+  expect((await synth({})).status).toBe(502);
+  expect(console.error).toHaveBeenCalledWith("[audio] request failed", expect.objectContaining({
+    provider: "bailian", phase: "download", upstreamStatus: 403, reason: "download_http",
+  }));
+});
+
 it.each([["trial", trial], ["family", family], ["standard", { model: "mimo-v2.5-tts" }]] as const)(
   "synthesizes %s using Worker-compatible fetch without following redirects", async (kind, input) => {
+    vi.stubEnv("TTS_PROVIDER", "bailian");
     mocks.upstream.mockResolvedValueOnce(Response.json({ choices: [{
       finish_reason: "stop", message: { audio: { data: "SUQzBA==" } },
     }] }));

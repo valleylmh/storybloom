@@ -6,7 +6,6 @@ import {
 import { narrationForPage } from "@/lib/story-edition";
 import type { StoryPage } from "@/types";
 
-const LIBRARY_MODEL = "qwen-audio-3.0-tts-plus";
 const MAX_READY = 24;
 
 function pageCount(value?: string) {
@@ -104,12 +103,13 @@ export function createPageNarration(options: Options) {
   // Private samples and credentials never enter the shared maps or IndexedDB.
   const cache = voice ? store() : standard;
   if (voice) signal.addEventListener("abort", () => cache.ready.clear(), { once: true });
-  const model = library && !voice ? LIBRARY_MODEL : undefined;
+  // Keep old model-specific entries separate. The server selects the provider.
+  const cacheProfile = library ? "library-configured-v1" : "standard-v1";
   const texts = pages.map(page => library
     ? getBrowserNarrationSegments([page], mode).map(s => s.text).join("\n\n")
     : narrationForPage(page, mode)?.trim() || "");
   // Do not include the book-wide edit revision: a rewrite only invalidates that page.
-  const keys = texts.map((text, i) => JSON.stringify([storyId, i, mode, model, text]));
+  const keys = texts.map((text, i) => JSON.stringify([storyId, i, mode, cacheProfile, text]));
   let through = -1;
 
   function ready(i: number) {
@@ -127,12 +127,12 @@ export function createPageNarration(options: Options) {
     const pageId = storyId + ":" + i;
     try {
       const { key, textHash } = voice ? { key: "", textHash: "" }
-        : await createNarrationCacheKey(pageId, mode, model ?? "standard-v1", text);
+        : await createNarrationCacheKey(pageId, mode, cacheProfile, text);
       requestSignal.throwIfAborted();
       const cached = key ? await getCachedNarrationAudio(key) : null;
       requestSignal.throwIfAborted();
       let result: PageAudio;
-      if (cached && expiration(cached) > Date.now() && (!model || cached.model === model)) {
+      if (cached && expiration(cached) > Date.now()) {
         result = { audioUrl: cached.audioUrl, cacheKey: key, model: cached.model, cached: true, expires: expiration(cached) };
       } else {
         const family = voice && "familyCharacterId" in voice ? voice : null;
@@ -143,7 +143,7 @@ export function createPageNarration(options: Options) {
             ...(family ? { Authorization: "Bearer " + family.accessToken } : {}),
           },
           body: JSON.stringify({
-            text, mode, sampleRate: 24000, model,
+            text, mode, sampleRate: 24000,
             familyCharacterId: family?.familyCharacterId,
             familyVoiceRevision: family?.familyVoiceRevision,
             voiceSampleToken: voice && "voiceSampleToken" in voice ? voice.voiceSampleToken : undefined,
@@ -151,7 +151,7 @@ export function createPageNarration(options: Options) {
         });
         const data = await response.json().catch(() => null);
         requestSignal.throwIfAborted();
-        if (!response.ok || typeof data?.audioUrl !== "string" || !data.audioUrl || (model && data.model !== model)) {
+        if (!response.ok || typeof data?.audioUrl !== "string" || !data.audioUrl) {
           throw new PageAudioError(response.status, data?.error || "朗读暂时不可用，请重试。");
         }
         const updatedAt = Date.now();

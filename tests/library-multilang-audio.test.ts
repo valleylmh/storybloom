@@ -502,7 +502,7 @@ describe("SeriesAudioPlayer tiered multilingual whole-book playback and fallback
       return new Response(
         JSON.stringify({
           audioUrl: `data:audio/mpeg;base64,${Buffer.from(String(payload.text || "tts")).toString("base64")}`,
-          model: payload.familyCharacterId ? "mimo-v2-tts" : "qwen-audio-3.0-tts-plus",
+          model: payload.familyCharacterId ? "mimo-v2.5-tts-voiceclone" : "mimo-v2.5-tts",
           format: "mp3",
         }),
         { status: 200, headers: { "Content-Type": "application/json" } },
@@ -548,10 +548,8 @@ describe("SeriesAudioPlayer tiered multilingual whole-book playback and fallback
       languageMode: "en",
       phase: "playing",
     });
-    expect(requests[0]).toMatchObject({
-      mode: "en",
-      model: "qwen-audio-3.0-tts-plus",
-    });
+    expect(requests[0].mode).toBe("en");
+    expect(requests[0]).not.toHaveProperty("model");
     expect(audio.src.startsWith("data:audio/mpeg;base64,")).toBe(true);
 
     // 2. Featured book WITH englishAudio, but family voice is active -> MUST use per-page family voice, NOT whole-book englishAudio.

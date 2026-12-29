@@ -38,13 +38,26 @@ export interface TokenPlanTtsResult {
   usage: { characters: number };
 }
 
+type FailureReason = "config" | "auth" | "rate_limit" | "upstream_http" | "invalid_json" |
+  "incomplete" | "untrusted_url" | "download_http" | "invalid_audio" | "network" | "timeout";
+
 export class TokenPlanTtsError extends Error {
   readonly status: number;
+  readonly reason: FailureReason;
+  readonly upstreamStatus?: number;
+  readonly phase: "synthesis" | "download";
 
-  constructor(message: string, status = 502, options?: ErrorOptions) {
+  constructor(message: string, status = 502, options?: ErrorOptions & {
+    reason?: FailureReason;
+    upstreamStatus?: number;
+    phase?: "synthesis" | "download";
+  }) {
     super(message, options);
     this.name = "TokenPlanTtsError";
     this.status = status;
+    this.reason = options?.reason ?? "upstream_http";
+    this.upstreamStatus = options?.upstreamStatus;
+    this.phase = options?.phase ?? "synthesis";
   }
 }
 
@@ -68,6 +81,7 @@ function getTokenPlanApiKey() {
     throw new TokenPlanTtsError(
       "百炼 TTS 未配置 BAILIAN_TOKEN_KEY 或 DASHSCOPE_TOKEN_KEY。",
       503,
+      { reason: "config" },
     );
   }
   return apiKey;
@@ -78,7 +92,7 @@ function getEndpoint() {
   const endpoint = configured || DEFAULT_ENDPOINT;
   const url = new URL(endpoint);
   if (url.protocol !== "https:") {
-    throw new TokenPlanTtsError("Token Plan TTS 接口必须使用 HTTPS。", 500);
+    throw new TokenPlanTtsError("Token Plan TTS 接口必须使用 HTTPS。", 500, { reason: "config" });
   }
   return url.toString();
 }
@@ -98,7 +112,9 @@ export function isTrustedTokenPlanAudioUrl(value: string) {
 
 function normalizeAudioUrl(value: string) {
   if (!isTrustedTokenPlanAudioUrl(value)) {
-    throw new TokenPlanTtsError("Token Plan TTS 返回了不可信的音频地址。", 502);
+    throw new TokenPlanTtsError("Token Plan TTS 返回了不可信的音频地址。", 502, {
+      reason: "untrusted_url", phase: "download",
+    });
   }
   const url = new URL(value);
   url.protocol = "https:";
@@ -121,6 +137,7 @@ function providerErrorMessage(payload: TokenPlanTtsResponse | null, status: numb
 }
 
 export async function synthesizeTokenPlanTtsAudio(input: TokenPlanTtsInput) {
+  let phase: "synthesis" | "download" = "synthesis";
   const controller = new AbortController();
   const timeout = setTimeout(
     () => controller.abort(),
@@ -148,15 +165,22 @@ export async function synthesizeTokenPlanTtsAudio(input: TokenPlanTtsInput) {
 
     const payload = (await response.json().catch(() => null)) as TokenPlanTtsResponse | null;
     if (!response.ok) {
-      throw new TokenPlanTtsError(providerErrorMessage(payload, response.status), 502);
+      const reason = response.status === 401 || response.status === 403 ? "auth"
+        : response.status === 429 ? "rate_limit" : "upstream_http";
+      throw new TokenPlanTtsError(providerErrorMessage(payload, response.status), 502, {
+        reason, upstreamStatus: response.status,
+      });
     }
 
     const audio = payload?.output?.audio;
     const audioUrl = audio?.url?.trim();
     if (payload?.output?.finish_reason !== "stop" || !audioUrl) {
-      throw new TokenPlanTtsError("Token Plan TTS 没有返回可下载的音频。", 502);
+      throw new TokenPlanTtsError("Token Plan TTS 没有返回可下载的音频。", 502, {
+        reason: payload ? "incomplete" : "invalid_json", upstreamStatus: response.status,
+      });
     }
 
+    phase = "download";
     const audioResponse = await fetch(normalizeAudioUrl(audioUrl), {
       signal: controller.signal,
     });
@@ -164,12 +188,15 @@ export async function synthesizeTokenPlanTtsAudio(input: TokenPlanTtsInput) {
       throw new TokenPlanTtsError(
         `Token Plan TTS 音频下载失败：HTTP ${audioResponse.status}`,
         502,
+        { phase, reason: "download_http", upstreamStatus: audioResponse.status },
       );
     }
 
     const bytes = Buffer.from(await audioResponse.arrayBuffer());
     if (!isMp3(bytes)) {
-      throw new TokenPlanTtsError("Token Plan TTS 返回了无效的 MP3 音频。", 502);
+      throw new TokenPlanTtsError("Token Plan TTS 返回了无效的 MP3 音频。", 502, {
+        phase, reason: "invalid_audio", upstreamStatus: audioResponse.status,
+      });
     }
 
     return {
@@ -187,13 +214,13 @@ export async function synthesizeTokenPlanTtsAudio(input: TokenPlanTtsInput) {
       throw new TokenPlanTtsError(
         "Token Plan TTS 请求超时，请稍后重试。",
         504,
-        { cause: error },
+        { cause: error, phase, reason: "timeout" },
       );
     }
     throw new TokenPlanTtsError(
       "Token Plan TTS 暂时不可用，请稍后重试。",
       502,
-      { cause: error },
+      { cause: error, phase, reason: "network" },
     );
   } finally {
     clearTimeout(timeout);

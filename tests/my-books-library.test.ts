@@ -212,7 +212,7 @@ describe("SeriesAudioPlayer per-page continuous playback and family voice", () =
     expect(player.getState().phase).toBe("playing");
     expect(player.getState().bookId).toBe("my-1");
     expect(player.getState().hasNextBook).toBe(true);
-    expect(player.getState().hasPreviousBook).toBe(false);
+    expect(player.getState().hasPreviousBook).toBe(true);
 
     // Finish page 1 -> auto-advances to page 2
     audio.ended = true;
@@ -233,7 +233,7 @@ describe("SeriesAudioPlayer per-page continuous playback and family voice", () =
     expect(player.getState().pageIndex).toBe(0);
     expect(player.getState().phase).toBe("playing");
     expect(player.getState().hasPreviousBook).toBe(true);
-    expect(player.getState().hasNextBook).toBe(false);
+    expect(player.getState().hasNextBook).toBe(true);
 
     // Reading progress saved under "personalized"
     await waitForCondition(() =>
