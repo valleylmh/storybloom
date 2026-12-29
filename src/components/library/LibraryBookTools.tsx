@@ -4,7 +4,7 @@ import { saveLibraryDownload } from "@/lib/library/download-client";
 import { useAuth } from "@/hooks/useAuth";
 import { useLocale } from "@/components/i18n/LocaleProvider";
 
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useId, useMemo, useRef, useState } from "react";
 import dynamic from "next/dynamic";
 import {
   CheckCircle,
@@ -12,8 +12,10 @@ import {
   DownloadSimple,
   FilmSlate,
   ImagesSquare,
+  Info,
   PencilSimple,
   SpinnerGap,
+  X,
 } from "@phosphor-icons/react";
 import StudioDialog from "@/components/book/StudioDialog";
 import SocialShareDialog, {
@@ -110,8 +112,77 @@ export default function LibraryBookTools({
   const [socialSharePreviewPages, setSocialSharePreviewPages] = useState<
     SocialSharePreviewPage[]
   >([]);
+  const [quotaHintPinned, setQuotaHintPinned] = useState(false);
+  const [quotaHintHover, setQuotaHintHover] = useState(false);
+  const quotaHintOpen = quotaHintPinned || quotaHintHover;
+  const quotaHintRef = useRef<HTMLDivElement | null>(null);
+  const quotaTriggerRef = useRef<HTMLButtonElement | null>(null);
+  const quotaHoverCloseTimerRef = useRef<number | null>(null);
+  const quotaPopoverId = useId();
   const socialShareFilesRef = useRef<File[] | null>(null);
   const socialSharePreviewUrlsRef = useRef<string[]>([]);
+
+  const clearQuotaHoverCloseTimer = () => {
+    if (quotaHoverCloseTimerRef.current !== null) {
+      window.clearTimeout(quotaHoverCloseTimerRef.current);
+      quotaHoverCloseTimerRef.current = null;
+    }
+  };
+
+  const closeQuotaHint = () => {
+    clearQuotaHoverCloseTimer();
+    setQuotaHintPinned(false);
+    setQuotaHintHover(false);
+  };
+
+  const handleQuotaPointerEnter = (event: React.PointerEvent) => {
+    if (event.pointerType !== "mouse") return;
+    clearQuotaHoverCloseTimer();
+    setQuotaHintHover(true);
+  };
+
+  const handleQuotaPointerLeave = (event: React.PointerEvent) => {
+    if (event.pointerType !== "mouse") return;
+    clearQuotaHoverCloseTimer();
+    quotaHoverCloseTimerRef.current = window.setTimeout(() => {
+      quotaHoverCloseTimerRef.current = null;
+      setQuotaHintHover(false);
+    }, 140);
+  };
+
+  useEffect(() => {
+    return () => {
+      clearQuotaHoverCloseTimer();
+    };
+  }, []);
+
+  useEffect(() => {
+    if (!quotaHintOpen) return;
+
+    function handlePointerDown(event: PointerEvent) {
+      if (
+        quotaHintRef.current &&
+        event.target instanceof Node &&
+        !quotaHintRef.current.contains(event.target)
+      ) {
+        closeQuotaHint();
+      }
+    }
+
+    function handleKeyDown(event: KeyboardEvent) {
+      if (event.key === "Escape") {
+        closeQuotaHint();
+        quotaTriggerRef.current?.focus();
+      }
+    }
+
+    document.addEventListener("pointerdown", handlePointerDown);
+    document.addEventListener("keydown", handleKeyDown);
+    return () => {
+      document.removeEventListener("pointerdown", handlePointerDown);
+      document.removeEventListener("keydown", handleKeyDown);
+    };
+  }, [quotaHintOpen]);
 
   useEffect(() => {
     return () => {
@@ -319,19 +390,74 @@ export default function LibraryBookTools({
     >
       <div className="tool-panel library-book-tools-card">
         <div className="library-book-tools-copy">
-          <h3 className="section-accent-title">
-            {t("视频与分享", "Video & Share")}
-          </h3>
+          <div className="library-book-tools-heading" ref={quotaHintRef}>
+            <h3 className="section-accent-title">
+              {t("视频与分享", "Video & Share")}
+            </h3>
+            {publicBookId ? (
+              <>
+                <button
+                  ref={quotaTriggerRef}
+                  type="button"
+                  className={`library-quota-hint-trigger ${quotaHintOpen ? "is-open" : ""}`}
+                  aria-label={t("查看下载额度说明", "View download limit details")}
+                  aria-expanded={quotaHintOpen}
+                  aria-controls={quotaPopoverId}
+                  onPointerEnter={handleQuotaPointerEnter}
+                  onPointerLeave={handleQuotaPointerLeave}
+                  onClick={() => {
+                    clearQuotaHoverCloseTimer();
+                    if (quotaHintPinned) {
+                      setQuotaHintPinned(false);
+                      setQuotaHintHover(false);
+                    } else {
+                      setQuotaHintPinned(true);
+                    }
+                  }}
+                >
+                  <Info
+                    aria-hidden="true"
+                    size={16}
+                    weight="regular"
+                  />
+                </button>
+                {quotaHintOpen ? (
+                  <div
+                    id={quotaPopoverId}
+                    className="library-quota-hint-popover"
+                    role="note"
+                    aria-label={t("下载额度说明", "Download limits")}
+                    onPointerEnter={handleQuotaPointerEnter}
+                    onPointerLeave={handleQuotaPointerLeave}
+                  >
+                    <div className="library-quota-hint-popover-head">
+                      <span>{t("下载额度说明", "Download limits")}</span>
+                      <button
+                        type="button"
+                        className="library-quota-hint-close"
+                        aria-label={t("关闭下载额度说明", "Close download limit details")}
+                        onClick={closeQuotaHint}
+                      >
+                        <X aria-hidden="true" size={14} weight="bold" />
+                      </button>
+                    </div>
+                    <div className="library-quota-hint-popover-body">
+                      {t(
+                        "PDF、ZIP 和长图合计每 5 小时可下载 5 本新书，每天 10 本（北京时间）。当天重复下载不扣额度。多人共用的浏览器和网络另有保护上限。",
+                        "PDF, ZIP and PNG share a limit of 5 books per 5 hours and 10 per day (UTC+8). Same-day repeats are free. Shared browser and network limits also apply.",
+                      )}
+                    </div>
+                  </div>
+                ) : null}
+              </>
+            ) : null}
+          </div>
           <p>
             {t(
               "生成 3D 翻书视频，或直接导出分享长图、逐页图包与阅读链接。",
               "Create a 3D flipbook video, or export share images, page packs, and links.",
             )}
           </p>
-          {publicBookId && <small>{t(
-            "PDF、ZIP 和长图合计每 5 小时可下载 5 本新书，每天 10 本（北京时间）。当天重复下载不扣额度。多人共用的浏览器和网络另有保护上限。",
-            "PDF, ZIP and PNG share a limit of 5 books per 5 hours and 10 per day (UTC+8). Same-day repeats are free. Shared browser and network limits also apply.",
-          )}</small>}
         </div>
 
         <div className="library-book-tools-icons" role="group" aria-label={t("视频与分享操作", "Video and share actions")}>

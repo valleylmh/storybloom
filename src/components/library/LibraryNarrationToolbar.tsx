@@ -7,12 +7,16 @@ import { createPortal } from "react-dom";
 import {
   ArrowClockwise,
   BookOpenText,
+  CaretDown,
   Check,
   DotsThree,
   DownloadSimple,
   MoonStars,
   Pause,
   Play,
+  Repeat,
+  RepeatOnce,
+  Shuffle,
   SkipBack,
   SkipForward,
   SpinnerGap,
@@ -45,6 +49,7 @@ import { BookAudioTransport, type BookAudio } from "@/lib/reader/book-audio-tran
 import {
   getBookAudioForMode,
   nextSeriesBook,
+  type PlaybackOrderMode,
   type SeriesPlaylistItem,
 } from "@/lib/reader/continuous-playback";
 import { prefetchAnnouncementAudio } from "@/lib/reader/next-book-announcement";
@@ -203,6 +208,24 @@ export default function LibraryNarrationToolbar({
   const [sleepTimerState, setSleepTimerState] = useState<SleepTimerState>(() =>
     sleepTimer.getState(),
   );
+  const [playbackOrderMode, setPlaybackOrderMode] = useState<PlaybackOrderMode>(
+    () => seriesAudioPlayer.getState().playbackOrderMode,
+  );
+  useEffect(() => {
+    setPlaybackOrderMode(seriesAudioPlayer.hydratePlaybackOrderMode());
+    return seriesAudioPlayer.subscribe((snapshot) => {
+      setPlaybackOrderMode(snapshot.playbackOrderMode);
+    });
+  }, []);
+  const playbackOrderLabel =
+    playbackOrderMode === "single"
+      ? t("单本循环", "Repeat one")
+      : playbackOrderMode === "shuffle"
+        ? t("随机播放", "Shuffle")
+        : t("列表循环", "Repeat all");
+  const handleCyclePlaybackOrderMode = () => {
+    seriesAudioPlayer.cyclePlaybackOrderMode();
+  };
   const [mobileHeaderModeSlot, setMobileHeaderModeSlot] = useState<HTMLElement | null>(null);
   useEffect(() => {
     if (!compactControls || typeof window === "undefined") {
@@ -261,6 +284,7 @@ export default function LibraryNarrationToolbar({
   const pausedBrowserHighlightRef = useRef<BrowserNarrationMode | null>(null);
   const sessionAbortRef = useRef<AbortController | null>(null);
   const previousPageIndexRef = useRef(currentPageIndex);
+  const pendingSeriesPageRef = useRef<number | null>(null);
   const previousLanguageModeRef = useRef(languageMode);
   const languageRestartRef = useRef(false);
   const initialPositionConsumedRef = useRef(false);
@@ -279,6 +303,7 @@ export default function LibraryNarrationToolbar({
     () => seriesAudioPlayer.getState().familyVoiceFailed,
   );
   const [settingsOpen, setSettingsOpen] = useState(false);
+  const [miniCollapsed, setMiniCollapsed] = useState(false);
   const settingsTitleId = useId();
 
   useEffect(() => {
@@ -940,8 +965,18 @@ export default function LibraryNarrationToolbar({
 
   const resumePlayback = useCallback(async () => {
     sleepTimer.clearTriggeredNotice();
-    if (usesSeriesPlayer && contentId && seriesAudioPlayer.getActiveStateForBook(contentId)) {
-      await seriesAudioPlayer.resume();
+    if (usesSeriesPlayer && contentId) {
+      const activeSeries = seriesAudioPlayer.getActiveStateForBook(contentId);
+      if (
+        activeSeries &&
+        activeSeries.languageMode === languageMode &&
+        activeSeries.pageIndex === currentPageIndex &&
+        !activeFamilyVoiceRef.current
+      ) {
+        const resumed = await seriesAudioPlayer.resume();
+        if (resumed) return;
+      }
+      await startPagePlayback(stateRef.current.positionMs);
       return;
     }
     const current = stateRef.current;
@@ -974,7 +1009,7 @@ export default function LibraryNarrationToolbar({
       return;
     }
     await startPagePlayback(0);
-  }, [contentId, getAudioElement, languageMode, setHighlight, startPagePlayback, usesSeriesPlayer]);
+  }, [contentId, currentPageIndex, getAudioElement, languageMode, setHighlight, startPagePlayback, usesSeriesPlayer]);
 
   const stopPlayback = useCallback(() => {
     sleepTimer.clear();
@@ -988,13 +1023,43 @@ export default function LibraryNarrationToolbar({
   }, [startPagePlayback]);
 
   const restartBook = useCallback(() => {
-    cancelCurrentSession();
+    sleepTimer.clearTriggeredNotice();
     initialPositionConsumedRef.current = true;
+    onRequestTurnMode();
+    if (usesSeriesPlayer && contentId) {
+      const activeSeries = seriesAudioPlayer.getActiveStateForBook(contentId);
+      if (
+        activeSeries &&
+        activeSeries.languageMode === languageMode &&
+        !activeFamilyVoiceRef.current
+      ) {
+        pendingSeriesPageRef.current = 0;
+        onPageIndexChange(0);
+        if (seriesAudioPlayer.replayCurrentBook(0, 0)) {
+          return;
+        }
+      }
+    }
+    cancelCurrentSession();
+    if (currentPageIndex === 0 && turnModeActive) {
+      dispatch({ type: "PAGE_SELECTED", pageIndex: 0, continuePlayback: true });
+      void startPagePlayback(0);
+      return;
+    }
     restartBookPendingRef.current = true;
     dispatch({ type: "PAGE_SELECTED", pageIndex: 0, continuePlayback: false });
-    onRequestTurnMode();
     onPageIndexChange(0);
-  }, [cancelCurrentSession, onPageIndexChange, onRequestTurnMode]);
+  }, [
+    cancelCurrentSession,
+    contentId,
+    currentPageIndex,
+    languageMode,
+    onPageIndexChange,
+    onRequestTurnMode,
+    startPagePlayback,
+    turnModeActive,
+    usesSeriesPlayer,
+  ]);
 
   const handlePrimaryAction = useCallback(() => {
     if (!turnModeActive) onRequestTurnMode();
@@ -1066,8 +1131,11 @@ export default function LibraryNarrationToolbar({
       if (snapshot.pageIndex !== lastSeriesPageRef.current) {
         lastSeriesPageRef.current = snapshot.pageIndex;
         if (snapshot.pageIndex !== currentPageIndexRef.current) {
-          previousPageIndexRef.current = snapshot.pageIndex;
+          pendingSeriesPageRef.current = snapshot.pageIndex;
           onPageIndexChange(snapshot.pageIndex);
+        } else {
+          pendingSeriesPageRef.current = null;
+          previousPageIndexRef.current = snapshot.pageIndex;
         }
       }
       const posSecond = Math.floor(snapshot.positionMs / 1000);
@@ -1298,7 +1366,11 @@ export default function LibraryNarrationToolbar({
     lastSeriesPageRef.current = -1;
 
     if (activeSeries) {
-      previousPageIndexRef.current = activeSeries.pageIndex;
+      pendingSeriesPageRef.current =
+        activeSeries.pageIndex !== currentPageIndexRef.current
+          ? activeSeries.pageIndex
+          : null;
+      previousPageIndexRef.current = currentPageIndexRef.current;
       previousLanguageModeRef.current = languageMode;
       initialPositionConsumedRef.current = true;
       autoStartedRef.current = true;
@@ -1309,6 +1381,7 @@ export default function LibraryNarrationToolbar({
     if (!activeHandoff) {
       cancelCurrentSession(false);
     }
+    pendingSeriesPageRef.current = null;
     previousPageIndexRef.current = currentPageIndex;
     previousLanguageModeRef.current = languageMode;
     initialPositionConsumedRef.current = false;
@@ -1325,6 +1398,17 @@ export default function LibraryNarrationToolbar({
   }, [storyKey]);
 
   useEffect(() => {
+    if (pendingSeriesPageRef.current !== null) {
+      if (currentPageIndex === pendingSeriesPageRef.current) {
+        pendingSeriesPageRef.current = null;
+        previousPageIndexRef.current = currentPageIndex;
+        return;
+      }
+      if (currentPageIndex === previousPageIndexRef.current) {
+        return;
+      }
+      pendingSeriesPageRef.current = null;
+    }
     const previousPageIndex = previousPageIndexRef.current;
     if (previousPageIndex === currentPageIndex) return;
     previousPageIndexRef.current = currentPageIndex;
@@ -1501,15 +1585,96 @@ export default function LibraryNarrationToolbar({
       </div>
     );
 
+    const bubbleProgressRatio =
+      pages.length > 0
+        ? Math.max(0, Math.min(1, (currentPageIndex + 1) / pages.length))
+        : 0;
+    const bubbleRingCircumference = 2 * Math.PI * 25;
+    const bubbleRingOffset = bubbleRingCircumference * (1 - bubbleProgressRatio);
+
     return (
       <>
         {mobileHeaderModeSlot
           ? createPortal(modeBarNode, mobileHeaderModeSlot)
           : modeBarNode}
 
+        {miniCollapsed ? (
+          <div
+            className="library-reader-mini-bubble-wrap"
+            data-playback-status={state.status}
+          >
+            <button
+              type="button"
+              className="library-reader-mini-bubble-btn"
+              aria-label={t(
+                `展开迷你播放器：${bookTitle || "当前绘本"}`,
+                `Expand mini player: ${bookTitle || "Current book"}`,
+              )}
+              title={t("展开播放器", "Expand player")}
+              onClick={() => setMiniCollapsed(false)}
+            >
+              <svg
+                className="library-reader-mini-bubble-ring"
+                viewBox="0 0 56 56"
+                aria-hidden="true"
+              >
+                <circle
+                  className="library-reader-mini-bubble-track"
+                  cx="28"
+                  cy="28"
+                  r="25"
+                />
+                <circle
+                  className="library-reader-mini-bubble-fill"
+                  cx="28"
+                  cy="28"
+                  r="25"
+                  strokeDasharray={bubbleRingCircumference}
+                  strokeDashoffset={bubbleRingOffset}
+                />
+              </svg>
+              <span
+                className={`library-reader-mini-bubble-cover ${
+                  state.status === "playing" ? "is-playing" : ""
+                }`}
+                aria-hidden="true"
+              >
+                {bookCover || pages[0]?.imageUrl ? (
+                  // eslint-disable-next-line @next/next/no-img-element
+                  <img
+                    src={bookCover || pages[0]?.imageUrl}
+                    alt=""
+                  />
+                ) : (
+                  <BookOpenText size={20} weight="duotone" />
+                )}
+              </span>
+              <span
+                className={`library-reader-mini-bubble-badge ${
+                  state.status === "playing" ? "" : "is-muted"
+                }`}
+                aria-hidden="true"
+              >
+                {state.status === "loading" ? (
+                  <SpinnerGap size={11} className="library-reader-control-spinner" />
+                ) : state.status === "playing" ? (
+                  <span className="library-reader-mini-bubble-eq">
+                    <i />
+                    <i />
+                    <i />
+                  </span>
+                ) : (
+                  <Play size={10} weight="fill" />
+                )}
+              </span>
+            </button>
+          </div>
+        ) : null}
+
         <div
-          className="library-reader-control-bar"
+          className={`library-reader-control-bar${miniCollapsed ? " is-collapsed" : ""}`}
           data-playback-status={state.status}
+          hidden={miniCollapsed}
         >
           <div className="library-reader-control-left">
             <button
@@ -1616,14 +1781,37 @@ export default function LibraryNarrationToolbar({
               type="button"
               className="library-reader-icon-btn library-reader-restart-btn"
               onClick={restartBook}
-              aria-label={t("重新听", "Restart")}
-              title={t("重新听", "Restart")}
+              aria-label={t("从第一页重新听", "Restart from page 1")}
+              title={t("从第一页重新听", "Restart from page 1")}
             >
               <ArrowClockwise aria-hidden="true" />
             </button>
             <span className="library-reader-control-status" aria-live="polite">
               {playbackStatusLabel}
             </span>
+
+            {playlist.length > 0 ? (
+              <button
+                type="button"
+                className={`library-reader-icon-btn library-reader-order-btn ${
+                  playbackOrderMode !== "list" ? "is-active" : ""
+                }`}
+                aria-label={t(
+                  `播放模式：${playbackOrderLabel}，点击切换`,
+                  `Playback mode: ${playbackOrderLabel}. Click to switch`,
+                )}
+                title={playbackOrderLabel}
+                onClick={handleCyclePlaybackOrderMode}
+              >
+                {playbackOrderMode === "single" ? (
+                  <RepeatOnce aria-hidden="true" weight="bold" />
+                ) : playbackOrderMode === "shuffle" ? (
+                  <Shuffle aria-hidden="true" weight="bold" />
+                ) : (
+                  <Repeat aria-hidden="true" weight="regular" />
+                )}
+              </button>
+            ) : null}
 
             {playlistControl}
 
@@ -1651,6 +1839,19 @@ export default function LibraryNarrationToolbar({
                 ) : null}
               </button>
             </div>
+
+            <button
+              type="button"
+              className="library-reader-icon-btn library-reader-collapse-btn"
+              aria-label={t("收起为悬浮气泡", "Minimize to floating bubble")}
+              title={t("收起为悬浮气泡", "Minimize to floating bubble")}
+              onClick={() => {
+                setSettingsOpen(false);
+                setMiniCollapsed(true);
+              }}
+            >
+              <CaretDown aria-hidden="true" weight="bold" />
+            </button>
           </div>
 
         {settingsOpen && typeof document !== "undefined"
@@ -1836,6 +2037,52 @@ export default function LibraryNarrationToolbar({
                       </section>
                     ) : null}
 
+                    {playlist.length > 0 ? (
+                      <section className="library-reader-settings-section">
+                        <span className="library-reader-settings-label">
+                          {t("播放顺序", "Playback mode")}
+                        </span>
+                        <div
+                          className="segmented-buttons"
+                          role="group"
+                          aria-label={t("播放顺序", "Playback mode")}
+                        >
+                          {(
+                            [
+                              {
+                                mode: "list" as const,
+                                label: t("列表循环", "Repeat all"),
+                              },
+                              {
+                                mode: "single" as const,
+                                label: t("单本循环", "Repeat one"),
+                              },
+                              {
+                                mode: "shuffle" as const,
+                                label: t("随机播放", "Shuffle"),
+                              },
+                            ] as const
+                          ).map((item) => (
+                            <button
+                              key={item.mode}
+                              type="button"
+                              className={`secondary-btn ${
+                                playbackOrderMode === item.mode
+                                  ? "secondary-btn-active"
+                                  : ""
+                              }`}
+                              aria-pressed={playbackOrderMode === item.mode}
+                              onClick={() =>
+                                seriesAudioPlayer.setPlaybackOrderMode(item.mode)
+                              }
+                            >
+                              {item.label}
+                            </button>
+                          ))}
+                        </div>
+                      </section>
+                    ) : null}
+
                     <section className="library-reader-settings-section">
                       <span className="library-reader-settings-label">
                         {t("播放偏好", "Playback preferences")}
@@ -1860,9 +2107,11 @@ export default function LibraryNarrationToolbar({
                             <Timer size={14} weight={sleepTimerActive ? "fill" : "regular"} aria-hidden="true" />
                             {t("定时关闭", "Sleep timer")}
                           </span>
-                          <span className="library-sleep-timer-status" aria-live="polite">
-                            {sleepTimerStatusText}
-                          </span>
+                          {sleepTimerActive ? (
+                            <span className="library-sleep-timer-status" aria-live="polite">
+                              {sleepTimerStatusText}
+                            </span>
+                          ) : null}
                         </div>
                         <button
                           type="button"
@@ -1934,12 +2183,12 @@ export default function LibraryNarrationToolbar({
                         className="secondary-btn"
                         onClick={() => {
                           setSettingsOpen(false);
-                          replayCurrentPage();
+                          restartBook();
                         }}
                         disabled={state.status === "loading"}
                       >
                         <ArrowClockwise aria-hidden="true" />
-                        {t("重播当前页", "Replay page")}
+                        {t("从第一页重新听", "Restart from page 1")}
                       </button>
                       <button
                         type="button"

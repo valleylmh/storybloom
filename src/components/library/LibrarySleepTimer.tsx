@@ -108,9 +108,11 @@ export default function LibrarySleepTimer({
         <div className="library-sleep-timer-head">
           <div className="library-sleep-timer-head-copy">
             <strong>{t("定时关闭", "Sleep timer")}</strong>
-            <span className="library-sleep-timer-status" aria-live="polite">
-              {statusText}
-            </span>
+            {active ? (
+              <span className="library-sleep-timer-status" aria-live="polite">
+                {statusText}
+              </span>
+            ) : null}
           </div>
           <button
             type="button"

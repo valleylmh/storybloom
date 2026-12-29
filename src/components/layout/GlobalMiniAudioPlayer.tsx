@@ -8,9 +8,13 @@ import {
   BookOpenText,
   CaretDown,
   Check,
+  DotsThree,
   ListBullets,
   Pause,
   Play,
+  Repeat,
+  RepeatOnce,
+  Shuffle,
   SkipBack,
   SkipForward,
   SpeakerHigh,
@@ -20,6 +24,7 @@ import {
 } from "@phosphor-icons/react";
 import { CONTINUOUS_PLAYBACK_STORAGE_KEY } from "@/lib/reader/continuous-playback";
 import {
+  isLibraryBookDetailPath,
   seriesAudioPlayer,
   shouldShowMiniAudioPlayer,
   type SeriesPlayerState,
@@ -49,14 +54,19 @@ export default function GlobalMiniAudioPlayer() {
   const pathname = usePathname() || "/";
   const router = useRouter();
   const { locale, isEn, t } = useLocale();
+  const onOtherBookDetail = isLibraryBookDetailPath(pathname);
   const [playerState, setPlayerState] = useState<SeriesPlayerState | null>(null);
-  const [displayMode, setDisplayMode] = useState<DisplayMode>("bar");
+  const [displayMode, setDisplayMode] = useState<DisplayMode>(() =>
+    onOtherBookDetail ? "bubble" : "bar",
+  );
   const [playlistOpen, setPlaylistOpen] = useState(false);
   const [sleepTimerOpen, setSleepTimerOpen] = useState(false);
   const [sleepTimerState, setSleepTimerState] = useState<SleepTimerState>(() =>
     sleepTimer.getState(),
   );
   const previousPhaseRef = useRef<SeriesPlayerState["phase"]>("idle");
+  const onOtherBookDetailRef = useRef(onOtherBookDetail);
+  onOtherBookDetailRef.current = onOtherBookDetail;
   const activeItemRef = useRef<HTMLLIElement>(null);
 
   useEffect(() => {
@@ -67,11 +77,11 @@ export default function GlobalMiniAudioPlayer() {
   useEffect(() => {
     const apply = (next: SeriesPlayerState) => {
       if (next.phase === "idle") {
-        setDisplayMode("bar");
+        setDisplayMode(onOtherBookDetailRef.current ? "bubble" : "bar");
         setPlaylistOpen(false);
         setSleepTimerOpen(false);
       } else if (previousPhaseRef.current === "idle") {
-        setDisplayMode("bar");
+        setDisplayMode(onOtherBookDetailRef.current ? "bubble" : "bar");
       }
       previousPhaseRef.current = next.phase;
       setPlayerState(next);
@@ -84,7 +94,8 @@ export default function GlobalMiniAudioPlayer() {
   useEffect(() => {
     setPlaylistOpen(false);
     setSleepTimerOpen(false);
-  }, [pathname]);
+    setDisplayMode(onOtherBookDetail ? "bubble" : "bar");
+  }, [onOtherBookDetail, pathname]);
 
   useEffect(() => {
     if (!playlistOpen && !sleepTimerOpen) return;
@@ -126,9 +137,7 @@ export default function GlobalMiniAudioPlayer() {
 
   const pageLabel =
     playerState.totalPages > 0
-      ? isEn
-        ? `Page ${playerState.pageIndex + 1}/${playerState.totalPages}`
-        : `第 ${playerState.pageIndex + 1}/${playerState.totalPages} 页`
+      ? `${playerState.pageIndex + 1} / ${playerState.totalPages}`
       : "";
 
   const localizedSleepTriggeredMessage = t(
@@ -140,28 +149,35 @@ export default function GlobalMiniAudioPlayer() {
     "Sleep timer finished · goodnight",
   );
 
+  const allowMultiBookTimer = playerState.playlist.length > 1;
+  const sleepTimerOptions = SLEEP_TIMER_OPTIONS.filter(
+    (option) => allowMultiBookTimer || !option.requiresMultiBook,
+  );
+  const sleepTimerActive = sleepTimerState.mode !== "off";
+  const sleepTimerBadge = formatLocalizedSleepTimerCompact(sleepTimerState, locale);
+  const sleepTimerStatusText = formatLocalizedSleepTimerStatus(sleepTimerState, locale);
+
   const subtitle = isAnnouncing
-    ? t("正在语音提示，播报完自动播放", "Announcing next story…")
+    ? t("即将播放下一本…", "Up next…")
     : playerState.phase === "loading"
-      ? isEn
-        ? `Preparing${pageLabel ? ` ${pageLabel}` : ""}…`
-        : `正在准备${pageLabel ? ` ${pageLabel}` : ""}…`
-      : playerState.phase === "paused"
-        ? playerState.message === SLEEP_TIMER_TRIGGERED_MESSAGE
-          ? localizedSleepTriggeredMessage
-          : isEn
-            ? `Paused${pageLabel ? ` · ${pageLabel}` : ""}`
-            : `已暂停${pageLabel ? ` · ${pageLabel}` : ""}`
-        : playerState.phase === "ended"
-          ? playerState.message === SLEEP_TIMER_BOOKS_DONE_MESSAGE
-            ? localizedSleepBooksDoneMessage
-            : playerState.message === SLEEP_TIMER_TRIGGERED_MESSAGE
-              ? localizedSleepTriggeredMessage
-              : t("已播完 · 点击重新播放", "Finished · Tap to replay")
-          : playerState.phase === "error"
-            ? t("播放中断 · 点击重试", "Playback paused · Tap to retry")
-            : [playerState.seriesTitle, pageLabel].filter(Boolean).join(" · ") ||
-              t("正在朗读", "Playing story");
+      ? pageLabel || t("准备中…", "Preparing…")
+      : sleepTimerBadge
+        ? `${t("定时", "Timer")} ${sleepTimerBadge}`
+        : playerState.phase === "paused"
+          ? playerState.message === SLEEP_TIMER_TRIGGERED_MESSAGE
+            ? localizedSleepTriggeredMessage
+            : pageLabel
+              ? `${t("已暂停", "Paused")} · ${pageLabel}`
+              : t("已暂停", "Paused")
+          : playerState.phase === "ended"
+            ? playerState.message === SLEEP_TIMER_BOOKS_DONE_MESSAGE
+              ? localizedSleepBooksDoneMessage
+              : playerState.message === SLEEP_TIMER_TRIGGERED_MESSAGE
+                ? localizedSleepTriggeredMessage
+                : t("已播完 · 点击重播", "Finished · Replay")
+            : playerState.phase === "error"
+              ? t("播放中断 · 点击重试", "Error · Retry")
+              : pageLabel || playerState.seriesTitle || t("正在朗读", "Playing");
 
   const isPlaying =
     playerState.phase === "playing" || playerState.phase === "announcing";
@@ -236,6 +252,13 @@ export default function GlobalMiniAudioPlayer() {
     }
   };
 
+  const handleRestartFromFirstPage = () => {
+    const restarted = seriesAudioPlayer.replayCurrentBook(0, 0);
+    if (!restarted) {
+      navigateToPlayCurrent();
+    }
+  };
+
   const handleCloseAll = () => {
     setPlaylistOpen(false);
     setSleepTimerOpen(false);
@@ -243,22 +266,23 @@ export default function GlobalMiniAudioPlayer() {
     seriesAudioPlayer.stop();
   };
 
-  const allowMultiBookTimer = playerState.playlist.length > 1;
-  const sleepTimerOptions = SLEEP_TIMER_OPTIONS.filter(
-    (option) => allowMultiBookTimer || !option.requiresMultiBook,
-  );
-  const sleepTimerActive = sleepTimerState.mode !== "off";
-  const sleepTimerBadge = formatLocalizedSleepTimerCompact(sleepTimerState, locale);
-  const sleepTimerStatusText = formatLocalizedSleepTimerStatus(sleepTimerState, locale);
-
   const handleSelectSleepTimer = (presetId: SleepTimerPresetId) => {
     sleepTimer.setPreset(presetId);
-    setSleepTimerOpen(false);
   };
 
   const canGoNext = isAnnouncing || playerState.hasNextBook;
   const canGoPrev = !isAnnouncing && playerState.hasPreviousBook;
   const showAdjacentControls = hasPlaylist && playerState.playlist.length > 1;
+  const playbackOrderMode = playerState.playbackOrderMode;
+  const playbackOrderLabel =
+    playbackOrderMode === "single"
+      ? t("单本循环", "Repeat one")
+      : playbackOrderMode === "shuffle"
+        ? t("随机播放", "Shuffle")
+        : t("列表循环", "Repeat all");
+  const handleCyclePlaybackOrderMode = () => {
+    seriesAudioPlayer.cyclePlaybackOrderMode();
+  };
 
   const primaryLabel = isLoading
     ? t("正在准备音频", "Preparing audio")
@@ -268,7 +292,7 @@ export default function GlobalMiniAudioPlayer() {
         ? t("继续播放", "Resume")
         : t("重新播放", "Replay");
 
-  if (displayMode === "bubble") {
+  if (onOtherBookDetail || displayMode === "bubble") {
     const ringOffset = BUBBLE_RING_CIRCUMFERENCE * (1 - progressRatio);
     const bubbleStatusText = isAnnouncing
       ? t("正在语音提示下一本", "Announcing next book")
@@ -291,12 +315,32 @@ export default function GlobalMiniAudioPlayer() {
           type="button"
           className={styles.bubbleBtn}
           aria-label={
-            isEn
-              ? `Expand mini player: ${displayTitle} (${bubbleStatusText})`
-              : `展开迷你播放器：${displayTitle}（${bubbleStatusText}）`
+            onOtherBookDetail
+              ? isEn
+                ? `Playing in background: ${displayTitle}. Open book`
+                : `正在后台播放《${displayTitle}》，点击返回该绘本`
+              : isEn
+                ? `Expand mini player: ${displayTitle} (${bubbleStatusText})`
+                : `展开迷你播放器：${displayTitle}（${bubbleStatusText}）`
           }
-          title={isEn ? `Expand player: ${displayTitle}` : `展开播放器：${displayTitle}`}
-          onClick={() => setDisplayMode("bar")}
+          title={
+            onOtherBookDetail
+              ? isEn
+                ? `Playing: ${displayTitle} · Back to book`
+                : `正在播放：${displayTitle}（点击返回）`
+              : isEn
+                ? `Expand player: ${displayTitle}`
+                : `展开播放器：${displayTitle}`
+          }
+          onClick={() => {
+            if (onOtherBookDetail) {
+              if (targetHref) {
+                router.push(targetHref);
+              }
+              return;
+            }
+            setDisplayMode("bar");
+          }}
         >
           <svg
             className={styles.bubbleRing}
@@ -380,34 +424,17 @@ export default function GlobalMiniAudioPlayer() {
           <section
             className={styles.sheet}
             role="dialog"
-            aria-label={t("定时关闭", "Sleep timer")}
+            aria-label={t("更多与播放设置", "More and playback settings")}
           >
             <header className={styles.sheetHeader}>
               <div className={styles.sheetHeading}>
-                <strong>{t("定时关闭", "Sleep timer")}</strong>
-                <small>{sleepTimerStatusText}</small>
+                <strong>{t("更多与播放设置", "Playback settings")}</strong>
               </div>
               <div className={styles.sheetHeaderActions}>
                 <button
                   type="button"
-                  role="switch"
-                  aria-checked={sleepTimerActive}
-                  aria-label={
-                    sleepTimerActive
-                      ? t("关闭定时", "Turn off sleep timer")
-                      : t("开启定时", "Turn on sleep timer")
-                  }
-                  className={`${styles.sleepTimerSwitch} ${
-                    sleepTimerActive ? styles.sleepTimerSwitchOn : ""
-                  }`}
-                  onClick={() => sleepTimer.toggle(allowMultiBookTimer)}
-                >
-                  <span className={styles.sleepTimerSwitchThumb} aria-hidden="true" />
-                </button>
-                <button
-                  type="button"
                   className={styles.sheetCloseBtn}
-                  aria-label={t("收起定时关闭", "Close sleep timer")}
+                  aria-label={t("关闭设置", "Close settings")}
                   onClick={() => setSleepTimerOpen(false)}
                 >
                   <X size={16} aria-hidden="true" />
@@ -415,38 +442,135 @@ export default function GlobalMiniAudioPlayer() {
               </div>
             </header>
             <div className={styles.sleepTimerSheetBody}>
-              <div
-                className={styles.sleepTimerGrid}
-                role="group"
-                aria-label={t("定时关闭选项", "Sleep timer options")}
-              >
-                {sleepTimerOptions.map((option) => {
-                  const selected =
-                    sleepTimerActive && sleepTimerState.presetId === option.id;
-                  return (
-                    <button
-                      key={option.id}
-                      type="button"
-                      className={`${styles.sleepTimerOption} ${
-                        selected ? styles.sleepTimerOptionSelected : ""
-                      }`}
-                      aria-pressed={selected}
-                      onClick={() =>
-                        handleSelectSleepTimer(selected ? "off" : option.id)
-                      }
-                    >
-                      <span>{getLocalizedSleepTimerOptionLabel(option, locale)}</span>
-                      {selected ? <Check size={14} weight="bold" aria-hidden="true" /> : null}
-                    </button>
-                  );
-                })}
+              {hasPlaylist ? (
+                <div className={styles.moreSection}>
+                  <span className={styles.moreSectionLabel}>
+                    {t("播放顺序", "Playback mode")}
+                  </span>
+                  <div
+                    className={styles.orderSegment}
+                    role="group"
+                    aria-label={t("播放顺序", "Playback mode")}
+                  >
+                    {(
+                      [
+                        { mode: "list" as const, label: t("列表循环", "Repeat all") },
+                        { mode: "single" as const, label: t("单本循环", "Repeat one") },
+                        { mode: "shuffle" as const, label: t("随机播放", "Shuffle") },
+                      ] as const
+                    ).map((item) => (
+                      <button
+                        key={item.mode}
+                        type="button"
+                        className={`${styles.orderSegmentBtn} ${
+                          playbackOrderMode === item.mode
+                            ? styles.orderSegmentBtnActive
+                            : ""
+                        }`}
+                        aria-pressed={playbackOrderMode === item.mode}
+                        onClick={() => seriesAudioPlayer.setPlaybackOrderMode(item.mode)}
+                      >
+                        {item.label}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              ) : null}
+
+              <div className={styles.moreSection}>
+                <div className={styles.moreTimerRow}>
+                  <div className={styles.moreTimerCopy}>
+                    <span className={styles.moreSectionLabel}>
+                      <Timer
+                        size={14}
+                        weight={sleepTimerActive ? "fill" : "regular"}
+                        aria-hidden="true"
+                      />
+                      {t("定时关闭", "Sleep timer")}
+                    </span>
+                    {sleepTimerActive ? (
+                      <span className={styles.moreTimerStatus} aria-live="polite">
+                        {sleepTimerStatusText}
+                      </span>
+                    ) : null}
+                  </div>
+                  <button
+                    type="button"
+                    role="switch"
+                    aria-checked={sleepTimerActive}
+                    aria-label={
+                      sleepTimerActive
+                        ? t("关闭定时", "Turn off sleep timer")
+                        : t("开启定时", "Turn on sleep timer")
+                    }
+                    className={`${styles.sleepTimerSwitch} ${
+                      sleepTimerActive ? styles.sleepTimerSwitchOn : ""
+                    }`}
+                    onClick={() => sleepTimer.toggle(allowMultiBookTimer)}
+                  >
+                    <span className={styles.sleepTimerSwitchThumb} aria-hidden="true" />
+                  </button>
+                </div>
+                <div
+                  className={styles.sleepTimerGrid}
+                  role="group"
+                  aria-label={t("定时关闭选项", "Sleep timer options")}
+                >
+                  {sleepTimerOptions.map((option) => {
+                    const selected =
+                      sleepTimerActive && sleepTimerState.presetId === option.id;
+                    return (
+                      <button
+                        key={option.id}
+                        type="button"
+                        className={`${styles.sleepTimerOption} ${
+                          selected ? styles.sleepTimerOptionSelected : ""
+                        }`}
+                        aria-pressed={selected}
+                        onClick={() =>
+                          handleSelectSleepTimer(selected ? "off" : option.id)
+                        }
+                      >
+                        <span>{getLocalizedSleepTimerOptionLabel(option, locale)}</span>
+                        {selected ? <Check size={14} weight="bold" aria-hidden="true" /> : null}
+                      </button>
+                    );
+                  })}
+                </div>
               </div>
-              <p className={styles.sleepTimerHint}>
-                {t(
-                  "按分钟定时到期前，音量会温和淡出 3 秒后暂停。",
-                  "Timed sessions fade out gently over 3 seconds before pausing.",
-                )}
-              </p>
+
+              <div className={styles.moreFooterActions}>
+                <button
+                  type="button"
+                  className={styles.moreActionBtn}
+                  onClick={() => {
+                    setSleepTimerOpen(false);
+                    handleRestartFromFirstPage();
+                  }}
+                >
+                  <ArrowClockwise size={15} weight="bold" aria-hidden="true" />
+                  <span>{t("从第一页重新听", "Restart page 1")}</span>
+                </button>
+                <button
+                  type="button"
+                  className={styles.moreActionBtn}
+                  onClick={() => {
+                    setSleepTimerOpen(false);
+                    setDisplayMode("bubble");
+                  }}
+                >
+                  <CaretDown size={15} weight="bold" aria-hidden="true" />
+                  <span>{t("收起为悬浮气泡", "Minimize")}</span>
+                </button>
+                <button
+                  type="button"
+                  className={`${styles.moreActionBtn} ${styles.moreActionBtnFull}`}
+                  onClick={handleCloseAll}
+                >
+                  <X size={15} weight="bold" aria-hidden="true" />
+                  <span>{t("关闭播放器", "Close player")}</span>
+                </button>
+              </div>
             </div>
           </section>
         ) : null}
@@ -467,6 +591,27 @@ export default function GlobalMiniAudioPlayer() {
                 </small>
               </div>
               <div className={styles.sheetHeaderActions}>
+                <button
+                  type="button"
+                  className={`${styles.sheetTimerBtn} ${
+                    playbackOrderMode !== "list" ? styles.sheetTimerBtnActive : ""
+                  }`}
+                  aria-label={t(
+                    `播放模式：${playbackOrderLabel}，点击切换`,
+                    `Playback mode: ${playbackOrderLabel}. Click to switch`,
+                  )}
+                  title={playbackOrderLabel}
+                  onClick={handleCyclePlaybackOrderMode}
+                >
+                  {playbackOrderMode === "single" ? (
+                    <RepeatOnce size={15} weight="bold" aria-hidden="true" />
+                  ) : playbackOrderMode === "shuffle" ? (
+                    <Shuffle size={15} weight="bold" aria-hidden="true" />
+                  ) : (
+                    <Repeat size={15} weight="regular" aria-hidden="true" />
+                  )}
+                  <span>{playbackOrderLabel}</span>
+                </button>
                 <button
                   type="button"
                   className={`${styles.sheetTimerBtn} ${
@@ -602,16 +747,10 @@ export default function GlobalMiniAudioPlayer() {
         ) : null}
 
         <div className={styles.dock}>
-          <div className={styles.progressTrack} aria-hidden="true">
-            <div
-              className={styles.progressFill}
-              style={{ width: `${progressPercent}%` }}
-            />
-          </div>
-
           <div className={styles.inner}>
             <Link
               href={targetHref}
+              prefetch={false}
               className={styles.bookLink}
               aria-label={
                 isEn
@@ -619,95 +758,120 @@ export default function GlobalMiniAudioPlayer() {
                   : `回到正在播放的绘本：${playerState.bookTitle}`
               }
             >
-              <span className={styles.cover} aria-hidden="true">
+              <span
+                className={`${styles.cover} ${
+                  isPlaying ? styles.coverPlaying : ""
+                }`}
+                aria-hidden="true"
+              >
                 {displayCover ? (
                   // eslint-disable-next-line @next/next/no-img-element
                   <img src={displayCover} alt="" />
                 ) : (
-                  <BookOpenText size={21} weight="duotone" />
+                  <BookOpenText size={18} weight="duotone" />
                 )}
               </span>
               <span className={styles.copy}>
                 <strong className={styles.title}>{displayTitle}</strong>
                 <span className={styles.meta}>
-                  {playerState.phase === "playing" ? (
-                    <span className={styles.equalizer} aria-hidden="true">
-                      <i />
-                      <i />
-                      <i />
-                    </span>
-                  ) : isAnnouncing ? (
-                    <SpeakerHigh
-                      size={13}
-                      weight="fill"
-                      className={styles.speakerIcon}
-                      aria-hidden="true"
-                    />
-                  ) : null}
                   <span className={styles.metaText}>{subtitle}</span>
                 </span>
               </span>
             </Link>
 
-            <div className={styles.controls}>
-              <div
-                className={styles.transport}
-                role="group"
-                aria-label={t("播放控制", "Playback controls")}
-              >
-                {showAdjacentControls ? (
-                  <button
-                    type="button"
-                    className={`${styles.controlBtn} ${styles.adjacentBtn}`}
-                    aria-label={t("播放上一本", "Previous book")}
-                    title={t("播放上一本", "Previous book")}
-                    disabled={!canGoPrev}
-                    onClick={() => seriesAudioPlayer.skipToAdjacentBook(-1)}
-                  >
-                    <SkipBack size={16} weight="fill" aria-hidden="true" />
-                  </button>
-                ) : null}
-
+            <div
+              className={styles.transport}
+              role="group"
+              aria-label={t("播放控制", "Playback controls")}
+            >
+              {showAdjacentControls ? (
                 <button
                   type="button"
-                  className={styles.primaryBtn}
-                  aria-label={primaryLabel}
-                  title={primaryLabel}
-                  disabled={isLoading}
-                  onClick={handlePrimaryClick}
+                  className={`${styles.controlBtn} ${styles.adjacentBtn}`}
+                  aria-label={t("播放上一本", "Previous book")}
+                  title={t("上一本", "Previous book")}
+                  disabled={!canGoPrev}
+                  onClick={() => seriesAudioPlayer.skipToAdjacentBook(-1)}
                 >
-                  {isLoading ? (
-                    <SpinnerGap size={19} className={styles.spinner} aria-hidden="true" />
-                  ) : isPlaying ? (
-                    <Pause size={18} weight="fill" aria-hidden="true" />
-                  ) : playerState.phase === "ended" ? (
-                    <ArrowClockwise size={18} weight="bold" aria-hidden="true" />
+                  <SkipBack size={17} weight="fill" aria-hidden="true" />
+                </button>
+              ) : null}
+
+              <button
+                type="button"
+                className={styles.primaryBtn}
+                aria-label={primaryLabel}
+                title={primaryLabel}
+                disabled={isLoading}
+                onClick={handlePrimaryClick}
+              >
+                {isLoading ? (
+                  <SpinnerGap size={19} className={styles.spinner} aria-hidden="true" />
+                ) : isPlaying ? (
+                  <Pause size={18} weight="fill" aria-hidden="true" />
+                ) : playerState.phase === "ended" ? (
+                  <ArrowClockwise size={18} weight="bold" aria-hidden="true" />
+                ) : (
+                  <Play size={18} weight="fill" aria-hidden="true" />
+                )}
+              </button>
+
+              {showAdjacentControls ? (
+                <button
+                  type="button"
+                  className={`${styles.controlBtn} ${styles.adjacentBtn}`}
+                  aria-label={
+                    isAnnouncing
+                      ? t("立即播放下一本", "Play next book now")
+                      : t("播放下一本", "Next book")
+                  }
+                  title={
+                    isAnnouncing
+                      ? t("立即播放下一本", "Play next book now")
+                      : t("下一本", "Next book")
+                  }
+                  disabled={!canGoNext}
+                  onClick={handleNextClick}
+                >
+                  <SkipForward size={17} weight="fill" aria-hidden="true" />
+                </button>
+              ) : null}
+            </div>
+
+            <div className={styles.controls}>
+              <button
+                type="button"
+                className={`${styles.controlBtn} ${styles.desktopOnlyOrderBtn}`}
+                aria-label={t("从第一页重新听", "Restart from page 1")}
+                title={t("从第一页重新听", "Restart from page 1")}
+                disabled={isLoading}
+                onClick={handleRestartFromFirstPage}
+              >
+                <ArrowClockwise size={17} weight="regular" aria-hidden="true" />
+              </button>
+
+              {hasPlaylist ? (
+                <button
+                  type="button"
+                  className={`${styles.controlBtn} ${styles.desktopOnlyOrderBtn} ${
+                    playbackOrderMode !== "list" ? styles.controlBtnActive : ""
+                  }`}
+                  aria-label={t(
+                    `播放模式：${playbackOrderLabel}，点击切换`,
+                    `Playback mode: ${playbackOrderLabel}. Click to switch`,
+                  )}
+                  title={playbackOrderLabel}
+                  onClick={handleCyclePlaybackOrderMode}
+                >
+                  {playbackOrderMode === "single" ? (
+                    <RepeatOnce size={17} weight="bold" aria-hidden="true" />
+                  ) : playbackOrderMode === "shuffle" ? (
+                    <Shuffle size={17} weight="bold" aria-hidden="true" />
                   ) : (
-                    <Play size={18} weight="fill" aria-hidden="true" />
+                    <Repeat size={17} weight="regular" aria-hidden="true" />
                   )}
                 </button>
-
-                {showAdjacentControls ? (
-                  <button
-                    type="button"
-                    className={`${styles.controlBtn} ${styles.adjacentBtn}`}
-                    aria-label={
-                      isAnnouncing
-                        ? t("立即播放下一本", "Play next book now")
-                        : t("播放下一本", "Next book")
-                    }
-                    title={
-                      isAnnouncing
-                        ? t("立即播放下一本", "Play next book now")
-                        : t("播放下一本", "Next book")
-                    }
-                    disabled={!canGoNext}
-                    onClick={handleNextClick}
-                  >
-                    <SkipForward size={16} weight="fill" aria-hidden="true" />
-                  </button>
-                ) : null}
-              </div>
+              ) : null}
 
               {hasPlaylist ? (
                 <button
@@ -724,28 +888,28 @@ export default function GlobalMiniAudioPlayer() {
                     setPlaylistOpen((open) => !open);
                   }}
                 >
-                  <ListBullets size={17} weight="bold" aria-hidden="true" />
+                  <ListBullets size={17} weight="regular" aria-hidden="true" />
                 </button>
               ) : null}
 
               <button
                 type="button"
-                className={`${styles.controlBtn} ${
-                  sleepTimerActive ? styles.timerBtnActive : styles.mobileHideTimerWhenOff
-                } ${sleepTimerOpen ? styles.controlBtnActive : ""}`}
+                className={`${styles.controlBtn} ${styles.moreBtn} ${
+                  sleepTimerOpen || sleepTimerActive ? styles.controlBtnActive : ""
+                }`}
                 aria-label={
                   sleepTimerActive
                     ? isEn
-                      ? `Sleep timer: ${sleepTimerStatusText}`
-                      : `定时关闭：${sleepTimerStatusText}`
-                    : t("定时关闭", "Sleep timer")
+                      ? `More (Sleep timer: ${sleepTimerStatusText})`
+                      : `更多（定时关闭：${sleepTimerStatusText}）`
+                    : t("更多与播放设置", "More and playback settings")
                 }
                 title={
                   sleepTimerActive
                     ? isEn
-                      ? `Sleep timer: ${sleepTimerStatusText}`
-                      : `定时关闭：${sleepTimerStatusText}`
-                    : t("定时关闭", "Sleep timer")
+                      ? `More (Sleep timer: ${sleepTimerStatusText})`
+                      : `更多（定时关闭：${sleepTimerStatusText}）`
+                    : t("更多与播放设置", "More and playback settings")
                 }
                 aria-expanded={sleepTimerOpen}
                 aria-haspopup="dialog"
@@ -754,41 +918,24 @@ export default function GlobalMiniAudioPlayer() {
                   setSleepTimerOpen((open) => !open);
                 }}
               >
-                <Timer
-                  size={sleepTimerActive ? 15 : 17}
-                  weight={sleepTimerActive ? "fill" : "regular"}
-                  aria-hidden="true"
-                />
-                {sleepTimerBadge ? (
-                  <span className={styles.timerBadge}>{sleepTimerBadge}</span>
+                <DotsThree size={18} weight="bold" aria-hidden="true" />
+                {sleepTimerActive ? (
+                  <span className={styles.moreDot} aria-hidden="true" />
                 ) : null}
               </button>
 
               <button
                 type="button"
-                className={`${styles.controlBtn} ${
-                  isInactivePhase ? styles.mobileHideMinimizeWhenIdle : ""
-                }`}
+                className={styles.controlBtn}
                 aria-label={t("收起为悬浮气泡", "Minimize to floating bubble")}
                 title={t("收起为悬浮气泡", "Minimize to floating bubble")}
                 onClick={() => {
                   setPlaylistOpen(false);
+                  setSleepTimerOpen(false);
                   setDisplayMode("bubble");
                 }}
               >
                 <CaretDown size={16} weight="bold" aria-hidden="true" />
-              </button>
-
-              <button
-                type="button"
-                className={`${styles.closeBtn} ${
-                  isInactivePhase ? "" : styles.desktopOnlyClose
-                }`}
-                aria-label={t("关闭播放器并停止播放", "Close player and stop playback")}
-                title={t("关闭播放器", "Close player")}
-                onClick={handleCloseAll}
-              >
-                <X size={16} aria-hidden="true" />
               </button>
             </div>
           </div>

@@ -8,10 +8,11 @@ import { useLocale } from "@/components/i18n/LocaleProvider";
 import {
   CONTINUOUS_PLAYBACK_STORAGE_KEY,
   formatNextBookAnnouncement,
-  nextSeriesBook,
   parseContinuousPlaybackPreference,
   parsePlaybackHandoff,
-  previousSeriesBook,
+  resolveNextSeriesBook,
+  resolvePreviousSeriesBook,
+  type PlaybackOrderMode,
   type SeriesPlaylistItem,
 } from "@/lib/reader/continuous-playback";
 import { getReadyAnnouncementUrl } from "@/lib/reader/next-book-announcement";
@@ -167,6 +168,16 @@ export default function LibraryBookExperience({
   const [sleepTimerState, setSleepTimerState] = useState<SleepTimerState>(() =>
     sleepTimer.getState(),
   );
+  const [playbackOrderMode, setPlaybackOrderMode] = useState<PlaybackOrderMode>(
+    () => seriesAudioPlayer.getState().playbackOrderMode,
+  );
+
+  useEffect(() => {
+    setPlaybackOrderMode(seriesAudioPlayer.hydratePlaybackOrderMode());
+    return seriesAudioPlayer.subscribe((snapshot) => {
+      setPlaybackOrderMode(snapshot.playbackOrderMode);
+    });
+  }, []);
   const progressRef = useRef<ReadingProgressRecord | null>(null);
   const lastSavedFingerprintRef = useRef("");
   const bedtimeExitButtonRef = useRef<HTMLButtonElement>(null);
@@ -609,8 +620,8 @@ export default function LibraryBookExperience({
       return false;
     }
     if (advancedBookRef.current) return false;
-    const upcoming = nextSeriesBook(playlist, contentId);
-    if (!upcoming) return false;
+    const upcoming = resolveNextSeriesBook(playlist, contentId, playbackOrderMode);
+    if (!upcoming || upcoming.id === contentId) return false;
     advancedBookRef.current = true;
 
     const mode = languageModeRef.current;
@@ -655,7 +666,7 @@ export default function LibraryBookExperience({
       managedBySeriesPlayer: false,
     });
     return false;
-  }, [contentId, navigateWithHandoff, playlist, preferCloudTts, seriesTitle]);
+  }, [contentId, navigateWithHandoff, playbackOrderMode, playlist, preferCloudTts, seriesTitle]);
 
   useEffect(() => {
     if (playbackStatus !== "ended") advancedBookRef.current = false;
@@ -672,8 +683,8 @@ export default function LibraryBookExperience({
       return;
     }
     if (advancedBookRef.current) return;
-    const next = nextSeriesBook(playlist, contentId);
-    if (!next) return;
+    const next = resolveNextSeriesBook(playlist, contentId, playbackOrderMode);
+    if (!next || next.id === contentId) return;
     advancedBookRef.current = true;
     const { text: announcementText } = formatNextBookAnnouncement(next, languageMode);
     setPendingUpcoming({
@@ -721,15 +732,26 @@ export default function LibraryBookExperience({
     setBedtimeMode(true);
   }, [handleAutoAdvanceChange]);
 
-  const previousPlaylistItem = previousSeriesBook(playlist, contentId);
-  const followingPlaylistItem = nextSeriesBook(playlist, contentId);
+  const previousPlaylistItem = resolvePreviousSeriesBook(
+    playlist,
+    contentId,
+    playbackOrderMode,
+  );
+  const followingPlaylistItem = resolveNextSeriesBook(
+    playlist,
+    contentId,
+    playbackOrderMode,
+    { manual: true },
+  );
 
   const handleSwitchAdjacentBook = useCallback(
     (delta: -1 | 1) => {
       const target =
         delta < 0
-          ? previousSeriesBook(playlist, contentId)
-          : nextSeriesBook(playlist, contentId);
+          ? resolvePreviousSeriesBook(playlist, contentId, playbackOrderMode)
+          : resolveNextSeriesBook(playlist, contentId, playbackOrderMode, {
+              manual: true,
+            });
       if (!target) return;
       const shouldContinuePlaying =
         playbackStatus === "playing" || playbackStatus === "loading";
@@ -750,7 +772,7 @@ export default function LibraryBookExperience({
       navigatedBookIdRef.current = target.id;
       router.push(target.href);
     },
-    [contentId, navigateWithHandoff, playbackStatus, playlist, router],
+    [contentId, navigateWithHandoff, playbackOrderMode, playbackStatus, playlist, router],
   );
 
   return (
@@ -805,7 +827,7 @@ export default function LibraryBookExperience({
 
         <section className="library-narration-tools" aria-label={t("绘本朗读", "Read aloud")}>
           <LibraryNarrationToolbar
-            favoriteControl={contentType === "library" ? <LibraryFavoriteButton contentId={contentId} compact toolbar /> : undefined}
+            favoriteControl={bedtimeMode && contentType === "library" ? <LibraryFavoriteButton contentId={contentId} compact toolbar /> : undefined}
             playlistControl={playlist.length ? <LibraryPlaylist books={playlist} currentId={contentId} playing={playbackStatus === "playing"} /> : undefined}
             key={storyKey}
             autoStart={autoStart && progressReady}
@@ -833,7 +855,7 @@ export default function LibraryBookExperience({
             autoAdvance={autoAdvance}
             initialPositionMs={initialPositionMs}
             resumeLabel={resumeLabel}
-            preferCloudTts={process.env.NEXT_PUBLIC_READING_ONLY === "1"
+            preferCloudTts={contentType === "library" && process.env.NEXT_PUBLIC_STUDIO_WORKER === "1"
               ? Boolean(languageMode === "zh" ? chineseAudio : languageMode === "en" ? englishAudio : bilingualAudio)
               : preferCloudTts}
             onPageIndexChange={handlePageIndexChange}

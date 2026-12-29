@@ -15,6 +15,7 @@ import {
   type PreparedNextBookAudio,
 } from "@/lib/reader/next-book-bundle";
 import {
+  isLibraryBookDetailPath,
   SeriesAudioPlayer,
   STORYBLOOM_MINI_PLAYER_STORAGE_KEY,
   shouldShowMiniAudioPlayer,
@@ -263,11 +264,22 @@ describe("SeriesAudioPlayer continuous screen-off playback and voice prompts", (
     expect(audio.src).toBe(book3.chineseAudio!.url);
     expect(player.getState().bookId).toBe(book3.id);
 
-    // Book 3 (last book) finishes -> stops cleanly.
+    // Book 3 (last book) finishes in default list-loop mode -> wraps cleanly back to Book 1.
+    audio.ended = true;
+    audio.onended?.();
+    expect(audio.src).toBe(book1.chineseAudio!.url);
+    expect(player.getState()).toMatchObject({
+      bookId: book1.id,
+      phase: "playing",
+      pendingTarget: null,
+    });
+
+    // Disabling continuous playback stops cleanly at book end.
+    player.setContinuousPlayback(false);
     audio.ended = true;
     audio.onended?.();
     expect(player.getState()).toMatchObject({
-      bookId: book3.id,
+      bookId: book1.id,
       phase: "ended",
       pendingTarget: null,
     });
@@ -430,7 +442,7 @@ describe("SeriesAudioPlayer continuous screen-off playback and voice prompts", (
     expect(player.getState()).toMatchObject({
       bookId: book1.id,
       phase: "playing",
-      hasPreviousBook: false,
+      hasPreviousBook: true,
       hasNextBook: true,
     });
 
@@ -441,7 +453,7 @@ describe("SeriesAudioPlayer continuous screen-off playback and voice prompts", (
       bookId: book3.id,
       phase: "playing",
       hasPreviousBook: true,
-      hasNextBook: false,
+      hasNextBook: true,
     });
 
     // User pauses Book 3 -> clicking Book 3 again in playlist resumes it.
@@ -457,7 +469,8 @@ describe("SeriesAudioPlayer continuous screen-off playback and voice prompts", (
       phase: "playing",
     });
 
-    // Book 3 finishes -> even when leaving its detail page, ended state stays visible in the mini player/bubble.
+    // With continuous playback off, Book 3 finishes cleanly -> ended state stays visible in the mini player/bubble.
+    player.setContinuousPlayback(false);
     audio.ended = true;
     audio.onended?.();
     expect(player.getState().phase).toBe("ended");
@@ -479,6 +492,19 @@ describe("SeriesAudioPlayer continuous screen-off playback and voice prompts", (
     player.stop();
     expect(player.getState().phase).toBe("idle");
     expect(audio.pause).toHaveBeenCalled();
+  });
+
+  it("prefers the matching whole-book MP3 without requesting page synthesis", () => {
+    const fetchImpl = vi.fn();
+    const { player, audio } = setup({ fetchImpl });
+    expect(player.startPerPageBook({
+      book: book1, playlist: [book1], storyKey: book1.id, mode: "zh",
+      pages: [{ page: 1, zhText: "第一页", imageStatus: "complete" }],
+      pageIndex: 0, resumeFromMs: 0, autoAdvance: true, continuousPlayback: false,
+    })).toBe(true);
+    expect(audio.src).toBe(book1.chineseAudio?.url);
+    expect(fetchImpl).not.toHaveBeenCalled();
+    player.stop();
   });
 
   it("keeps per-page English/bilingual library playback running across Back navigation", async () => {
@@ -569,6 +595,8 @@ describe("SeriesAudioPlayer continuous screen-off playback and voice prompts", (
     expect(shouldShowMiniAudioPlayer(active, "/library")).toBe(true);
     expect(shouldShowMiniAudioPlayer(active, "/")).toBe(true);
     expect(shouldShowMiniAudioPlayer(active, "/library/chengyu/book-2")).toBe(true);
+    expect(shouldShowMiniAudioPlayer({ ...active, phase: "paused" }, "/library/chengyu/book-2")).toBe(false);
+    expect(shouldShowMiniAudioPlayer({ ...active, phase: "ended" }, "/library/chengyu/book-2")).toBe(false);
     expect(shouldShowMiniAudioPlayer(active, "/library/chengyu/book-1")).toBe(false);
     expect(shouldShowMiniAudioPlayer(active, "/library/chengyu/book-1/")).toBe(false);
     expect(shouldShowMiniAudioPlayer(active, "/login")).toBe(false);
@@ -890,5 +918,102 @@ describe("SeriesAudioPlayer persistence across reloads", () => {
     });
     expect(player3.hydratePersistedSession()).toBe(false);
     expect(player3.getState().phase).toBe("idle");
+  });
+
+  it("supports list loop, single-book repeat, shuffle with history, persistence, and detail path detection", () => {
+    const store = new Map<string, string>();
+    const memoryStorage = {
+      getItem: (key: string) => store.get(key) ?? null,
+      setItem: (key: string, value: string) => {
+        store.set(key, value);
+      },
+      removeItem: (key: string) => {
+        store.delete(key);
+      },
+    } as unknown as Storage;
+
+    const book1 = createBook("chengyu/book-1", "第一本", "/audio/1.mp3");
+    const book2 = createBook("chengyu/book-2", "第二本", "/audio/2.mp3");
+    const book3 = createBook("chengyu/book-3", "第三本", "/audio/3.mp3");
+    const playlist = [book1, book2, book3];
+
+    const audio = createFakeAudio();
+    // Deterministic random returning 0.99 so it picks the last candidate in the pool.
+    const player = new SeriesAudioPlayer({
+      getAudio: () => audio as unknown as HTMLAudioElement,
+      getStorage: () => memoryStorage,
+      isDocumentHidden: () => true,
+      getReadyAnnouncementUrl: () => null,
+      prefetchAnnouncement: async () => null,
+      invalidateAnnouncement: () => undefined,
+      getPreparedNextBook: () => null,
+      prefetchNextBookBundle: async () => null,
+      markPreparedBundleActive: () => undefined,
+      updateMediaSession: () => undefined,
+      updateMediaSessionPosition: () => undefined,
+      clearMediaSession: () => undefined,
+      getProgress: async () => null,
+      saveProgress: async () => undefined,
+      random: () => 0.99,
+    });
+
+    player.startBook({
+      book: book1,
+      playlist,
+      seriesTitle: "成语故事",
+      mode: "zh",
+      pageIndex: 0,
+      resumeFromMs: 0,
+      autoAdvance: true,
+      continuousPlayback: true,
+    });
+
+    // 1) Cycle list -> single: book end replays book1 from page 0 without switching.
+    expect(player.cyclePlaybackOrderMode()).toBe("single");
+    audio.ended = true;
+    audio.onended?.();
+    expect(player.getState()).toMatchObject({
+      bookId: book1.id,
+      phase: "playing",
+      pageIndex: 0,
+      playbackOrderMode: "single",
+    });
+    // Manual skip still moves to book2 in single mode.
+    expect(player.skipToAdjacentBook(1)).toBe(true);
+    expect(player.getState().bookId).toBe(book2.id);
+
+    // 2) Cycle single -> shuffle: picks unplayed book3 (0.99 of [book1, book3] -> book3),
+    //    then book1 (only unplayed left), and skip back walks history to book3!
+    expect(player.cyclePlaybackOrderMode()).toBe("shuffle");
+    audio.ended = true;
+    audio.onended?.();
+    expect(player.getState().bookId).toBe(book3.id);
+
+    audio.ended = true;
+    audio.onended?.();
+    expect(player.getState().bookId).toBe(book1.id);
+
+    expect(player.skipToAdjacentBook(-1)).toBe(true);
+    expect(player.getState().bookId).toBe(book3.id);
+
+    // 3) Mode persists across fresh player instances.
+    const fresh = new SeriesAudioPlayer({
+      getAudio: () => createFakeAudio() as unknown as HTMLAudioElement,
+      getStorage: () => memoryStorage,
+    });
+    expect(fresh.hydratePlaybackOrderMode()).toBe("shuffle");
+
+    // 4) Cycle shuffle -> list wraps back to list.
+    expect(player.cyclePlaybackOrderMode()).toBe("list");
+
+    // 5) Detail path detection for cross-book mini player bubble yielding.
+    expect(isLibraryBookDetailPath("/library/chengyu/ba-xian-guo-hai")).toBe(true);
+    expect(isLibraryBookDetailPath("/en/library/chengyu/eight-immortals")).toBe(true);
+    expect(isLibraryBookDetailPath("/library/my-books/abc-123")).toBe(true);
+    expect(isLibraryBookDetailPath("/")).toBe(false);
+    expect(isLibraryBookDetailPath("/library")).toBe(false);
+    expect(isLibraryBookDetailPath("/library/chengyu")).toBe(false);
+    expect(isLibraryBookDetailPath("/library/topics/courage")).toBe(false);
+    expect(isLibraryBookDetailPath("/library/my-books")).toBe(false);
   });
 });

@@ -8,10 +8,14 @@ import {
 } from "@/lib/reading-progress";
 import { BookAudioTransport, type BookAudio } from "@/lib/reader/book-audio-transport";
 import {
+  cyclePlaybackOrderMode as nextPlaybackOrderMode,
   formatNextBookAnnouncement,
   getBookAudioForMode,
-  nextSeriesBook,
-  previousSeriesBook,
+  parsePlaybackOrderMode,
+  PLAYBACK_ORDER_MODE_STORAGE_KEY,
+  resolveNextSeriesBook,
+  resolvePreviousSeriesBook,
+  type PlaybackOrderMode,
   type SeriesPlaylistItem,
 } from "@/lib/reader/continuous-playback";
 import {
@@ -100,6 +104,7 @@ export type SeriesPlayerState = {
   phase: SeriesPlayerPhase;
   autoAdvance: boolean;
   continuousPlayback: boolean;
+  playbackOrderMode: PlaybackOrderMode;
   pendingTarget: SeriesPlaylistItem | null;
   announcementText: string | null;
   announcementPlaying: boolean;
@@ -127,6 +132,7 @@ type PersistedMiniPlayerSession = {
   bookProgressRatio: number;
   autoAdvance: boolean;
   continuousPlayback: boolean;
+  playbackOrderMode?: PlaybackOrderMode;
 };
 
 function sanitizePlaylistItemForStorage(
@@ -185,6 +191,7 @@ export type SeriesAudioPlayerDeps = {
   fetchImpl?: typeof fetch;
   announcementWatchdogMs: number;
   sleepTimer: SleepTimerController;
+  random: () => number;
 };
 
 const INITIAL_STATE: SeriesPlayerState = {
@@ -208,6 +215,7 @@ const INITIAL_STATE: SeriesPlayerState = {
   phase: "idle",
   autoAdvance: true,
   continuousPlayback: true,
+  playbackOrderMode: "list",
   pendingTarget: null,
   announcementText: null,
   announcementPlaying: false,
@@ -236,6 +244,7 @@ const DEFAULT_DEPS: SeriesAudioPlayerDeps = {
   saveProgress: saveReadingProgress,
   announcementWatchdogMs: 6_000,
   sleepTimer: globalSleepTimer,
+  random: () => Math.random(),
 };
 
 function clampRatio(value: number) {
@@ -246,6 +255,18 @@ function clampRatio(value: number) {
 function normalizePathname(value: string) {
   const trimmed = value.trim().replace(/\/+$/, "");
   return trimmed || "/";
+}
+
+export function isLibraryBookDetailPath(pathname: string): boolean {
+  const normalized = normalizePathname(pathname);
+  const withoutLocale = normalized.startsWith("/en/")
+    ? normalized.slice(3)
+    : normalized;
+  if (!withoutLocale.startsWith("/library/")) return false;
+  const segments = withoutLocale.split("/").filter(Boolean);
+  if (segments.length !== 3) return false;
+  if (segments[1] === "topics") return false;
+  return true;
 }
 
 export function shouldShowMiniAudioPlayer(
@@ -266,6 +287,13 @@ export function shouldShowMiniAudioPlayer(
   }
   if (normalizedPath === normalizePathname(state.bookHref)) {
     return false;
+  }
+  if (isLibraryBookDetailPath(normalizedPath)) {
+    return (
+      state.phase === "playing" ||
+      state.phase === "announcing" ||
+      state.phase === "loading"
+    );
   }
   return true;
 }
@@ -293,8 +321,13 @@ export class SeriesAudioPlayer {
   private lastPerPageSecond = -1;
   private perPageAudioDirty = false;
   private hydratedFromStorage = false;
+  private hydratedOrderMode = false;
   private lastPersistedKey = "";
   private lastPersistedAt = 0;
+  private shufflePlayedIds = new Set<string>();
+  private shuffleHistory: string[] = [];
+  private suppressShuffleHistoryPush = false;
+  private plannedShuffleNext: { fromBookId: string; targetId: string } | null = null;
 
   constructor(deps: Partial<SeriesAudioPlayerDeps> = {}) {
     this.deps = { ...DEFAULT_DEPS, ...deps };
@@ -341,7 +374,137 @@ export class SeriesAudioPlayer {
     };
   }
 
+  hydratePlaybackOrderMode(): PlaybackOrderMode {
+    if (this.hydratedOrderMode) {
+      return this.state.playbackOrderMode;
+    }
+    this.hydratedOrderMode = true;
+    const storage = this.deps.getStorage();
+    if (!storage) return this.state.playbackOrderMode;
+    try {
+      const stored = storage.getItem(PLAYBACK_ORDER_MODE_STORAGE_KEY);
+      if (stored) {
+        const parsed = parsePlaybackOrderMode(stored);
+        if (parsed !== this.state.playbackOrderMode) {
+          this.state.playbackOrderMode = parsed;
+          this.refreshAdjacentFlags(this.state.bookId);
+          this.emit(false);
+        }
+      }
+    } catch {
+      // Optional storage.
+    }
+    return this.state.playbackOrderMode;
+  }
+
+  setPlaybackOrderMode(mode: PlaybackOrderMode) {
+    this.hydratedOrderMode = true;
+    const normalized = parsePlaybackOrderMode(mode);
+    const changed = this.state.playbackOrderMode !== normalized;
+    this.state.playbackOrderMode = normalized;
+    this.plannedShuffleNext = null;
+    if (normalized === "shuffle") {
+      this.shufflePlayedIds.clear();
+      if (this.state.bookId) {
+        this.shufflePlayedIds.add(this.state.bookId);
+      }
+    } else {
+      this.shufflePlayedIds.clear();
+      this.shuffleHistory = [];
+    }
+    const storage = this.deps.getStorage();
+    if (storage) {
+      try {
+        storage.setItem(PLAYBACK_ORDER_MODE_STORAGE_KEY, normalized);
+      } catch {
+        // Optional storage.
+      }
+    }
+    if (!changed) return;
+    this.refreshAdjacentFlags(this.state.bookId);
+    if (this.currentBookItem && (this.state.phase === "playing" || this.state.phase === "paused")) {
+      this.syncBookMediaSession(
+        this.currentBookItem,
+        this.state.phase === "playing" ? "playing" : "paused",
+      );
+    }
+    if (
+      this.state.continuousPlayback &&
+      (this.state.phase === "playing" || this.state.phase === "loading")
+    ) {
+      this.prefetchUpcomingAnnouncement();
+    }
+    this.emit();
+  }
+
+  cyclePlaybackOrderMode(): PlaybackOrderMode {
+    const next = nextPlaybackOrderMode(this.state.playbackOrderMode);
+    this.setPlaybackOrderMode(next);
+    return next;
+  }
+
+  private recordBookEntered(bookId: string, pushPreviousToHistory = false) {
+    if (this.state.playbackOrderMode !== "shuffle") return;
+    if (
+      pushPreviousToHistory &&
+      this.state.bookId &&
+      this.state.bookId !== bookId
+    ) {
+      this.shuffleHistory.push(this.state.bookId);
+      if (this.shuffleHistory.length > 50) {
+        this.shuffleHistory.shift();
+      }
+    }
+    this.shufflePlayedIds.add(bookId);
+    if (this.playlist.length > 1 && this.shufflePlayedIds.size >= this.playlist.length) {
+      this.shufflePlayedIds.clear();
+      this.shufflePlayedIds.add(bookId);
+    }
+    if (this.plannedShuffleNext?.fromBookId === bookId) {
+      this.plannedShuffleNext = null;
+    }
+  }
+
+  private resolveUpcomingBook(
+    bookId: string,
+    options: { manual?: boolean; consumePlan?: boolean } = {},
+  ): SeriesPlaylistItem | undefined {
+    const mode = this.state.playbackOrderMode;
+    if (mode === "shuffle") {
+      if (
+        this.plannedShuffleNext &&
+        this.plannedShuffleNext.fromBookId === bookId
+      ) {
+        const planned = this.playlist.find(
+          (item) => item.id === this.plannedShuffleNext!.targetId,
+        );
+        if (planned && planned.id !== bookId) {
+          if (options.consumePlan) {
+            this.plannedShuffleNext = null;
+          }
+          return planned;
+        }
+      }
+      const picked = resolveNextSeriesBook(this.playlist, bookId, "shuffle", {
+        playedIds: this.shufflePlayedIds,
+        random: this.deps.random,
+        manual: options.manual,
+      });
+      if (picked && !options.consumePlan) {
+        this.plannedShuffleNext = { fromBookId: bookId, targetId: picked.id };
+      } else if (options.consumePlan) {
+        this.plannedShuffleNext = null;
+      }
+      return picked;
+    }
+
+    return resolveNextSeriesBook(this.playlist, bookId, mode, {
+      manual: options.manual,
+    });
+  }
+
   hydratePersistedSession(): boolean {
+    this.hydratePlaybackOrderMode();
     if (this.hydratedFromStorage || this.state.phase !== "idle") {
       return false;
     }
@@ -414,6 +577,19 @@ export class SeriesAudioPlayer {
             : 0,
       );
 
+      const storedOrderMode = (() => {
+        try {
+          return storage.getItem(PLAYBACK_ORDER_MODE_STORAGE_KEY);
+        } catch {
+          return null;
+        }
+      })();
+      const playbackOrderMode = storedOrderMode
+        ? parsePlaybackOrderMode(storedOrderMode)
+        : parsed.playbackOrderMode
+          ? parsePlaybackOrderMode(parsed.playbackOrderMode)
+          : this.state.playbackOrderMode;
+
       this.currentBookItem = book;
       this.playlist = playlist.length > 0 ? playlist : [book];
       this.activePages = null;
@@ -436,9 +612,10 @@ export class SeriesAudioPlayer {
         phase: "paused",
         autoAdvance: parsed.autoAdvance !== false,
         continuousPlayback: parsed.continuousPlayback !== false,
+        playbackOrderMode,
       };
       this.refreshAdjacentFlags(book.id);
-      this.lastPersistedKey = `${book.id}|paused|${pageIndex}|${languageMode}|${this.state.continuousPlayback ? 1 : 0}`;
+      this.lastPersistedKey = `${book.id}|paused|${pageIndex}|${languageMode}|${this.state.continuousPlayback ? 1 : 0}|${playbackOrderMode}`;
       this.lastPersistedAt = Date.now();
       this.emit(false);
       return true;
@@ -460,7 +637,7 @@ export class SeriesAudioPlayer {
     }
     const storage = this.deps.getStorage();
     if (!storage) return;
-    const key = `${this.state.bookId}|${this.state.phase}|${this.state.pageIndex}|${this.state.languageMode}|${this.state.continuousPlayback ? 1 : 0}`;
+    const key = `${this.state.bookId}|${this.state.phase}|${this.state.pageIndex}|${this.state.languageMode}|${this.state.continuousPlayback ? 1 : 0}|${this.state.playbackOrderMode}`;
     const now = Date.now();
     if (
       key === this.lastPersistedKey &&
@@ -484,6 +661,7 @@ export class SeriesAudioPlayer {
       bookProgressRatio: this.state.bookProgressRatio,
       autoAdvance: this.state.autoAdvance,
       continuousPlayback: this.state.continuousPlayback,
+      playbackOrderMode: this.state.playbackOrderMode,
     };
     try {
       storage.setItem(STORYBLOOM_MINI_PLAYER_STORAGE_KEY, JSON.stringify(payload));
@@ -545,12 +723,21 @@ export class SeriesAudioPlayer {
     const mode = this.state.languageMode;
     const hasFamilyVoice = Boolean(this.voiceConfig);
     this.state.hasPreviousBook = isPlayableForMode(
-      previousSeriesBook(this.playlist, bookId),
+      resolvePreviousSeriesBook(
+        this.playlist,
+        bookId,
+        this.state.playbackOrderMode,
+        { historyIds: this.shuffleHistory },
+      ),
       mode,
       hasFamilyVoice,
     );
     this.state.hasNextBook = isPlayableForMode(
-      nextSeriesBook(this.playlist, bookId),
+      resolveNextSeriesBook(this.playlist, bookId, this.state.playbackOrderMode, {
+        playedIds: this.shufflePlayedIds,
+        random: this.deps.random,
+        manual: true,
+      }),
       mode,
       hasFamilyVoice,
     );
@@ -781,6 +968,8 @@ export class SeriesAudioPlayer {
       return false;
     }
 
+    this.recordBookEntered(book.id, !this.suppressShuffleHistoryPush);
+
     this.sessionId += 1;
     const currentSession = this.sessionId;
     this.clearAnnouncementWatchdog();
@@ -962,6 +1151,8 @@ export class SeriesAudioPlayer {
       this.emit();
       return false;
     }
+
+    this.recordBookEntered(book.id, !this.suppressShuffleHistoryPush);
 
     this.sessionId += 1;
     const currentSession = this.sessionId;
@@ -1147,8 +1338,13 @@ export class SeriesAudioPlayer {
           return;
         }
 
+        if (this.state.playbackOrderMode === "single") {
+          this.replayCurrentBook(0, 0);
+          return;
+        }
+
         const upcoming = this.state.continuousPlayback
-          ? nextSeriesBook(this.playlist, book.id)
+          ? this.resolveUpcomingBook(book.id, { consumePlan: true })
           : undefined;
         const upcomingWholeBook =
           upcoming && !activeVoice
@@ -1287,8 +1483,13 @@ export class SeriesAudioPlayer {
       return;
     }
 
+    if (this.state.playbackOrderMode === "single") {
+      this.replayCurrentBook(0, 0);
+      return;
+    }
+
     const upcoming = this.state.continuousPlayback
-      ? nextSeriesBook(this.playlist, book.id)
+      ? this.resolveUpcomingBook(book.id, { consumePlan: true })
       : undefined;
 
     if (!upcoming) {
@@ -2168,19 +2369,66 @@ export class SeriesAudioPlayer {
       this.emit();
       return true;
     }
+    if (
+      this.currentBookItem &&
+      this.state.totalPages > 0 &&
+      pageIndex >= 0 &&
+      pageIndex < this.state.totalPages
+    ) {
+      this.perPageAudioDirty = true;
+      this.state.pageIndex = pageIndex;
+      this.state.positionMs = 0;
+      this.state.durationMs = 0;
+      this.state.bookProgressRatio = clampRatio(pageIndex / this.state.totalPages);
+      this.emit();
+      return true;
+    }
     return false;
   }
 
   skipToAdjacentBook(delta: -1 | 1): boolean {
     if (!this.state.bookId || this.state.handoffOnly) return false;
+    const currentId = this.state.bookId;
+    if (delta < 0 && this.state.playbackOrderMode === "shuffle") {
+      while (this.shuffleHistory.length > 0) {
+        const previousId = this.shuffleHistory.pop()!;
+        if (previousId === currentId) continue;
+        const candidate = this.playlist.find((item) => item.id === previousId);
+        if (
+          isPlayableForMode(
+            candidate,
+            this.state.languageMode,
+            Boolean(this.voiceConfig),
+          )
+        ) {
+          this.plannedShuffleNext = null;
+          this.suppressShuffleHistoryPush = true;
+          try {
+            return this.startPlaylistItem(candidate, 0, 0);
+          } finally {
+            this.suppressShuffleHistoryPush = false;
+          }
+        }
+      }
+    }
     const candidate =
       delta > 0
-        ? nextSeriesBook(this.playlist, this.state.bookId)
-        : previousSeriesBook(this.playlist, this.state.bookId);
+        ? this.resolveUpcomingBook(currentId, { manual: true, consumePlan: true })
+        : resolvePreviousSeriesBook(
+            this.playlist,
+            currentId,
+            this.state.playbackOrderMode,
+            { historyIds: this.shuffleHistory },
+          );
     if (!isPlayableForMode(candidate, this.state.languageMode, Boolean(this.voiceConfig))) {
       return false;
     }
-    return this.startPlaylistItem(candidate, 0, 0);
+    this.suppressShuffleHistoryPush = delta < 0;
+    try {
+      return this.startPlaylistItem(candidate, 0, 0);
+    } finally {
+      this.suppressShuffleHistoryPush = false;
+    }
   }
 
   playPlaylistBook(bookId: string): boolean {
@@ -2247,7 +2495,11 @@ export class SeriesAudioPlayer {
       ...INITIAL_STATE,
       continuousPlayback: this.state.continuousPlayback,
       autoAdvance: this.state.autoAdvance,
+      playbackOrderMode: this.state.playbackOrderMode,
     };
+    this.shufflePlayedIds.clear();
+    this.shuffleHistory = [];
+    this.plannedShuffleNext = null;
     this.deps.clearMediaSession();
     this.clearPersistedSession();
     this.emit(false);
@@ -2259,11 +2511,14 @@ export class SeriesAudioPlayer {
   }
 
   private prefetchUpcomingForBook(bookId: string) {
-    if (!this.state.continuousPlayback) {
+    if (
+      !this.state.continuousPlayback ||
+      this.state.playbackOrderMode === "single"
+    ) {
       return;
     }
-    const upcoming = nextSeriesBook(this.playlist, bookId);
-    if (!upcoming) return;
+    const upcoming = this.resolveUpcomingBook(bookId, { consumePlan: false });
+    if (!upcoming || upcoming.id === bookId) return;
     if (this.preferCloudTts) {
       void this.deps.prefetchAnnouncement(upcoming, this.state.languageMode);
     }
@@ -2279,12 +2534,21 @@ export class SeriesAudioPlayer {
     const mode = this.state.languageMode;
     const hasFamilyVoice = Boolean(this.voiceConfig);
     const hasPrev = isPlayableForMode(
-      previousSeriesBook(this.playlist, book.id),
+      resolvePreviousSeriesBook(
+        this.playlist,
+        book.id,
+        this.state.playbackOrderMode,
+        { historyIds: this.shuffleHistory },
+      ),
       mode,
       hasFamilyVoice,
     );
     const hasNext = isPlayableForMode(
-      nextSeriesBook(this.playlist, book.id),
+      resolveNextSeriesBook(this.playlist, book.id, this.state.playbackOrderMode, {
+        playedIds: this.shufflePlayedIds,
+        random: this.deps.random,
+        manual: true,
+      }),
       mode,
       hasFamilyVoice,
     );

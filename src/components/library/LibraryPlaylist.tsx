@@ -4,9 +4,10 @@ import { useLocale } from "@/components/i18n/LocaleProvider";
 
 import Link from "next/link";
 import Image from "next/image";
-import { ListBullets, X } from "@phosphor-icons/react";
+import { ListBullets, Repeat, RepeatOnce, Shuffle, X } from "@phosphor-icons/react";
 import { useEffect, useId, useRef, useState } from "react";
 import { createPortal } from "react-dom";
+import type { PlaybackOrderMode } from "@/lib/reader/continuous-playback";
 import { seriesAudioPlayer } from "@/lib/reader/series-audio-player";
 
 export default function LibraryPlaylist({
@@ -28,19 +29,31 @@ export default function LibraryPlaylist({
   const [open, setOpen] = useState(false);
   const [activePlaybackBookId, setActivePlaybackBookId] = useState<string | null>(null);
   const [activePlaybackPhase, setActivePlaybackPhase] = useState<string>("idle");
+  const [playbackOrderMode, setPlaybackOrderMode] = useState<PlaybackOrderMode>(
+    () => seriesAudioPlayer.getState().playbackOrderMode,
+  );
   const triggerRef = useRef<HTMLButtonElement>(null);
   const activeItemRef = useRef<HTMLLIElement>(null);
   const titleId = useId();
 
   useEffect(() => {
+    seriesAudioPlayer.hydratePlaybackOrderMode();
     const sync = () => {
       const snapshot = seriesAudioPlayer.getState();
       setActivePlaybackBookId(snapshot.bookId);
       setActivePlaybackPhase(snapshot.phase);
+      setPlaybackOrderMode(snapshot.playbackOrderMode);
     };
     sync();
     return seriesAudioPlayer.subscribe(sync);
   }, []);
+
+  const playbackOrderLabel =
+    playbackOrderMode === "single"
+      ? t("单本循环", "Repeat one")
+      : playbackOrderMode === "shuffle"
+        ? t("随机播放", "Shuffle")
+        : t("列表循环", "Repeat all");
 
   const playingBookInList =
     activePlaybackPhase !== "idle" &&
@@ -121,14 +134,37 @@ export default function LibraryPlaylist({
                       )}
                     </small>
                   </div>
-                  <button
-                    type="button"
-                    className="library-reader-settings-close"
-                    aria-label={t("关闭播放列表", "Close playlist")}
-                    onClick={closeModal}
-                  >
-                    <X aria-hidden="true" />
-                  </button>
+                  <div className="library-playlist-header-actions">
+                    <button
+                      type="button"
+                      className={`library-playlist-order-btn ${
+                        playbackOrderMode !== "list" ? "is-active" : ""
+                      }`}
+                      aria-label={t(
+                        `播放模式：${playbackOrderLabel}，点击切换`,
+                        `Playback mode: ${playbackOrderLabel}. Click to switch`,
+                      )}
+                      title={playbackOrderLabel}
+                      onClick={() => seriesAudioPlayer.cyclePlaybackOrderMode()}
+                    >
+                      {playbackOrderMode === "single" ? (
+                        <RepeatOnce size={15} weight="bold" aria-hidden="true" />
+                      ) : playbackOrderMode === "shuffle" ? (
+                        <Shuffle size={15} weight="bold" aria-hidden="true" />
+                      ) : (
+                        <Repeat size={15} weight="regular" aria-hidden="true" />
+                      )}
+                      <span>{playbackOrderLabel}</span>
+                    </button>
+                    <button
+                      type="button"
+                      className="library-reader-settings-close"
+                      aria-label={t("关闭播放列表", "Close playlist")}
+                      onClick={closeModal}
+                    >
+                      <X aria-hidden="true" />
+                    </button>
+                  </div>
                 </header>
 
                 <nav

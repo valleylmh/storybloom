@@ -3,7 +3,27 @@ import type { BookAudio } from "@/lib/reader/book-audio-transport";
 import type { StoryPage } from "@/types";
 
 export const CONTINUOUS_PLAYBACK_STORAGE_KEY = "storybloom.continuous-playback";
+export const PLAYBACK_ORDER_MODE_STORAGE_KEY = "storybloom.playback-order-mode";
 export const NEXT_BOOK_COUNTDOWN_SECONDS = 3;
+
+export type PlaybackOrderMode = "list" | "single" | "shuffle";
+
+export function parsePlaybackOrderMode(
+  raw: string | null | undefined,
+): PlaybackOrderMode {
+  if (raw === "single" || raw === "shuffle" || raw === "list") {
+    return raw;
+  }
+  return "list";
+}
+
+export function cyclePlaybackOrderMode(
+  mode: PlaybackOrderMode,
+): PlaybackOrderMode {
+  if (mode === "list") return "single";
+  if (mode === "single") return "shuffle";
+  return "list";
+}
 
 export type SeriesPlaylistItem = {
   id: string;
@@ -85,6 +105,65 @@ export function nextSeriesBook<T extends { id: string }>(books: readonly T[], cu
 export function previousSeriesBook<T extends { id: string }>(books: readonly T[], currentId: string): T | undefined {
   const index = books.findIndex(book => book.id === currentId);
   return index > 0 ? books[index - 1] : undefined;
+}
+
+export function resolveNextSeriesBook<T extends { id: string }>(
+  books: readonly T[],
+  currentId: string,
+  mode: PlaybackOrderMode,
+  options?: {
+    playedIds?: ReadonlySet<string>;
+    random?: () => number;
+    manual?: boolean;
+  },
+): T | undefined {
+  const index = books.findIndex((book) => book.id === currentId);
+  if (index < 0) return undefined;
+
+  if (mode === "single" && !options?.manual) {
+    return books[index];
+  }
+
+  if (books.length <= 1) {
+    return undefined;
+  }
+
+  if (mode === "shuffle") {
+    const others = books.filter((book) => book.id !== currentId);
+    const unplayed = options?.playedIds
+      ? others.filter((book) => !options.playedIds!.has(book.id))
+      : others;
+    const pool = unplayed.length > 0 ? unplayed : others;
+    const rand = options?.random ?? Math.random;
+    const raw = rand();
+    const normalized = Number.isFinite(raw) ? Math.max(0, Math.min(0.999999, raw)) : 0;
+    return pool[Math.floor(normalized * pool.length)];
+  }
+
+  return books[(index + 1) % books.length];
+}
+
+export function resolvePreviousSeriesBook<T extends { id: string }>(
+  books: readonly T[],
+  currentId: string,
+  mode: PlaybackOrderMode,
+  options?: {
+    historyIds?: readonly string[];
+  },
+): T | undefined {
+  const index = books.findIndex((book) => book.id === currentId);
+  if (index < 0 || books.length <= 1) return undefined;
+
+  if (mode === "shuffle" && options?.historyIds?.length) {
+    for (let i = options.historyIds.length - 1; i >= 0; i -= 1) {
+      const candidateId = options.historyIds[i];
+      if (candidateId === currentId) continue;
+      const found = books.find((book) => book.id === candidateId);
+      if (found) return found;
+    }
+  }
+
+  return books[(index - 1 + books.length) % books.length];
 }
 
 export function parsePlaybackHandoff(raw: string | null, contentId: string, now = Date.now()): { id: string; language: BrowserNarrationMode } | null {
