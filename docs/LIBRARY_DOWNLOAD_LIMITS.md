@@ -16,7 +16,7 @@
 
 ## 资源直链
 
-HTML 详情页只做异步观察，不执行下载限额。封面、第一页、个人作品、生成 API、HEAD 和其他非 GET 请求不参与媒体限速。主站同源媒体和 assets 域名通过私有绑定共用主站 Redis。资源 Worker 不持有密钥。先更新主站的 LibraryMediaMonitor.check，再更新资源 Worker；保留旧版 observe 以便过渡。
+HTML 详情页只做异步观察，不执行下载限额。封面、第一页、个人作品、生成 API、HEAD 和其他非 GET 请求不参与媒体限速。主站同源媒体和 assets 域名通过私有绑定共用主站的 SQLite Durable Object。资源 Worker 不持有密钥。先更新主站的 LibraryMediaMonitor.check，再更新资源 Worker；保留旧版 observe 以便过渡。
 
 | 同一 IP 的不同资源 | 处理 |
 |---|---|
@@ -24,9 +24,20 @@ HTML 详情页只做异步观察，不执行下载限额。封面、第一页、
 | 内页图片超过 300 个 / 10 分钟或 500 个 / 小时 | 限制新图片 |
 | MP3 超过 30 个 / 10 分钟或 100 个 / 小时 | 限制新音频 |
 
-媒体按请求路径去重，忽略查询参数，旧版 MP3 和 /library-audio/v1/ 都覆盖。请求在回源前计入，未必最终传输成功。已放行资源一小时内可重复读取和拖动播放。仅新文件收到不缓存的 429，等待最早名额过期后恢复，重试不会延长限制。服务绑定或 Redis 出错、检查超过 850 毫秒时放行媒体。仅记录阈值及带密钥的来源摘要，不写入原始 IP 和路径。检测密钥为 LIBRARY_MONITOR_SECRET 或主站的 STORYBLOOM_ASSET_PRINCIPAL_SECRET。只要匹配媒体路径，每个请求都会增加检查成本，发布后需观察延迟、Redis 和 Worker 用量。
+媒体按请求路径去重，忽略查询参数，旧版 MP3 和 /library-audio/v1/ 都覆盖。请求在回源前计入，未必最终传输成功。已放行资源一小时内可重复读取和拖动播放。仅新文件收到不缓存的 429，等待最早名额过期后恢复，重试不会延长限制。服务绑定或 Durable Object 出错、检查超过 850 毫秒时放行媒体。仅记录阈值及带密钥的来源摘要，不写入原始 IP 和路径。检测密钥为 LIBRARY_MONITOR_SECRET 或主站的 STORYBLOOM_ASSET_PRINCIPAL_SECRET。
 
 Cloudflare 已验证爬虫跳过媒体检查；没有相应字段时额外兼容 AS15169 与 Googlebot、GoogleOther 或 Google-InspectionTool 标识同时匹配的流量。后者是兼容判断，不能当作严格身份验证。共享出口可能导致正常用户触限，分布式低速采集也可能漏过。没有永久封禁或人机验证。
+
+## 本地低成本防护版本
+
+主站和资源 Worker 的阅读与媒体统计不再访问 Redis。账号、匿名会话、设备、IP 完整导出额度仍使用原来的 Redis 联合校验，已有下载计数不变。生产和预览各自使用独立的 COLLECTION_GUARD 绑定。将来首次发布需要应用 collection-guard-v1 SQLite 类迁移。旧 Redis 的媒体窗口不迁移，切换时媒体计数重新开始，旧键按原 TTL 到期。不要在当前资源 Worker 仍依赖此类时删除绑定。
+
+每个来源使用 HMAC 摘要命名对象。对象使用同步 KV 读写一个有界的时间窗口，首次写入安排一小时后清理；清理时仍有数据则再安排一次。判定时实时剔除到期项，清理不影响限速到期时间。主站实例最多缓存 2048 条已判定的媒体摘要，图片 60 秒、音频 300 秒，不超过原放行或拒绝期限。不同文件分别检查，不按整段 IP 粗暴封禁。
+
+监测新增成本看 Durable Objects 的请求、运行时间、存储读写与告警执行，不能把逻辑写入直接当作实际计费行数。每次 HTTP 入口、私有服务调用和对象 RPC 是不同指标。若额度耗尽，媒体按故障放行，完整下载仍由 Redis 校验。
+
+- node --import tsx scripts/estimate-library-guard.mjs 按历史汇总和假设的来源分布模拟，不访问生产数据。
+- node scripts/check-collection-worker.mjs <主站打包文件> <媒体打包文件> 使用本地 workerd、SQLite 和模拟源站。先用 Wrangler dry-run --outdir 生成两个包。
 
 ## A7s
 

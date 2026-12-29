@@ -1,6 +1,6 @@
 import { mediaSignal } from "./media-protection";
 import { createHmac } from "node:crypto";
-import { libraryRedis } from "./download-quota";
+import type { Access, admit } from "./collection-window";
 
 type Signal = { kind: "book" | "image" | "audio"; resource: string; book?: string };
 export function collectionSignal(request: Request, response: Response): Signal | null {
@@ -15,89 +15,50 @@ export function collectionSignal(request: Request, response: Response): Signal |
   return detail ? { kind: "book", resource: detail[1] } : null;
 }
 
-// A rejected request never extends the cooldown. Previously admitted objects
-// stay playable (including seeks, repeated Range requests and retries).
-export const monitorScript = `
-local now = tonumber(ARGV[1])
-local base = KEYS[1]
-local member = ARGV[3]
-local kind = ARGV[2]
-local alerts = {}
-local function trim(key, ttl)
-  redis.call('ZREMRANGEBYSCORE', key, '-inf', now-ttl)
-end
-local function record(key, value, ttl, cap)
-  redis.call('ZADD', key, now, value)
-  redis.call('ZREMRANGEBYRANK', key, 0, -cap-1)
-  redis.call('PEXPIRE', key, ttl)
-end
-local function observe(name, value, ttl, cap)
-  local key = base .. ':' .. name
-  trim(key, ttl)
-  record(key, value, ttl, cap+1)
-  if redis.call('ZCARD', key) > cap and redis.call('SET',key..':alert','1','PX',ttl,'NX') then
-    table.insert(alerts,name)
-  end
-end
-if kind == 'book' then
-  observe('pages1h',member,3600000,50)
-  return {0,unpack(alerts)}
-end
-local prefix = base .. ':rate:' .. kind
-local hour = prefix .. ':hour'
-local burst = prefix .. ':burst'
-local short = kind == 'audio' and 30 or 300
-local long = kind == 'audio' and 100 or 500
-trim(hour,3600000)
-trim(burst,600000)
-if redis.call('ZSCORE',hour,member) then
-  return {0}
-end
-local function wait(key, ttl, cap)
-  if redis.call('ZCARD',key) < cap then return 0 end
-  local first = redis.call('ZRANGE',key,0,0,'WITHSCORES')
-  return tonumber(first[2]) + ttl - now
-end
-local delay = math.max(wait(hour,3600000,long),wait(burst,600000,short))
-if delay > 0 then
-  if redis.call('SET',prefix..':alert','1','PX',delay,'NX') then
-    table.insert(alerts,kind..'_limited')
-  end
-  return {math.ceil(delay/1000),unpack(alerts)}
-end
-record(hour,member,3600000,long)
-record(burst,member,600000,short)
-if kind == 'image' then observe('innerBooks10m',ARGV[4],600000,20) end
-return {0,unpack(alerts)}`;
+type Decision = ReturnType<typeof admit>;
+export type CollectionBinding = {
+  idFromName(name: string): unknown;
+  get(id: unknown): { check(event: Access): Promise<Decision> };
+};
 
-async function count(event: Signal, ip: string) {
+// Never cache promises or binding objects across Worker request contexts.
+const recent = new Map<string, { until: number; denied: boolean }>();
+const cacheLimit = 2048;
+async function count(event: Signal, ip: string, binding: CollectionBinding) {
   const secret = process.env.LIBRARY_MONITOR_SECRET || process.env.STORYBLOOM_ASSET_PRINCIPAL_SECRET;
-  if (!secret || secret.length < 32) return 0;
-  const redis = libraryRedis();
-  if (!redis) return 0;
+  if (!secret || secret.length < 32) throw Error("missing collection secret");
   const digest = (value: string) => createHmac("sha256", secret).update("library-monitor:" + value).digest("hex");
   const source = digest(ip);
-  const [seconds,...alerts] = await redis.eval<(string | number)[], [number, ...string[]]>(
-    monitorScript, ["storybloom:collection:v1:{" + source + "}"],
-    [Date.now(), event.kind, digest(event.resource), event.book ? digest(event.book) : ""],
-  );
-  for (const threshold of alerts) {
+  const id = digest(event.resource);
+  const key = source + ":" + event.kind + ":" + id;
+  const now = Date.now();
+  const hit = recent.get(key);
+  if (hit && hit.until > now) return hit.denied ? Math.ceil((hit.until - now) / 1000) : 0;
+  const result = await binding.get(binding.idFromName(source)).check({
+    kind: event.kind, id, book: event.book ? digest(event.book) : undefined,
+  });
+  for (const threshold of result.alerts) {
     console.warn("[library] possible bulk collection", { threshold, source: source.slice(0, 12) });
   }
-  return Number(seconds);
+  if (event.kind !== "book") {
+    const ttl = event.kind === "image" ? 60_000 : 300_000;
+    if (recent.size >= cacheLimit) recent.delete(recent.keys().next().value!);
+    recent.set(key, { until: Math.min(now + ttl, result.validUntil), denied: result.retryAt > now });
+  }
+  return Math.max(0, Math.ceil((result.retryAt - now) / 1000));
 }
 
-export async function limitMedia(path: string, ip: string) {
+export async function limitMedia(path: string, ip: string, binding: CollectionBinding) {
   const event = mediaSignal(path);
   if (!event || !ip || ip.length > 64 || path.length > 512) return 0;
-  return count(event, ip);
+  return count(event, ip, binding);
 }
 
-export async function observeCollection(request: Request, response: Response) {
+export async function observeCollection(request: Request, response: Response, binding: CollectionBinding) {
   try {
     const event = collectionSignal(request, response);
     const ip = request.headers.get("cf-connecting-ip");
-    if (event?.kind === "book" && ip) await count(event, ip);
+    if (event?.kind === "book" && ip) await count(event, ip, binding);
   } catch {
     console.warn("[library] collection monitor unavailable");
   }

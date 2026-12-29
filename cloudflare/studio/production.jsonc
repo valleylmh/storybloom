@@ -37,6 +37,10 @@
       "!/support/*"
     ]
   },
+  "durable_objects": {
+    "bindings": [{ "name": "COLLECTION_GUARD", "class_name": "CollectionGuard" }]
+  },
+  "migrations": [{ "tag": "collection-guard-v1", "new_sqlite_classes": ["CollectionGuard"] }],
   "images": {
     "binding": "IMAGES"
   },

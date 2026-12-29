@@ -15,6 +15,10 @@
   "define":{"process.env.NODE_ENV":"'production'"},
   "assets": {"directory":"./dist","binding":"ASSETS","html_handling":"none","not_found_handling":"none","run_worker_first":true},
   "services":[{"binding":"READING","service":"storybloom-reading"}],
+  "durable_objects": {
+    "bindings": [{ "name": "COLLECTION_GUARD", "class_name": "CollectionGuard" }]
+  },
+  "migrations": [{ "tag": "collection-guard-v1", "new_sqlite_classes": ["CollectionGuard"] }],
   "images":{"binding":"IMAGES"},
   "queues":{
     "producers":[{"binding":"JOBS","queue":"sb-studio-jobs"}],

@@ -1,7 +1,8 @@
 import { WorkerEntrypoint } from "cloudflare:workers";
 import * as libraryDownload from "../../src/app/api/library/download/route";
 import { guardMedia, mediaCandidate } from "../../src/lib/library/media-protection";
-import { limitMedia, observeCollection } from "../../src/lib/library/collection-monitor";
+export { CollectionGuard } from "./collection-guard";
+import { limitMedia, observeCollection, type CollectionBinding } from "../../src/lib/library/collection-monitor";
 import { assets } from "./runtime";
 import * as character from "../../src/app/api/family/characters/[id]/generate/route";
 import * as familyVoice from "../../src/app/api/family/characters/[id]/voice/route";
@@ -26,6 +27,7 @@ import * as edit from "../../src/app/api/story-workbench/pages/[page]/route";
 import * as operation from "../../src/app/api/story-workbench/pages/[page]/[operation]/route";
 
 type Bindings = Parameters<typeof reading.fetch>[1] & {
+  COLLECTION_GUARD: CollectionBinding;
   JOBS: {send(body: string, options?:{delaySeconds:number}):Promise<void>};
   STUDIO_PREVIEW_KEY?: string;
   STUDIO_MODE: "preview" | "production";
@@ -98,14 +100,14 @@ async function dispatch(request:Request,env:Bindings) {
   return response;
 }
 // Private service binding only. No public analytics endpoint or shared credentials.
-export class LibraryMediaMonitor extends WorkerEntrypoint {
+export class LibraryMediaMonitor extends WorkerEntrypoint<Bindings> {
   async check(path: string, ip: string) {
-    return limitMedia(path, ip);
+    return limitMedia(path, ip, this.env.COLLECTION_GUARD);
   }
 
   // Existing media Workers still call observe during a rolling release.
   async observe(path: string, ip: string) {
-    await limitMedia(path, ip);
+    await limitMedia(path, ip, this.env.COLLECTION_GUARD);
   }
 }
 
@@ -115,11 +117,11 @@ export default {
     try {
       const media = mediaCandidate(request);
       if (media) {
-        const blocked = await guardMedia(() => limitMedia(media.path, media.ip));
+        const blocked = await guardMedia(() => limitMedia(media.path, media.ip, env.COLLECTION_GUARD));
         if (blocked) return blocked;
       }
       const response = await assets.run(env.ASSETS,()=>dispatch(request,env));
-      ctx?.waitUntil(observeCollection(request, response));
+      ctx?.waitUntil(observeCollection(request, response, env.COLLECTION_GUARD));
       return response;
     }
     catch(error) {
