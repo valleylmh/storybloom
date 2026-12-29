@@ -1,3 +1,6 @@
+import { WorkerEntrypoint } from "cloudflare:workers";
+import * as libraryDownload from "../../src/app/api/library/download/route";
+import { observeCollection } from "../../src/lib/library/collection-monitor";
 import { assets } from "./runtime";
 import * as character from "../../src/app/api/family/characters/[id]/generate/route";
 import * as familyVoice from "../../src/app/api/family/characters/[id]/voice/route";
@@ -32,6 +35,7 @@ const routes = new Map<string,object>([
   ["/api/audio/voice-sample",sample], ["/api/account/webp",transcode],
   ["/api/character-recognition",recognize], ["/api/story-entities",entities],
   ["/api/library/agent",bookAgent],
+  ["/api/library/download",libraryDownload],
   ["/api/library/personalization",personalization], ["/api/library/personalization/anchor",anchor],
   ["/api/story-workbench/session",session],
 ]);
@@ -65,6 +69,9 @@ async function dispatch(request:Request,env:Bindings) {
   }
   if (request.headers.has("origin") && request.headers.get("origin")!==url.origin &&
       !["GET","HEAD"].includes(request.method)) return new Response(null,{status:403});
+  if (path === "/api/library/download" && request.method !== "POST") {
+    return new Response(null, { status: 405, headers: { Allow: "POST", "Cache-Control": "no-store" } });
+  }
   const file=path.match(/^\/api\/story-assets\/([a-zA-Z0-9_-]{32})$/);
   const page=path.match(/^\/api\/story-workbench\/pages\/(\d{1,2})(?:\/(rewrite|redraw))?$/);
   const person=path.match(/^\/api\/family\/characters\/([a-f0-9-]{36})\/(generate|voice)$/i);
@@ -89,10 +96,23 @@ async function dispatch(request:Request,env:Bindings) {
   if (mod !== asset) response.headers.set("Cache-Control","private, no-store");
   return response;
 }
+// Private service binding only. No public analytics endpoint or shared credentials.
+export class LibraryMediaMonitor extends WorkerEntrypoint {
+  async observe(path: string, ip: string) {
+    if (!ip || ip.length > 64 || path.length > 512 || !/^\/library(?:-audio)?\//.test(path)) return;
+    const request = new Request("https://assets.valleylmh.vip" + path, { headers: { "cf-connecting-ip": ip } });
+    await observeCollection(request, new Response(null));
+  }
+}
+
 export default {
-  async fetch(request:Request,env:Bindings) {
+  async fetch(request:Request,env:Bindings,ctx?: { waitUntil(task: Promise<void>): void }) {
     if(!previewAllowed(request,env)) return new Response(null,{status:404,headers:{"Cache-Control":"no-store"}});
-    try { return await assets.run(env.ASSETS,()=>dispatch(request,env)); }
+    try {
+      const response = await assets.run(env.ASSETS,()=>dispatch(request,env));
+      ctx?.waitUntil(observeCollection(request, response));
+      return response;
+    }
     catch(error) {
       console.error("studio failed",error instanceof Error?error.name:"unknown");
       return Response.json({error:"暂时无法处理请求，请稍后重试"},{status:503,headers:{"Cache-Control":"no-store"}});

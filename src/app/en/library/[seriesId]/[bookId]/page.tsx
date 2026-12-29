@@ -1,3 +1,4 @@
+import { getLibraryContentId } from "@/lib/library/content-id";
 import Image from "next/image";
 import Link from "next/link";
 import { notFound } from "next/navigation";
@@ -96,6 +97,7 @@ export default async function EnglishBookPage({ params }: Props) {
       {next ? <Link href={libraryBookPath(next, "en")}>{bookEnglishTitle(next)} →</Link> : <span />}
     </nav>
     <LibraryBookTools
+      publicBookId={getLibraryContentId(book)}
       title={title}
       pages={book.pages}
       shareUrl={toAbsoluteAppUrl(libraryBookPath(book, "en"))}

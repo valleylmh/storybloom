@@ -20,6 +20,7 @@ export default function SocialShareDialog({
   previewPages,
   bilingualText,
   packing,
+  downloadError,
   onDownloadZip,
 }: {
   open: boolean;
@@ -27,6 +28,7 @@ export default function SocialShareDialog({
   previewPages: SocialSharePreviewPage[];
   bilingualText: string;
   packing: boolean;
+  downloadError?: string;
   onDownloadZip: () => void;
 }) {
   const dialogRef = useRef<HTMLDivElement>(null);
@@ -196,6 +198,7 @@ export default function SocialShareDialog({
             <pre>{bilingualText}</pre>
           </section>
         </div>
+        {downloadError && <p role="alert" className="social-share-copy-error">{downloadError}</p>}
         <div className="share-dialog-actions social-share-dialog-actions">
           <button type="button" className="secondary-btn" onClick={onClose}>
             关闭

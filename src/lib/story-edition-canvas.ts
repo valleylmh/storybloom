@@ -936,6 +936,11 @@ export async function renderAlbumPdf(book: Album, en: boolean, progress: (page: 
   return new Blob([bytes], { type: "application/pdf" });
 }
 
-export async function downloadAlbum(book: Album, en: boolean, progress: (page: number) => void) {
-  downloadBlob(await renderAlbumPdf(book, en, progress), sanitizeFileName(book.coverTitle) + ".pdf");
+export async function downloadAlbum(
+  book: Album, en: boolean, progress: (page: number) => void,
+  authorize?: (save: () => void) => Promise<void>,
+) {
+  const blob = await renderAlbumPdf(book, en, progress);
+  const save = () => downloadBlob(blob, sanitizeFileName(book.coverTitle) + ".pdf");
+  return authorize ? authorize(save) : save();
 }

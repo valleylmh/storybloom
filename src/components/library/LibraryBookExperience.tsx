@@ -196,6 +196,7 @@ export default function LibraryBookExperience({
     (pages[0]?.imageStatus === "complete" ? pages[0].imageUrl : undefined);
   const currentBookHref = currentPlaylistItem?.href ?? "";
   const albumController = useLibraryAlbumControls({
+    publicBookId: contentType === "library" ? contentId : undefined,
     title,
     seriesTitle,
     byline: isEn && englishSeriesTitle ? `StoryBloom · ${englishSeriesTitle}` : byline,

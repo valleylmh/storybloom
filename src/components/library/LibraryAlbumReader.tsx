@@ -1,5 +1,7 @@
 "use client";
 
+import { saveLibraryDownload } from "@/lib/library/download-client";
+import { useAuth } from "@/hooks/useAuth";
 import { useLocale } from "@/components/i18n/LocaleProvider";
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -61,6 +63,7 @@ function formatLanguagePages(
 }
 
 export function useLibraryAlbumControls({
+  publicBookId,
   title,
   seriesTitle,
   byline,
@@ -69,6 +72,7 @@ export function useLibraryAlbumControls({
   pages,
   languageMode,
 }: {
+  publicBookId?: string;
   title: string;
   seriesTitle?: string;
   byline?: string;
@@ -78,6 +82,7 @@ export function useLibraryAlbumControls({
   pages: StoryPage[];
   languageMode: BrowserNarrationMode;
 }): LibraryAlbumController {
+  const { session } = useAuth();
   const totalPages = pages.length;
   const en = languageMode === "en";
   const [theme, setTheme] = useState<PaperTheme>(() =>
@@ -132,7 +137,9 @@ export function useLibraryAlbumControls({
     if (pdfPage !== null || !allImagesReady) return;
     setPdfError(null);
     setPdfPage(1);
-    void downloadAlbum(album, en, setPdfPage)
+    void downloadAlbum(album, en, setPdfPage, publicBookId
+      ? save => saveLibraryDownload(publicBookId, "pdf", session?.access_token, en, save)
+      : undefined)
       .catch((error: unknown) => {
         setPdfError(
           error instanceof Error
@@ -143,7 +150,7 @@ export function useLibraryAlbumControls({
       .finally(() => {
         setPdfPage(null);
       });
-  }, [album, allImagesReady, en, pdfPage]);
+  }, [album, allImagesReady, en, pdfPage, publicBookId, session?.access_token]);
 
   const [playback] = useState(createAlbumPlayback);
   const settings = useMemo<LibraryAlbumSettings>(

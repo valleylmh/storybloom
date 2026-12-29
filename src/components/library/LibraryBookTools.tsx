@@ -1,5 +1,7 @@
 "use client";
 
+import { saveLibraryDownload } from "@/lib/library/download-client";
+import { useAuth } from "@/hooks/useAuth";
 import { useLocale } from "@/components/i18n/LocaleProvider";
 
 import { useEffect, useMemo, useRef, useState } from "react";
@@ -67,6 +69,7 @@ async function copyText(text: string) {
 }
 
 export default function LibraryBookTools({
+  publicBookId,
   title: originalTitle,
   englishTitle,
   pages,
@@ -76,6 +79,7 @@ export default function LibraryBookTools({
   onOpenWorkbench,
   en: english,
 }: {
+  publicBookId?: string;
   title: string;
   englishTitle?: string;
   pages: StoryPage[];
@@ -85,6 +89,7 @@ export default function LibraryBookTools({
   onOpenWorkbench?: () => void;
   en?: boolean;
 }) {
+  const { session } = useAuth();
   const { isEn } = useLocale();
   const en = english ?? isEn;
   const title = en && englishTitle || originalTitle;
@@ -196,14 +201,25 @@ export default function LibraryBookTools({
     }
   }
 
-  function handleDownloadLongImage() {
-    if (!longImageUrl) return;
-    const link = document.createElement("a");
-    link.href = longImageUrl;
-    link.download = `storybloom-${sanitizeFileName(title)}-share.png`;
-    document.body.appendChild(link);
-    link.click();
-    link.remove();
+  async function handleDownloadLongImage() {
+    if (!longImageUrl || longImageStatus !== "idle") return;
+    setLongImageStatus("rendering");
+    setShareMessage("");
+    try {
+      await saveLibraryDownload(publicBookId, "png", session?.access_token, en, () => {
+        const link = document.createElement("a");
+        link.href = longImageUrl;
+        link.download = `storybloom-${sanitizeFileName(title)}-share.png`;
+        document.body.appendChild(link);
+        link.click();
+        link.remove();
+      });
+    } catch (error) {
+      setShareStatus("error");
+      setShareMessage(error instanceof Error ? error.message : t("下载失败", "Download failed"));
+    } finally {
+      setLongImageStatus("idle");
+    }
   }
 
   async function getOrCreateSocialShareFiles() {
@@ -273,13 +289,15 @@ export default function LibraryBookTools({
   }
 
   async function handleDownloadSocialPack() {
+    setShareMessage("");
     setSocialShareStatus("packing");
     try {
       const files = await getOrCreateSocialShareFiles();
       const zip = await createZipBlob(
         files.map((file) => ({ name: file.name, data: file })),
       );
-      downloadBlob(zip, `storybloom-${sanitizeFileName(title)}-social.zip`);
+      await saveLibraryDownload(publicBookId, "zip", session?.access_token, en, () =>
+        downloadBlob(zip, `storybloom-${sanitizeFileName(title)}-social.zip`));
     } catch (error) {
       setShareStatus("error");
       setShareMessage(
@@ -310,6 +328,10 @@ export default function LibraryBookTools({
               "Create a 3D flipbook video, or export share images, page packs, and links.",
             )}
           </p>
+          {publicBookId && <small>{t(
+            "PDF、ZIP 和长图合计每 5 小时可下载 5 本新书，每天 10 本（北京时间）。当天重复下载不扣额度。",
+            "PDF, ZIP and PNG share a limit of 5 books per 5 hours and 10 per day (UTC+8). Same-day repeats are free.",
+          )}</small>}
         </div>
 
         <div className="library-book-tools-icons" role="group" aria-label={t("视频与分享操作", "Video and share actions")}>
@@ -498,6 +520,7 @@ export default function LibraryBookTools({
                 alt={t(`《${title}》分享长图`, `Share image for ${title}`)}
               />
             </div>
+            {shareStatus === "error" && shareMessage && <p role="alert">{shareMessage}</p>}
             <div className="share-dialog-actions">
               <button
                 type="button"
@@ -509,6 +532,7 @@ export default function LibraryBookTools({
               <button
                 type="button"
                 className="cta-btn"
+                disabled={busy}
                 onClick={handleDownloadLongImage}
               >
                 {t("下载 PNG", "Download PNG")}
@@ -524,6 +548,7 @@ export default function LibraryBookTools({
         previewPages={socialSharePreviewPages}
         bilingualText={bilingualText}
         packing={socialShareStatus === "packing"}
+        downloadError={shareStatus === "error" ? shareMessage : ""}
         onDownloadZip={handleDownloadSocialPack}
       />
     </section>
