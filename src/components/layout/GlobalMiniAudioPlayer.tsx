@@ -76,6 +76,7 @@ export default function GlobalMiniAudioPlayer() {
       previousPhaseRef.current = next.phase;
       setPlayerState(next);
     };
+    seriesAudioPlayer.hydratePersistedSession();
     apply(seriesAudioPlayer.getState());
     return seriesAudioPlayer.subscribe(apply);
   }, []);
@@ -173,6 +174,25 @@ export default function GlobalMiniAudioPlayer() {
   const progressPercent = Math.round(progressRatio * 100);
   const hasPlaylist = playerState.playlist.length > 0;
 
+  const navigateToPlayCurrent = () => {
+    if (!targetHref) return;
+    if (playerState.bookId) {
+      try {
+        sessionStorage.setItem(
+          "storybloom.next-book",
+          JSON.stringify({
+            id: playerState.bookId,
+            language: playerState.languageMode,
+            at: Date.now(),
+          }),
+        );
+      } catch {
+        // Optional handoff storage.
+      }
+    }
+    router.push(targetHref);
+  };
+
   const handlePrimaryClick = () => {
     if (isLoading) return;
     if (isPlaying) {
@@ -180,10 +200,15 @@ export default function GlobalMiniAudioPlayer() {
       return;
     }
     if (playerState.phase === "paused") {
-      void seriesAudioPlayer.resume();
+      void seriesAudioPlayer.resume().then((started) => {
+        if (!started) navigateToPlayCurrent();
+      });
       return;
     }
-    seriesAudioPlayer.replayCurrentBook(0, 0);
+    const replayed = seriesAudioPlayer.replayCurrentBook(0, 0);
+    if (!replayed) {
+      navigateToPlayCurrent();
+    }
   };
 
   const handleNextClick = () => {

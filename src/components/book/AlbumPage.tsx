@@ -8,7 +8,7 @@ import {
   bilingualPairs, getAlbumImage, isPanorama, openingFor, moveCaption, paperThemes,
   type Album, type CaptionPoint, type CopyLanguage,
 } from "@/lib/story-edition";
-import { spreadArtFrame, constrainCaption, drawOpening, EditionFontError, overlaps, type CaptionBox } from "@/lib/story-edition-canvas";
+import { spreadArtFrame, constrainCaption, drawOpening, drawReadingSweep, EditionFontError, overlaps, type CaptionBox, type DrawnTextLine } from "@/lib/story-edition-canvas";
 import type { AlbumPlayback } from "@/lib/reader/album-playback";
 import styles from "./StoryWorkbench.module.css";
 
@@ -20,12 +20,21 @@ type Drag = {
   scale: number;
   point: CaptionPoint;
 };
+export type AlbumReadingSweep = {
+  page: number;
+  mode: "zh" | "en" | "zh-en";
+  playing: boolean;
+  positionMs: number;
+  durationMs: number;
+};
+
 type Props = {
   book: Album;
   n: number;
   en: boolean;
   animate?: boolean;
   playback?: AlbumPlayback;
+  readingSweep?: AlbumReadingSweep | null;
   zoomed?: boolean;
   onMove?: (page: number, lang: CaptionBox["language"], point: CaptionPoint) => void;
   onPick?: (page: number, lang: CopyLanguage) => void;
@@ -71,13 +80,16 @@ function centerOf(box: CaptionBox) {
   return { x: (box.x + box.w/2) / box.pageWidth, y: (box.y + box.h/2) / 1000 };
 }
 
-export function AlbumPage({ book, n, en, playback, animate = false, zoomed = false, onMove, onPick, selectedLanguage, onFocusPage }: Props) {
+export function AlbumPage({ book, n, en, playback, readingSweep = null, animate = false, zoomed = false, onMove, onPick, selectedLanguage, onFocusPage }: Props) {
   const last = useRef<Sheet>();
+  const textLinesRef = useRef<DrawnTextLine[]>([]);
+  const sweepPaintedRef = useRef(false);
   const canvas = useRef<HTMLCanvasElement>(null);
   const [problem, setProblem] = useState<{ message: string; retryable: boolean } | null>(null);
   const [retry, setRetry] = useState(0);
   const [loading, setLoading] = useState(false);
   const [turning, setTurning] = useState(false);
+  const [sheetVersion, setSheetVersion] = useState(0);
   const [boxes, setBoxes] = useState<CaptionBox[]>([]);
   // Zoom into the printed text of the selected leaf, including custom caption positions.
   const textCenters = useRef(new Map<number, number>());
@@ -161,12 +173,14 @@ export function AlbumPage({ book, n, en, playback, animate = false, zoomed = fal
         centers.set(leaf, (x0 + (left + right) / 2) / width);
       }
       textCenters.current = centers;
+      textLinesRef.current = result.textLines;
       setBoxes(result.boxes);
       if (!animate || !previous || previous.n === first || window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
         if (animate) drawTurn(ctx,next,next,1);
         else ctx.drawImage(buffer,0,0);
         target.dataset.turn = "rest";
         setTurning(false);
+        setSheetVersion(v => v + 1);
         playback?.showing(group);
       } else {
         const start = performance.now();
@@ -179,7 +193,7 @@ export function AlbumPage({ book, n, en, playback, animate = false, zoomed = fal
           const progress = Math.min(1, Math.max(0, (time-start)/duration));
           drawTurn(ctx,previous,next,progress);
           if (progress < 1) frame = requestAnimationFrame(tick);
-          else { target.dataset.turn = "rest"; setTurning(false); playback?.showing(group); }
+          else { target.dataset.turn = "rest"; setTurning(false); setSheetVersion(v => v + 1); playback?.showing(group); }
         };
         frame = requestAnimationFrame(tick);
       }
@@ -206,6 +220,63 @@ export function AlbumPage({ book, n, en, playback, animate = false, zoomed = fal
     return () => { ignore = true; window.clearTimeout(timer); cancelAnimationFrame(frame); };
   }, [first,second,en,animate,book.coverTitle,book.edition,a?.zhText,a?.enText,b?.zhText,b?.enText,
     src,src2,left,right,retry,draft,width,height,x0,playback,totalPages,backCover]);
+
+  useEffect(() => {
+    if (turning || sheetVersion === 0) return;
+    const sheet = last.current;
+    const target = canvas.current;
+    if (!sheet || !target) return;
+    const ctx = target.getContext("2d");
+    if (!ctx) return;
+
+    const paintResting = (progress: number | null) => {
+      if (animate) drawTurn(ctx, sheet, sheet, 1);
+      else ctx.drawImage(sheet.canvas, 0, 0);
+      if (progress !== null && progress > 0 && readingSweep && textLinesRef.current.length > 0) {
+        const offsetX = animate ? (width - sheet.canvas.width) / 2 : 0;
+        const offsetY = animate ? (height - 1000) / 2 : 0;
+        ctx.save();
+        ctx.translate(offsetX, offsetY);
+        drawReadingSweep(ctx, textLinesRef.current, readingSweep.page, progress, readingSweep.mode);
+        ctx.restore();
+        sweepPaintedRef.current = true;
+      } else {
+        sweepPaintedRef.current = false;
+      }
+    };
+
+    if (!readingSweep) {
+      if (sweepPaintedRef.current) paintResting(null);
+      return;
+    }
+
+    if (readingSweep.durationMs <= 0) {
+      paintResting(1);
+      return;
+    }
+
+    const baseProgress = Math.min(1, Math.max(0, readingSweep.positionMs / readingSweep.durationMs));
+    if (!readingSweep.playing || window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
+      paintResting(baseProgress);
+      return;
+    }
+
+    let rafId = 0;
+    const startedAt = performance.now();
+    const tick = (now: number) => {
+      const estimatedMs = Math.min(
+        readingSweep.durationMs,
+        Math.max(0, readingSweep.positionMs + (now - startedAt)),
+      );
+      const progress = Math.min(1, Math.max(0, estimatedMs / readingSweep.durationMs));
+      paintResting(progress);
+      if (progress < 1) {
+        rafId = requestAnimationFrame(tick);
+      }
+    };
+    rafId = requestAnimationFrame(tick);
+    return () => cancelAnimationFrame(rafId);
+  }, [animate, height, readingSweep, sheetVersion, turning, width]);
 
   function startDrag(event: PointerEvent<HTMLButtonElement>, box: CaptionBox) {
     if (!event.isPrimary || event.button !== 0 || turning || !canvas.current) return;

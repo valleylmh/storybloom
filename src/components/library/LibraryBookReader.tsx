@@ -512,6 +512,7 @@ export default function LibraryBookReader({
           pageIndex={pageIndex}
           languageMode={languageMode}
           playbackActive={playbackActive}
+          narrationHighlight={narrationHighlight}
           playbackPositionMs={playbackPositionMs}
           playbackDurationMs={playbackDurationMs}
           albumController={albumController}

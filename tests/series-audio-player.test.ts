@@ -16,6 +16,7 @@ import {
 } from "@/lib/reader/next-book-bundle";
 import {
   SeriesAudioPlayer,
+  STORYBLOOM_MINI_PLAYER_STORAGE_KEY,
   shouldShowMiniAudioPlayer,
 } from "@/lib/reader/series-audio-player";
 import type { MediaSessionHandlers } from "@/lib/reader/shared-audio-element";
@@ -790,5 +791,104 @@ describe("MP3 concatenation and next-book local blob preloading", () => {
       expect(prepared.asset.pageStarts[0]).toBeCloseTo(prepared.introDurationSec, 3);
       expect(getPreparedNextBookAudio(book)).toBe(prepared);
     }
+  });
+});
+
+describe("SeriesAudioPlayer persistence across reloads", () => {
+  it("persists the last played book, hydrates on reload for the homepage mini player, resumes playback, and clears on stop", async () => {
+    const store = new Map<string, string>();
+    const memoryStorage = {
+      getItem: (key: string) => store.get(key) ?? null,
+      setItem: (key: string, value: string) => {
+        store.set(key, value);
+      },
+      removeItem: (key: string) => {
+        store.delete(key);
+      },
+    } as unknown as Storage;
+
+    const book1 = createBook("chengyu/book-1", "第一本", "/audio/1.mp3");
+    const book2 = createBook("chengyu/book-2", "第二本", "/audio/2.mp3");
+    const book3 = createBook("chengyu/book-3", "第三本", "/audio/3.mp3");
+    const playlist = [book1, book2, book3];
+
+    const audio1 = createFakeAudio();
+    const player1 = new SeriesAudioPlayer({
+      getAudio: () => audio1 as unknown as HTMLAudioElement,
+      getStorage: () => memoryStorage,
+      isDocumentHidden: () => false,
+      getReadyAnnouncementUrl: () => null,
+      prefetchAnnouncement: async () => null,
+      invalidateAnnouncement: () => undefined,
+      getPreparedNextBook: () => null,
+      prefetchNextBookBundle: async () => null,
+      markPreparedBundleActive: () => undefined,
+      updateMediaSession: () => undefined,
+      updateMediaSessionPosition: () => undefined,
+      clearMediaSession: () => undefined,
+      getProgress: async () => null,
+      saveProgress: async () => undefined,
+    });
+
+    player1.startBook({
+      book: book2,
+      playlist,
+      seriesTitle: "成语故事",
+      mode: "zh",
+      pageIndex: 1,
+      resumeFromMs: 1200,
+      autoAdvance: true,
+      continuousPlayback: true,
+      preferCloudTts: true,
+    });
+    audio1.onloadedmetadata?.();
+    audio1.onplay?.();
+
+    expect(store.has(STORYBLOOM_MINI_PLAYER_STORAGE_KEY)).toBe(true);
+
+    // Simulate a fresh page load (new SeriesAudioPlayer instance with empty audio element).
+    const audio2 = createFakeAudio();
+    const player2 = new SeriesAudioPlayer({
+      getAudio: () => audio2 as unknown as HTMLAudioElement,
+      getStorage: () => memoryStorage,
+      isDocumentHidden: () => false,
+      getReadyAnnouncementUrl: () => null,
+      prefetchAnnouncement: async () => null,
+      invalidateAnnouncement: () => undefined,
+      getPreparedNextBook: () => null,
+      prefetchNextBookBundle: async () => null,
+      markPreparedBundleActive: () => undefined,
+      updateMediaSession: () => undefined,
+      updateMediaSessionPosition: () => undefined,
+      clearMediaSession: () => undefined,
+      getProgress: async () => null,
+      saveProgress: async () => undefined,
+    });
+
+    expect(player2.hydratePersistedSession()).toBe(true);
+    const hydrated = player2.getState();
+    expect(hydrated.phase).toBe("paused");
+    expect(hydrated.bookId).toBe("chengyu/book-2");
+    expect(hydrated.pageIndex).toBe(1);
+    expect(hydrated.hasPreviousBook).toBe(true);
+    expect(hydrated.hasNextBook).toBe(true);
+    expect(shouldShowMiniAudioPlayer(hydrated, "/")).toBe(true);
+    expect(shouldShowMiniAudioPlayer(hydrated, "/library/chengyu/book-2")).toBe(false);
+
+    // Clicking Play on the restored mini player starts playback immediately.
+    const resumed = await player2.resume();
+    expect(resumed).toBe(true);
+    expect(audio2.src).toBe("/audio/2.mp3");
+
+    // Explicit stop removes persisted session so future reloads stay idle.
+    player2.stop();
+    expect(store.has(STORYBLOOM_MINI_PLAYER_STORAGE_KEY)).toBe(false);
+
+    const player3 = new SeriesAudioPlayer({
+      getAudio: () => createFakeAudio() as unknown as HTMLAudioElement,
+      getStorage: () => memoryStorage,
+    });
+    expect(player3.hydratePersistedSession()).toBe(false);
+    expect(player3.getState().phase).toBe("idle");
   });
 });

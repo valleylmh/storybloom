@@ -109,8 +109,58 @@ export type SeriesPlayerState = {
   error: PlaybackError | null;
 };
 
+export const STORYBLOOM_MINI_PLAYER_STORAGE_KEY = "storybloom.mini-player.v1";
+const MINI_PLAYER_PERSIST_TTL_MS = 30 * 24 * 60 * 60 * 1000;
+const MINI_PLAYER_PERSIST_THROTTLE_MS = 2000;
+
+type PersistedMiniPlayerSession = {
+  version: 1;
+  updatedAt: number;
+  book: SeriesPlaylistItem;
+  playlist: SeriesPlaylistItem[];
+  seriesTitle?: string;
+  languageMode: BrowserNarrationMode;
+  pageIndex: number;
+  totalPages: number;
+  positionMs: number;
+  durationMs: number;
+  bookProgressRatio: number;
+  autoAdvance: boolean;
+  continuousPlayback: boolean;
+};
+
+function sanitizePlaylistItemForStorage(
+  item: SeriesPlaylistItem,
+): SeriesPlaylistItem {
+  const cover =
+    item.cover && !item.cover.startsWith("data:") ? item.cover : undefined;
+  return {
+    id: item.id,
+    title: item.title,
+    ...(item.englishTitle ? { englishTitle: item.englishTitle } : {}),
+    ...(item.announcements ? { announcements: item.announcements } : {}),
+    href: item.href,
+    ...(cover ? { cover } : {}),
+    ...(item.chineseAudio ? { chineseAudio: item.chineseAudio } : {}),
+    ...(item.englishAudio ? { englishAudio: item.englishAudio } : {}),
+    ...(item.bilingualAudio ? { bilingualAudio: item.bilingualAudio } : {}),
+    ...(item.storyKey ? { storyKey: item.storyKey } : {}),
+    ...(item.contentType ? { contentType: item.contentType } : {}),
+  };
+}
+
+function getDefaultStorage(): Storage | null {
+  if (typeof window === "undefined") return null;
+  try {
+    return window.localStorage;
+  } catch {
+    return null;
+  }
+}
+
 export type SeriesAudioPlayerDeps = {
   getAudio: () => HTMLAudioElement | null;
+  getStorage: () => Storage | null;
   isDocumentHidden: () => boolean;
   getReadyAnnouncementUrl: typeof getReadyAnnouncementUrl;
   prefetchAnnouncement: (
@@ -169,6 +219,7 @@ const INITIAL_STATE: SeriesPlayerState = {
 
 const DEFAULT_DEPS: SeriesAudioPlayerDeps = {
   getAudio: getSharedAudioElement,
+  getStorage: getDefaultStorage,
   isDocumentHidden: () =>
     typeof document !== "undefined" && document.visibilityState === "hidden",
   getReadyAnnouncementUrl,
@@ -241,6 +292,9 @@ export class SeriesAudioPlayer {
   private lastSavedPageByBook = new Map<string, string>();
   private lastPerPageSecond = -1;
   private perPageAudioDirty = false;
+  private hydratedFromStorage = false;
+  private lastPersistedKey = "";
+  private lastPersistedAt = 0;
 
   constructor(deps: Partial<SeriesAudioPlayerDeps> = {}) {
     this.deps = { ...DEFAULT_DEPS, ...deps };
@@ -287,7 +341,175 @@ export class SeriesAudioPlayer {
     };
   }
 
-  private emit() {
+  hydratePersistedSession(): boolean {
+    if (this.hydratedFromStorage || this.state.phase !== "idle") {
+      return false;
+    }
+    this.hydratedFromStorage = true;
+    const storage = this.deps.getStorage();
+    if (!storage) return false;
+    let raw: string | null = null;
+    try {
+      raw = storage.getItem(STORYBLOOM_MINI_PLAYER_STORAGE_KEY);
+    } catch {
+      return false;
+    }
+    if (!raw) return false;
+    try {
+      const parsed = JSON.parse(raw) as Partial<PersistedMiniPlayerSession>;
+      if (
+        !parsed ||
+        parsed.version !== 1 ||
+        !parsed.book ||
+        typeof parsed.book.id !== "string" ||
+        !parsed.book.id ||
+        typeof parsed.book.title !== "string" ||
+        !parsed.book.title ||
+        typeof parsed.book.href !== "string" ||
+        !parsed.book.href
+      ) {
+        return false;
+      }
+      const updatedAt = typeof parsed.updatedAt === "number" ? parsed.updatedAt : 0;
+      if (!updatedAt || Date.now() - updatedAt > MINI_PLAYER_PERSIST_TTL_MS) {
+        this.clearPersistedSession();
+        return false;
+      }
+      const languageMode: BrowserNarrationMode =
+        parsed.languageMode === "en" || parsed.languageMode === "zh-en"
+          ? parsed.languageMode
+          : "zh";
+      const book = sanitizePlaylistItemForStorage(parsed.book);
+      const playlist = Array.isArray(parsed.playlist)
+        ? parsed.playlist
+            .filter(
+              (item): item is SeriesPlaylistItem =>
+                Boolean(item && typeof item.id === "string" && typeof item.title === "string" && typeof item.href === "string"),
+            )
+            .map(sanitizePlaylistItemForStorage)
+        : [book];
+      const totalPages =
+        typeof parsed.totalPages === "number" && parsed.totalPages >= 0
+          ? Math.floor(parsed.totalPages)
+          : 0;
+      const pageIndex =
+        typeof parsed.pageIndex === "number" && parsed.pageIndex >= 0
+          ? totalPages > 0
+            ? Math.min(totalPages - 1, Math.floor(parsed.pageIndex))
+            : Math.floor(parsed.pageIndex)
+          : 0;
+      const positionMs =
+        typeof parsed.positionMs === "number" && parsed.positionMs >= 0
+          ? parsed.positionMs
+          : 0;
+      const durationMs =
+        typeof parsed.durationMs === "number" && parsed.durationMs >= 0
+          ? parsed.durationMs
+          : 0;
+      const bookProgressRatio = clampRatio(
+        typeof parsed.bookProgressRatio === "number"
+          ? parsed.bookProgressRatio
+          : totalPages > 0
+            ? pageIndex / totalPages
+            : 0,
+      );
+
+      this.currentBookItem = book;
+      this.playlist = playlist.length > 0 ? playlist : [book];
+      this.activePages = null;
+      this.activeStoryKey = book.storyKey || "";
+      this.state = {
+        ...INITIAL_STATE,
+        bookId: book.id,
+        bookTitle: book.title,
+        bookHref: book.href,
+        bookCover: book.cover,
+        seriesTitle:
+          typeof parsed.seriesTitle === "string" ? parsed.seriesTitle : undefined,
+        languageMode,
+        pageIndex,
+        totalPages,
+        positionMs,
+        durationMs,
+        bookProgressRatio,
+        playlist: [...this.playlist],
+        phase: "paused",
+        autoAdvance: parsed.autoAdvance !== false,
+        continuousPlayback: parsed.continuousPlayback !== false,
+      };
+      this.refreshAdjacentFlags(book.id);
+      this.lastPersistedKey = `${book.id}|paused|${pageIndex}|${languageMode}|${this.state.continuousPlayback ? 1 : 0}`;
+      this.lastPersistedAt = Date.now();
+      this.emit(false);
+      return true;
+    } catch {
+      return false;
+    }
+  }
+
+  private persistSessionSnapshot() {
+    if (
+      this.state.phase === "idle" ||
+      this.state.phase === "error" ||
+      this.state.handoffOnly ||
+      !this.currentBookItem ||
+      !this.state.bookId ||
+      !this.state.bookHref
+    ) {
+      return;
+    }
+    const storage = this.deps.getStorage();
+    if (!storage) return;
+    const key = `${this.state.bookId}|${this.state.phase}|${this.state.pageIndex}|${this.state.languageMode}|${this.state.continuousPlayback ? 1 : 0}`;
+    const now = Date.now();
+    if (
+      key === this.lastPersistedKey &&
+      now - this.lastPersistedAt < MINI_PLAYER_PERSIST_THROTTLE_MS
+    ) {
+      return;
+    }
+    const payload: PersistedMiniPlayerSession = {
+      version: 1,
+      updatedAt: now,
+      book: sanitizePlaylistItemForStorage(this.currentBookItem),
+      playlist: (this.playlist.length ? this.playlist : [this.currentBookItem]).map(
+        sanitizePlaylistItemForStorage,
+      ),
+      ...(this.state.seriesTitle ? { seriesTitle: this.state.seriesTitle } : {}),
+      languageMode: this.state.languageMode,
+      pageIndex: this.state.pageIndex,
+      totalPages: this.state.totalPages,
+      positionMs: this.state.positionMs,
+      durationMs: this.state.durationMs,
+      bookProgressRatio: this.state.bookProgressRatio,
+      autoAdvance: this.state.autoAdvance,
+      continuousPlayback: this.state.continuousPlayback,
+    };
+    try {
+      storage.setItem(STORYBLOOM_MINI_PLAYER_STORAGE_KEY, JSON.stringify(payload));
+      this.lastPersistedKey = key;
+      this.lastPersistedAt = now;
+    } catch {
+      // Ignore storage quota or private-mode errors.
+    }
+  }
+
+  private clearPersistedSession() {
+    this.lastPersistedKey = "";
+    this.lastPersistedAt = 0;
+    const storage = this.deps.getStorage();
+    if (!storage) return;
+    try {
+      storage.removeItem(STORYBLOOM_MINI_PLAYER_STORAGE_KEY);
+    } catch {
+      // Optional storage.
+    }
+  }
+
+  private emit(shouldPersist = true) {
+    if (shouldPersist) {
+      this.persistSessionSnapshot();
+    }
     const snapshot = this.getState();
     this.listeners.forEach((listener) => listener(snapshot));
   }
@@ -1862,20 +2084,20 @@ export class SeriesAudioPlayer {
     }
   }
 
-  async resume() {
-    if (this.state.phase !== "paused") return;
+  async resume(): Promise<boolean> {
+    if (this.state.phase !== "paused") return false;
     this.deps.sleepTimer.clearTriggeredNotice();
     const audio = this.deps.getAudio();
     if (!audio?.src || this.perPageAudioDirty) {
       this.perPageAudioDirty = false;
-      this.replayCurrentBook(this.state.pageIndex, this.state.positionMs);
-      return;
+      return this.replayCurrentBook(this.state.pageIndex, this.state.positionMs);
     }
     if (!this.resumingAnnouncement) {
       this.prefetchUpcomingAnnouncement();
     }
     try {
       await audio.play();
+      return true;
     } catch {
       this.state.phase = "error";
       this.state.error = {
@@ -1884,6 +2106,7 @@ export class SeriesAudioPlayer {
         retryable: true,
       };
       this.emit();
+      return false;
     }
   }
 
@@ -2026,7 +2249,8 @@ export class SeriesAudioPlayer {
       autoAdvance: this.state.autoAdvance,
     };
     this.deps.clearMediaSession();
-    this.emit();
+    this.clearPersistedSession();
+    this.emit(false);
   }
 
   private prefetchUpcomingAnnouncement() {

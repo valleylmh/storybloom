@@ -186,6 +186,7 @@ export default function LibraryAlbumReader({
   pageIndex,
   languageMode,
   playbackActive = false,
+  narrationHighlight = null,
   playbackPositionMs = 0,
   playbackDurationMs = 0,
   albumController,
@@ -201,6 +202,7 @@ export default function LibraryAlbumReader({
   pageIndex: number;
   languageMode: BrowserNarrationMode;
   playbackActive?: boolean;
+  narrationHighlight?: BrowserNarrationMode | null;
   playbackPositionMs?: number;
   playbackDurationMs?: number;
   albumController?: LibraryAlbumController;
@@ -324,6 +326,28 @@ export default function LibraryAlbumReader({
       ? pages[album.edition.cover - 1]?.imageUrl
       : pages[0]?.imageUrl;
 
+  const readingSweep = useMemo(() => {
+    if (isBoard) return null;
+    if (!narrationHighlight && !(playbackActive && playbackDurationMs > 0)) {
+      return null;
+    }
+    return {
+      page: shown,
+      mode: narrationHighlight ?? languageMode,
+      playing: playbackActive,
+      positionMs: playbackPositionMs,
+      durationMs: playbackDurationMs,
+    };
+  }, [
+    isBoard,
+    languageMode,
+    narrationHighlight,
+    playbackActive,
+    playbackDurationMs,
+    playbackPositionMs,
+    shown,
+  ]);
+
   return (
     <div className={styles.albumShell} aria-label={t("精装阅读视图", "Album view")}>
       <div className={styles.stageWrap}>
@@ -372,6 +396,7 @@ export default function LibraryAlbumReader({
             <AlbumPage
               key={`album-${title}`}
               playback={activeController.settings.playback}
+              readingSweep={readingSweep}
               book={album}
               n={shown}
               en={en}
