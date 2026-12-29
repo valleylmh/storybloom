@@ -57,6 +57,12 @@ describe("family story reader product boundaries", () => {
     expect(bookPreviewSource).toContain('preferCloudTts={true}');
   });
 
+  it("keeps cloud page narration available on Workers even without a whole-book track", () => {
+    expect(libraryBookExperienceSource).toContain("preferCloudTts={preferCloudTts}");
+    expect(narrationToolbarSource).toContain("if (wholeBookAudio && !voiceConfig)");
+    expect(narrationToolbarSource).toContain("seriesAudioPlayer.startPerPageBook(");
+  });
+
   it("merges standard playback and reading mode into one compact toolbar", () => {
     expect(libraryBookExperienceSource).toContain(
       "compactControls={!bedtimeMode}",

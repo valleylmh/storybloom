@@ -855,9 +855,7 @@ export default function LibraryBookExperience({
             autoAdvance={autoAdvance}
             initialPositionMs={initialPositionMs}
             resumeLabel={resumeLabel}
-            preferCloudTts={contentType === "library" && process.env.NEXT_PUBLIC_STUDIO_WORKER === "1"
-              ? Boolean(languageMode === "zh" ? chineseAudio : languageMode === "en" ? englishAudio : bilingualAudio)
-              : preferCloudTts}
+            preferCloudTts={preferCloudTts}
             onPageIndexChange={handlePageIndexChange}
             onLanguageModeChange={handleLanguageModeChange}
             onAutoAdvanceChange={handleAutoAdvanceChange}
