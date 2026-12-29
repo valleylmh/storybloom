@@ -11,6 +11,7 @@ import {
   nextSeriesBook,
   parseContinuousPlaybackPreference,
   parsePlaybackHandoff,
+  previousSeriesBook,
   type SeriesPlaylistItem,
 } from "@/lib/reader/continuous-playback";
 import { getReadyAnnouncementUrl } from "@/lib/reader/next-book-announcement";
@@ -719,6 +720,38 @@ export default function LibraryBookExperience({
     setBedtimeMode(true);
   }, [handleAutoAdvanceChange]);
 
+  const previousPlaylistItem = previousSeriesBook(playlist, contentId);
+  const followingPlaylistItem = nextSeriesBook(playlist, contentId);
+
+  const handleSwitchAdjacentBook = useCallback(
+    (delta: -1 | 1) => {
+      const target =
+        delta < 0
+          ? previousSeriesBook(playlist, contentId)
+          : nextSeriesBook(playlist, contentId);
+      if (!target) return;
+      const shouldContinuePlaying =
+        playbackStatus === "playing" || playbackStatus === "loading";
+      if (shouldContinuePlaying) {
+        const snapshot = seriesAudioPlayer.getState();
+        if (
+          snapshot.bookId === contentId &&
+          !snapshot.handoffOnly &&
+          seriesAudioPlayer.skipToAdjacentBook(delta)
+        ) {
+          return;
+        }
+        navigateWithHandoff(target);
+        return;
+      }
+      setPendingUpcoming(null);
+      if (navigatedBookIdRef.current === target.id) return;
+      navigatedBookIdRef.current = target.id;
+      router.push(target.href);
+    },
+    [contentId, navigateWithHandoff, playbackStatus, playlist, router],
+  );
+
   return (
     <section
       className={`library-book-experience ${
@@ -815,6 +848,9 @@ export default function LibraryBookExperience({
             onReaderModeChange={setReaderMode}
             onEnterBedtimeMode={enterBedtimeMode}
             onBookFinished={handleBookFinished}
+            canSwitchPreviousBook={Boolean(previousPlaylistItem)}
+            canSwitchFollowingBook={Boolean(followingPlaylistItem)}
+            onSwitchAdjacentBook={playlist.length > 1 ? handleSwitchAdjacentBook : undefined}
           />
         </section>
 

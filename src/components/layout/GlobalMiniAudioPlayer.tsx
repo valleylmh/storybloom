@@ -96,7 +96,7 @@ export default function GlobalMiniAudioPlayer() {
     window.addEventListener("keydown", handleKeyDown);
     const scrollTimer = playlistOpen
       ? window.setTimeout(() => {
-          activeItemRef.current?.scrollIntoView?.({ block: "nearest" });
+          activeItemRef.current?.scrollIntoView?.({ block: "center" });
         }, 0)
       : null;
     return () => {
@@ -231,13 +231,9 @@ export default function GlobalMiniAudioPlayer() {
     setSleepTimerOpen(false);
   };
 
-  const canGoNext =
-    isAnnouncing ||
-    (playerState.hasNextBook && playerState.languageMode === "zh");
-  const canGoPrev =
-    !isAnnouncing &&
-    playerState.hasPreviousBook &&
-    playerState.languageMode === "zh";
+  const canGoNext = isAnnouncing || playerState.hasNextBook;
+  const canGoPrev = !isAnnouncing && playerState.hasPreviousBook;
+  const showAdjacentControls = hasPlaylist && playerState.playlist.length > 1;
 
   const primaryLabel = isLoading
     ? t("正在准备音频", "Preparing audio")
@@ -448,6 +444,21 @@ export default function GlobalMiniAudioPlayer() {
               <div className={styles.sheetHeaderActions}>
                 <button
                   type="button"
+                  className={`${styles.sheetTimerBtn} ${
+                    sleepTimerActive ? styles.sheetTimerBtnActive : ""
+                  }`}
+                  aria-label={t("定时关闭", "Sleep timer")}
+                  title={t("定时关闭", "Sleep timer")}
+                  onClick={() => {
+                    setPlaylistOpen(false);
+                    setSleepTimerOpen(true);
+                  }}
+                >
+                  <Timer size={15} weight={sleepTimerActive ? "fill" : "regular"} aria-hidden="true" />
+                  <span>{sleepTimerBadge || t("定时", "Timer")}</span>
+                </button>
+                <button
+                  type="button"
                   className={styles.sheetStopBtn}
                   onClick={handleCloseAll}
                 >
@@ -614,58 +625,64 @@ export default function GlobalMiniAudioPlayer() {
             </Link>
 
             <div className={styles.controls}>
-              {canGoPrev ? (
-                <button
-                  type="button"
-                  className={`${styles.controlBtn} ${styles.prevBtn}`}
-                  aria-label={t("播放上一本", "Previous book")}
-                  title={t("播放上一本", "Previous book")}
-                  onClick={() => seriesAudioPlayer.skipToAdjacentBook(-1)}
-                >
-                  <SkipBack size={17} weight="fill" aria-hidden="true" />
-                </button>
-              ) : null}
-
-              <button
-                type="button"
-                className={styles.primaryBtn}
-                aria-label={primaryLabel}
-                title={primaryLabel}
-                disabled={isLoading}
-                onClick={handlePrimaryClick}
+              <div
+                className={styles.transport}
+                role="group"
+                aria-label={t("播放控制", "Playback controls")}
               >
-                {isLoading ? (
-                  <SpinnerGap size={19} className={styles.spinner} aria-hidden="true" />
-                ) : isPlaying ? (
-                  <Pause size={18} weight="fill" aria-hidden="true" />
-                ) : playerState.phase === "ended" ? (
-                  <ArrowClockwise size={18} weight="bold" aria-hidden="true" />
-                ) : (
-                  <Play size={18} weight="fill" aria-hidden="true" />
-                )}
-              </button>
+                {showAdjacentControls ? (
+                  <button
+                    type="button"
+                    className={`${styles.controlBtn} ${styles.adjacentBtn}`}
+                    aria-label={t("播放上一本", "Previous book")}
+                    title={t("播放上一本", "Previous book")}
+                    disabled={!canGoPrev}
+                    onClick={() => seriesAudioPlayer.skipToAdjacentBook(-1)}
+                  >
+                    <SkipBack size={16} weight="fill" aria-hidden="true" />
+                  </button>
+                ) : null}
 
-              {canGoNext ? (
                 <button
                   type="button"
-                  className={`${styles.controlBtn} ${
-                    isInactivePhase ? styles.mobileHideNextWhenIdle : ""
-                  }`}
-                  aria-label={
-                    isAnnouncing
-                      ? t("立即播放下一本", "Play next book now")
-                      : t("播放下一本", "Next book")
-                  }
-                  title={
-                    isAnnouncing
-                      ? t("立即播放下一本", "Play next book now")
-                      : t("播放下一本", "Next book")
-                  }
-                  onClick={handleNextClick}
+                  className={styles.primaryBtn}
+                  aria-label={primaryLabel}
+                  title={primaryLabel}
+                  disabled={isLoading}
+                  onClick={handlePrimaryClick}
                 >
-                  <SkipForward size={17} weight="fill" aria-hidden="true" />
+                  {isLoading ? (
+                    <SpinnerGap size={19} className={styles.spinner} aria-hidden="true" />
+                  ) : isPlaying ? (
+                    <Pause size={18} weight="fill" aria-hidden="true" />
+                  ) : playerState.phase === "ended" ? (
+                    <ArrowClockwise size={18} weight="bold" aria-hidden="true" />
+                  ) : (
+                    <Play size={18} weight="fill" aria-hidden="true" />
+                  )}
                 </button>
-              ) : null}
+
+                {showAdjacentControls ? (
+                  <button
+                    type="button"
+                    className={`${styles.controlBtn} ${styles.adjacentBtn}`}
+                    aria-label={
+                      isAnnouncing
+                        ? t("立即播放下一本", "Play next book now")
+                        : t("播放下一本", "Next book")
+                    }
+                    title={
+                      isAnnouncing
+                        ? t("立即播放下一本", "Play next book now")
+                        : t("播放下一本", "Next book")
+                    }
+                    disabled={!canGoNext}
+                    onClick={handleNextClick}
+                  >
+                    <SkipForward size={16} weight="fill" aria-hidden="true" />
+                  </button>
+                ) : null}
+              </div>
 
               {hasPlaylist ? (
                 <button
@@ -682,14 +699,14 @@ export default function GlobalMiniAudioPlayer() {
                     setPlaylistOpen((open) => !open);
                   }}
                 >
-                  <ListBullets size={18} weight="bold" aria-hidden="true" />
+                  <ListBullets size={17} weight="bold" aria-hidden="true" />
                 </button>
               ) : null}
 
               <button
                 type="button"
                 className={`${styles.controlBtn} ${
-                  sleepTimerActive ? styles.timerBtnActive : ""
+                  sleepTimerActive ? styles.timerBtnActive : styles.mobileHideTimerWhenOff
                 } ${sleepTimerOpen ? styles.controlBtnActive : ""}`}
                 aria-label={
                   sleepTimerActive
@@ -713,7 +730,7 @@ export default function GlobalMiniAudioPlayer() {
                 }}
               >
                 <Timer
-                  size={sleepTimerActive ? 15 : 18}
+                  size={sleepTimerActive ? 15 : 17}
                   weight={sleepTimerActive ? "fill" : "regular"}
                   aria-hidden="true"
                 />
@@ -724,7 +741,9 @@ export default function GlobalMiniAudioPlayer() {
 
               <button
                 type="button"
-                className={styles.controlBtn}
+                className={`${styles.controlBtn} ${
+                  isInactivePhase ? styles.mobileHideMinimizeWhenIdle : ""
+                }`}
                 aria-label={t("收起为悬浮气泡", "Minimize to floating bubble")}
                 title={t("收起为悬浮气泡", "Minimize to floating bubble")}
                 onClick={() => {
@@ -732,7 +751,7 @@ export default function GlobalMiniAudioPlayer() {
                   setDisplayMode("bubble");
                 }}
               >
-                <CaretDown size={17} weight="bold" aria-hidden="true" />
+                <CaretDown size={16} weight="bold" aria-hidden="true" />
               </button>
 
               <button

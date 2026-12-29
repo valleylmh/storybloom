@@ -69,6 +69,29 @@
   gap: 6px;
 }
 
+.sheetTimerBtn {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-height: 32px;
+  padding: 4px 10px;
+  border: 1px solid rgba(102, 73, 54, 0.16);
+  border-radius: 999px;
+  background: #fff7ef;
+  color: var(--muted);
+  font: inherit;
+  font-size: 0.75rem;
+  font-weight: 700;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+
+.sheetTimerBtnActive {
+  border-color: rgba(217, 93, 52, 0.34);
+  background: #fff0e2;
+  color: #d95d34;
+}
+
 .sheetStopBtn {
   min-height: 32px;
   padding: 4px 11px;
@@ -469,7 +492,20 @@
   display: flex;
   flex: 0 0 auto;
   align-items: center;
-  gap: 2px;
+  gap: 3px;
+}
+
+.transport {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 0;
+  background: transparent;
+}
+
+.adjacentBtn:disabled {
+  opacity: 0.32;
+  cursor: default;
 }
 
 .controlBtn,
@@ -684,13 +720,14 @@
     transform: scale(1.03);
   }
 
-  .controlBtn:hover,
+  .controlBtn:hover:not(:disabled),
   .closeBtn:hover,
   .sheetCloseBtn:hover,
   .sheetOpenLink:hover {
     background: rgba(102, 73, 54, 0.08);
   }
 
+  .sheetTimerBtn:hover,
   .sheetStopBtn:hover {
     background: var(--accent-soft);
     color: var(--accent-dark);
@@ -740,9 +777,53 @@
 }
 
 @media (max-width: 479px) {
-  .prevBtn,
+  .inner {
+    gap: 6px;
+    padding: 7px 7px 7px 8px;
+  }
+
+  .cover {
+    flex: 0 0 36px;
+    width: 36px;
+    height: 36px;
+    border-radius: 10px;
+  }
+
+  .bookLink {
+    gap: 7px;
+  }
+
+  .title {
+    font-size: 0.82rem;
+  }
+
+  .meta {
+    font-size: 0.7rem;
+  }
+
+  .controls {
+    gap: 2px;
+  }
+
+  .transport {
+    gap: 5px;
+    padding: 0;
+  }
+
+  .primaryBtn {
+    width: 36px;
+    height: 36px;
+  }
+
+  .controlBtn,
+  .closeBtn {
+    width: 30px;
+    height: 30px;
+  }
+
   .desktopOnlyClose,
-  .mobileHideNextWhenIdle {
+  .mobileHideTimerWhenOff,
+  .mobileHideMinimizeWhenIdle {
     display: none;
   }
 }

@@ -6,13 +6,18 @@ import { useCallback, useEffect, useId, useMemo, useReducer, useRef, useState, t
 import { createPortal } from "react-dom";
 import {
   ArrowClockwise,
+  BookOpenText,
+  Check,
+  DotsThree,
   DownloadSimple,
-  GearSix,
   MoonStars,
   Pause,
   Play,
+  SkipBack,
+  SkipForward,
   SpinnerGap,
   Stop,
+  Timer,
   X,
 } from "@phosphor-icons/react";
 import { useAuth } from "@/hooks/useAuth";
@@ -56,9 +61,17 @@ import {
 } from "@/lib/reader/shared-audio-element";
 import {
   SLEEP_TIMER_BOOKS_DONE_MESSAGE,
+  SLEEP_TIMER_OPTIONS,
   SLEEP_TIMER_TRIGGERED_MESSAGE,
   sleepTimer,
+  type SleepTimerPresetId,
+  type SleepTimerState,
 } from "@/lib/reader/sleep-timer";
+import {
+  formatLocalizedSleepTimerCompact,
+  formatLocalizedSleepTimerStatus,
+  getLocalizedSleepTimerOptionLabel,
+} from "@/lib/i18n/locale";
 import LibrarySleepTimer from "@/components/library/LibrarySleepTimer";
 import type { StoryPage } from "@/types";
 
@@ -141,6 +154,9 @@ export default function LibraryNarrationToolbar({
   onReaderModeChange,
   onEnterBedtimeMode,
   onBookFinished,
+  canSwitchPreviousBook = false,
+  canSwitchFollowingBook = false,
+  onSwitchAdjacentBook,
 }: {
   autoStart?: boolean;
   continuousPlayback?: boolean;
@@ -179,8 +195,47 @@ export default function LibraryNarrationToolbar({
   onReaderModeChange?: (mode: ReaderMode) => void;
   onEnterBedtimeMode?: () => void;
   onBookFinished?: () => boolean;
+  canSwitchPreviousBook?: boolean;
+  canSwitchFollowingBook?: boolean;
+  onSwitchAdjacentBook?: (delta: -1 | 1) => void;
 }) {
-  const { t, isEn } = useLocale();
+  const { locale, t, isEn } = useLocale();
+  const [sleepTimerState, setSleepTimerState] = useState<SleepTimerState>(() =>
+    sleepTimer.getState(),
+  );
+  const [mobileHeaderModeSlot, setMobileHeaderModeSlot] = useState<HTMLElement | null>(null);
+  useEffect(() => {
+    if (!compactControls || typeof window === "undefined") {
+      setMobileHeaderModeSlot(null);
+      return;
+    }
+    const media = window.matchMedia("(max-width: 680px)");
+    const syncSlot = () => {
+      setMobileHeaderModeSlot(
+        media.matches ? document.getElementById("library-topbar-mode-slot") : null,
+      );
+    };
+    syncSlot();
+    media.addEventListener("change", syncSlot);
+    return () => {
+      media.removeEventListener("change", syncSlot);
+      setMobileHeaderModeSlot(null);
+    };
+  }, [compactControls]);
+  useEffect(() => {
+    setSleepTimerState(sleepTimer.getState());
+    return sleepTimer.subscribe(setSleepTimerState);
+  }, []);
+  const allowMultiBookTimer = playlist.length > 1;
+  const sleepTimerActive = sleepTimerState.mode !== "off";
+  const sleepTimerBadge = formatLocalizedSleepTimerCompact(sleepTimerState, locale);
+  const sleepTimerStatusText = formatLocalizedSleepTimerStatus(sleepTimerState, locale);
+  const sleepTimerOptions = SLEEP_TIMER_OPTIONS.filter(
+    (option) => allowMultiBookTimer || !option.requiresMultiBook,
+  );
+  const handleSelectSleepTimer = (presetId: SleepTimerPresetId) => {
+    sleepTimer.setPreset(presetId);
+  };
   const [state, dispatch] = useReducer(
     playbackReducer,
     createInitialPlaybackState({
@@ -1415,26 +1470,8 @@ export default function LibraryNarrationToolbar({
 
 
   if (compactControls) {
-    return (
-      <div
-        className="library-reader-control-bar"
-        data-playback-status={state.status}
-      >
-        {onEnterBedtimeMode ? (
-          <button
-            type="button"
-            className="library-reader-bedtime-btn"
-            aria-label={t("进入睡前模式", "Enter bedtime mode")}
-            title={t("进入睡前模式", "Enter bedtime mode")}
-            onClick={onEnterBedtimeMode}
-          >
-            <MoonStars aria-hidden="true" weight="fill" />
-            <span>{t("睡前", "Bedtime")}</span>
-          </button>
-        ) : (
-          <span className="library-reader-control-spacer" aria-hidden="true" />
-        )}
-
+    const modeBarNode = (
+      <div className="library-reader-mode-bar">
         <div
           className="library-reader-mode-switch"
           role="group"
@@ -1461,66 +1498,160 @@ export default function LibraryNarrationToolbar({
             {t("精装阅读", "Album")}
           </button>
         </div>
+      </div>
+    );
 
-        <div className="library-reader-control-actions">
-          {favoriteControl ? (
-            <span className="library-reader-control-fav">{favoriteControl}</span>
-          ) : null}
-          <button
-            type="button"
-            className="library-reader-icon-btn library-reader-restart-btn"
-            onClick={restartBook}
-            aria-label={t("重新听", "Restart")}
-            title={t("重新听", "Restart")}
-          >
-            <ArrowClockwise aria-hidden="true" />
-          </button>
-          <span className="library-reader-control-status" aria-live="polite">
-            {playbackStatusLabel}
-          </span>
-          <button
-            type="button"
-            className="library-reader-icon-btn library-reader-play-btn"
-            aria-label={primaryLabel}
-            title={primaryLabel}
-            onClick={handlePrimaryAction}
-            disabled={state.status === "loading"}
-          >
-            {state.status === "loading" ? (
-              <SpinnerGap
-                aria-hidden="true"
-                className="library-reader-control-spinner"
-              />
-            ) : state.status === "playing" ? (
-              <Pause aria-hidden="true" weight="fill" />
-            ) : (
-              <Play aria-hidden="true" weight="fill" />
-            )}
-          </button>
+    return (
+      <>
+        {mobileHeaderModeSlot
+          ? createPortal(modeBarNode, mobileHeaderModeSlot)
+          : modeBarNode}
 
-          {playlistControl}
-
-          <LibrarySleepTimer
-            allowMultiBook={playlist.length > 1}
-            variant="toolbar"
-          />
-
-          <div className="library-reader-settings-menu">
+        <div
+          className="library-reader-control-bar"
+          data-playback-status={state.status}
+        >
+          <div className="library-reader-control-left">
             <button
               type="button"
-              className={`library-reader-icon-btn library-reader-settings-btn ${
-                settingsOpen ? "is-active" : ""
+              className={`library-reader-mini-book ${
+                state.status === "playing" ? "is-playing" : ""
               }`}
-              aria-label={t("阅读与播放设置", "Reading and playback settings")}
-              title={t("阅读与播放设置", "Reading and playback settings")}
-              aria-haspopup="dialog"
-              aria-expanded={settingsOpen}
-              onClick={() => setSettingsOpen(true)}
+              aria-label={
+                bookTitle
+                  ? t(`回到绘本：${bookTitle}`, `Back to book: ${bookTitle}`)
+                  : t("回到绘本画面", "Back to book")
+              }
+              title={bookTitle || t("回到绘本画面", "Back to book")}
+              onClick={() => {
+                window.scrollTo({ top: 0, behavior: "smooth" });
+              }}
             >
-              <GearSix aria-hidden="true" />
+              <span
+                className={`library-reader-mini-cover ${
+                  state.status === "playing" ? "is-playing" : ""
+                }`}
+                aria-hidden="true"
+              >
+                {bookCover || pages[0]?.imageUrl ? (
+                  // eslint-disable-next-line @next/next/no-img-element
+                  <img
+                    src={bookCover || pages[0]?.imageUrl}
+                    alt=""
+                  />
+                ) : (
+                  <BookOpenText aria-hidden="true" weight="duotone" />
+                )}
+              </span>
+              <span className="library-reader-mini-meta">
+                <strong className="library-reader-mini-title">
+                  {bookTitle || t("当前绘本", "Current book")}
+                </strong>
+                <small className="library-reader-mini-sub">
+                  {sleepTimerBadge
+                    ? `${t("定时", "Timer")} ${sleepTimerBadge}`
+                    : `${currentPageIndex + 1} / ${pages.length}`}
+                </small>
+              </span>
             </button>
           </div>
-        </div>
+
+          <div
+            className="library-reader-transport"
+            role="group"
+            aria-label={t("播放控制", "Playback controls")}
+          >
+            {onSwitchAdjacentBook ? (
+              <button
+                type="button"
+                className="library-reader-icon-btn library-reader-adjacent-btn"
+                aria-label={t("上一本", "Previous book")}
+                title={t("上一本", "Previous book")}
+                disabled={!canSwitchPreviousBook}
+                onClick={() => onSwitchAdjacentBook(-1)}
+              >
+                <SkipBack aria-hidden="true" weight="fill" />
+              </button>
+            ) : null}
+
+            <button
+              type="button"
+              className="library-reader-icon-btn library-reader-play-btn"
+              aria-label={primaryLabel}
+              title={primaryLabel}
+              onClick={handlePrimaryAction}
+              disabled={state.status === "loading"}
+            >
+              {state.status === "loading" ? (
+                <SpinnerGap
+                  aria-hidden="true"
+                  className="library-reader-control-spinner"
+                />
+              ) : state.status === "playing" ? (
+                <Pause aria-hidden="true" weight="fill" />
+              ) : (
+                <Play aria-hidden="true" weight="fill" />
+              )}
+            </button>
+
+            {onSwitchAdjacentBook ? (
+              <button
+                type="button"
+                className="library-reader-icon-btn library-reader-adjacent-btn"
+                aria-label={t("下一本", "Next book")}
+                title={t("下一本", "Next book")}
+                disabled={!canSwitchFollowingBook}
+                onClick={() => onSwitchAdjacentBook(1)}
+              >
+                <SkipForward aria-hidden="true" weight="fill" />
+              </button>
+            ) : null}
+          </div>
+
+          <div className="library-reader-control-actions">
+            {favoriteControl ? (
+              <span className="library-reader-control-fav">{favoriteControl}</span>
+            ) : null}
+            <button
+              type="button"
+              className="library-reader-icon-btn library-reader-restart-btn"
+              onClick={restartBook}
+              aria-label={t("重新听", "Restart")}
+              title={t("重新听", "Restart")}
+            >
+              <ArrowClockwise aria-hidden="true" />
+            </button>
+            <span className="library-reader-control-status" aria-live="polite">
+              {playbackStatusLabel}
+            </span>
+
+            {playlistControl}
+
+            <div className="library-reader-settings-menu">
+              <button
+                type="button"
+                className={`library-reader-icon-btn library-reader-settings-btn ${
+                  settingsOpen || sleepTimerActive ? "is-active" : ""
+                }`}
+                aria-label={t("更多与播放设置", "More and playback settings")}
+                title={
+                  sleepTimerActive
+                    ? isEn
+                      ? `More (Sleep timer: ${sleepTimerStatusText})`
+                      : `更多（定时关闭：${sleepTimerStatusText}）`
+                    : t("更多与播放设置", "More and playback settings")
+                }
+                aria-haspopup="dialog"
+                aria-expanded={settingsOpen}
+                onClick={() => setSettingsOpen(true)}
+              >
+                <DotsThree aria-hidden="true" weight="bold" />
+                {sleepTimerActive ? (
+                  <span className="library-reader-more-dot" aria-hidden="true" />
+                ) : null}
+              </button>
+            </div>
+          </div>
 
         {settingsOpen && typeof document !== "undefined"
           ? createPortal(
@@ -1722,6 +1853,81 @@ export default function LibraryNarrationToolbar({
                       {continuousControl}
                     </section>
 
+                    <section className="library-reader-settings-section">
+                      <div className="library-sleep-timer-head">
+                        <div className="library-sleep-timer-head-copy">
+                          <span className="library-reader-settings-label library-reader-timer-label">
+                            <Timer size={14} weight={sleepTimerActive ? "fill" : "regular"} aria-hidden="true" />
+                            {t("定时关闭", "Sleep timer")}
+                          </span>
+                          <span className="library-sleep-timer-status" aria-live="polite">
+                            {sleepTimerStatusText}
+                          </span>
+                        </div>
+                        <button
+                          type="button"
+                          role="switch"
+                          aria-checked={sleepTimerActive}
+                          aria-label={
+                            sleepTimerActive
+                              ? t("关闭定时", "Turn off sleep timer")
+                              : t("开启定时", "Turn on sleep timer")
+                          }
+                          className={`library-sleep-timer-switch${sleepTimerActive ? " is-on" : ""}`}
+                          onClick={() => sleepTimer.toggle(allowMultiBookTimer)}
+                        >
+                          <span className="library-sleep-timer-switch-thumb" aria-hidden="true" />
+                        </button>
+                      </div>
+                      <div
+                        className="library-sleep-timer-grid"
+                        role="group"
+                        aria-label={t("定时关闭选项", "Sleep timer options")}
+                      >
+                        {sleepTimerOptions.map((option) => {
+                          const selected =
+                            sleepTimerActive && sleepTimerState.presetId === option.id;
+                          return (
+                            <button
+                              key={option.id}
+                              type="button"
+                              className={`library-sleep-timer-option${
+                                selected ? " is-selected" : ""
+                              }`}
+                              aria-pressed={selected}
+                              onClick={() =>
+                                handleSelectSleepTimer(selected ? "off" : option.id)
+                              }
+                            >
+                              <span>{getLocalizedSleepTimerOptionLabel(option, locale)}</span>
+                              {selected ? <Check aria-hidden="true" weight="bold" /> : null}
+                            </button>
+                          );
+                        })}
+                      </div>
+                    </section>
+
+                    {onEnterBedtimeMode ? (
+                      <section className="library-reader-settings-section">
+                        <span className="library-reader-settings-label">
+                          {t("睡眠模式", "Bedtime mode")}
+                        </span>
+                        <button
+                          type="button"
+                          className="library-reader-bedtime-btn library-reader-bedtime-setting-btn"
+                          aria-label={t("进入睡前模式", "Enter bedtime mode")}
+                          title={t("进入睡前模式", "Enter bedtime mode")}
+                          onClick={() => {
+                            setSettingsOpen(false);
+                            onEnterBedtimeMode();
+                          }}
+                        >
+                          <MoonStars aria-hidden="true" weight="fill" />
+                          <span>{t("进入睡前低刺激阅读模式", "Enter dimmed bedtime reading")}</span>
+                        </button>
+                      </section>
+                    ) : null}
+
                     <div className="library-reader-settings-actions">
                       <button
                         type="button"
@@ -1796,7 +2002,8 @@ export default function LibraryNarrationToolbar({
             ) : null}
           </div>
         ) : null}
-      </div>
+        </div>
+      </>
     );
   }
 

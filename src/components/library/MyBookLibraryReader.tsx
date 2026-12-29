@@ -19,7 +19,6 @@ import {
   getSavedStoryKey,
   MY_BOOKS_SERIES_ACCENT,
   MY_BOOKS_SERIES_TITLE,
-  myBookHref,
 } from "@/lib/library/my-books";
 import { openAccountStory } from "@/lib/sync/open-account-story";
 
@@ -92,15 +91,6 @@ export default function MyBookLibraryReader({ storyId }: { storyId: string }) {
   const storyKey = getSavedStoryKey(story);
   const title =
     story.result.coverTitle?.trim() || t("我的专属绘本", "My Picture Book");
-  const currentIndex = playableStories.findIndex(
-    (item) => getSavedStoryKey(item) === storyKey,
-  );
-  const previousStory =
-    currentIndex > 0 ? playableStories[currentIndex - 1] : null;
-  const nextStory =
-    currentIndex >= 0 && currentIndex < playableStories.length - 1
-      ? playableStories[currentIndex + 1]
-      : null;
   const themeLead =
     story.result.input?.customTheme?.trim() ||
     story.result.input?.parentFacts?.trim() ||
@@ -127,6 +117,7 @@ export default function MyBookLibraryReader({ storyId }: { storyId: string }) {
         <span className="library-topbar-mobile-title" title={title}>
           {title}
         </span>
+        <div id="library-topbar-mode-slot" className="library-topbar-mode-slot" />
         <div className="library-topbar-right">
           <span className="library-topbar-desktop-only">
             <LocaleToggle variant="compact" />
@@ -186,31 +177,6 @@ export default function MyBookLibraryReader({ storyId }: { storyId: string }) {
         playlist={playlist}
         autoStartOnMount={autoplay}
       />
-
-      {previousStory || nextStory ? (
-        <nav className="library-adjacent" aria-label={t("继续阅读", "Continue reading")}>
-          {previousStory ? (
-            <Link
-              href={myBookHref(getSavedStoryKey(previousStory))}
-              className="library-adjacent-link"
-            >
-              ← {previousStory.result.coverTitle}
-            </Link>
-          ) : (
-            <span />
-          )}
-          {nextStory ? (
-            <Link
-              href={myBookHref(getSavedStoryKey(nextStory))}
-              className="library-adjacent-link"
-            >
-              {nextStory.result.coverTitle} →
-            </Link>
-          ) : (
-            <span />
-          )}
-        </nav>
-      ) : null}
 
       <LibraryBookTools
         title={title}

@@ -29,7 +29,6 @@ import LibraryBookStickyTitle from "@/components/library/LibraryBookStickyTitle"
 import LibraryTopicLinks from "@/components/library/LibraryTopicLinks";
 import LibrarySubscribeCard from "@/components/library/LibrarySubscribeCard";
 import {
-  getAdjacentBooks,
   getAllSeries,
   getBook,
   getSeries,
@@ -88,16 +87,7 @@ export default async function LibraryBookPage({
     permanentRedirect(`/library/${book.seriesId}/${book.id}`);
   }
 
-  const { previous, next } = getAdjacentBooks(seriesId, bookId);
-  // 连载预告：没有已发布的下一本时，展示紧随其后的未发布书（「即将更新」）
   const seriesBooks = getSeriesBooks(seriesId);
-  const bookIndex = seriesBooks.findIndex((item) => item.id === bookId);
-  const upcomingNext =
-    !next && bookIndex !== -1
-      ? (seriesBooks
-          .slice(bookIndex + 1)
-          .find((item) => item.comingSoon) ?? null)
-      : null;
   const previewReadyForReview =
     book.pages.length > 0 &&
     book.pages.every(
@@ -137,6 +127,7 @@ export default async function LibraryBookPage({
         <span className="library-topbar-mobile-title">
           <LocalizedText zh={book.title} en={enTitle} />
         </span>
+        <div id="library-topbar-mode-slot" className="library-topbar-mode-slot" />
         <div className="library-topbar-right">
           {!book.comingSoon ? (
             <LocaleSwitchLink
@@ -465,42 +456,6 @@ export default async function LibraryBookPage({
       >
         <LibraryTopicLinks topics={getBookTopics(book)} label="相关绘本专题" showAll />
       </LibraryMobileDisclosure>
-
-      <nav className="library-adjacent" aria-label="继续阅读">
-        {previous ? (
-          <Link
-            href={`/library/${series.id}/${previous.id}`}
-            className="library-adjacent-link"
-          >
-            <LocalizedText
-              zh={`← ${previous.title}`}
-              en={`← ${bookEnglishTitle(previous)}`}
-            />
-          </Link>
-        ) : (
-          <span />
-        )}
-        {next ? (
-          <Link
-            href={`/library/${series.id}/${next.id}`}
-            className="library-adjacent-link"
-          >
-            <LocalizedText
-              zh={`${next.episodeNumber ? `第 ${next.episodeNumber} 回 · ` : ""}${next.title} →`}
-              en={`${next.episodeNumber ? `Ep. ${next.episodeNumber} · ` : ""}${bookEnglishTitle(next)} →`}
-            />
-          </Link>
-        ) : upcomingNext ? (
-          <span className="library-adjacent-upcoming">
-            <LocalizedText
-              zh={`${upcomingNext.episodeNumber ? `第 ${upcomingNext.episodeNumber} 回 · ` : ""}${upcomingNext.title} · 即将更新`}
-              en={`${upcomingNext.episodeNumber ? `Ep. ${upcomingNext.episodeNumber} · ` : ""}${bookEnglishTitle(upcomingNext)} · Coming soon`}
-            />
-          </span>
-        ) : (
-          <span />
-        )}
-      </nav>
 
       <LibraryBookTools
         title={book.title}
