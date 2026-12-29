@@ -1,16 +1,14 @@
-type Env = { MONITOR: { observe(path: string, ip: string): Promise<void> } };
+import { guardMedia, mediaCandidate } from "../../src/lib/library/media-protection";
 
-// Preserve the original R2 response, including CORS, Range and cache headers.
+type Env = { MONITOR: { check(path: string, ip: string): Promise<number> } };
+
 export default {
-  async fetch(request: Request, env: Env, ctx: { waitUntil(task: Promise<void>): void }) {
-    const response = await fetch(request);
-    const ip = request.headers.get("cf-connecting-ip");
-    const path = new URL(request.url).pathname;
-    if (ip && request.method === "GET" && [200, 206].includes(response.status) &&
-        /\.(mp3|webp|png|jpe?g|avif)$/i.test(path) && !/\/(1|cover)\.[^.]+$/i.test(path)) {
-      ctx.waitUntil(Promise.resolve().then(() => env.MONITOR.observe(path, ip))
-        .catch(() => console.warn("[library] media monitor unavailable")));
+  async fetch(request: Request, env: Env) {
+    const media = mediaCandidate(request);
+    if (media) {
+      const blocked = await guardMedia(() => env.MONITOR.check(media.path, media.ip));
+      if (blocked) return blocked;
     }
-    return response;
+    return fetch(request);
   },
 };

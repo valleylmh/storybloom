@@ -329,8 +329,8 @@ export default function LibraryBookTools({
             )}
           </p>
           {publicBookId && <small>{t(
-            "PDF、ZIP 和长图合计每 5 小时可下载 5 本新书，每天 10 本（北京时间）。当天重复下载不扣额度。",
-            "PDF, ZIP and PNG share a limit of 5 books per 5 hours and 10 per day (UTC+8). Same-day repeats are free.",
+            "PDF、ZIP 和长图合计每 5 小时可下载 5 本新书，每天 10 本（北京时间）。当天重复下载不扣额度。多人共用的浏览器和网络另有保护上限。",
+            "PDF, ZIP and PNG share a limit of 5 books per 5 hours and 10 per day (UTC+8). Same-day repeats are free. Shared browser and network limits also apply.",
           )}</small>}
         </div>
 

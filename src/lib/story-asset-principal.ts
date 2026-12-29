@@ -89,7 +89,7 @@ function requirePrincipalSecret() {
   return secret;
 }
 
-function derivePrincipalId(type: "anonymous" | "user", sourceId: string) {
+function derivePrincipalId(type: "anonymous" | "user" | "download-ip", sourceId: string) {
   if (!sourceId || sourceId.length > 512) {
     throw new Error("Invalid story asset principal source.");
   }
@@ -97,6 +97,10 @@ function derivePrincipalId(type: "anonymous" | "user", sourceId: string) {
     .createHmac("sha256", requirePrincipalSecret())
     .update(`${PRINCIPAL_VERSION}:${type}:${sourceId}`)
     .digest("hex")}`;
+}
+
+export function downloadNetworkId(ip: string) {
+  return derivePrincipalId("download-ip", ip);
 }
 
 export function createAnonymousStoryAssetPrincipal(sessionToken: string) {

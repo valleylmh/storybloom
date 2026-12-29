@@ -1,7 +1,8 @@
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { STORY_ASSET_SESSION_COOKIE } from "@/lib/story-asset-principal";
 import { NextRequest } from "next/server";
 import { POST } from "@/app/api/library/download/route";
-import { claimDownload, decideDownload, nextMidnight, windowMs } from "@/lib/library/download-quota";
+import { checkScope, claimDownload, decideDownload, nextMidnight, windowMs } from "@/lib/library/download-quota";
 import { saveLibraryDownload } from "@/lib/library/download-client";
 import { collectionSignal } from "@/lib/library/collection-monitor";
 import { getBookAgentCatalog } from "@/lib/library/book-agent-catalog";
@@ -10,11 +11,12 @@ import mediaWorker from "../cloudflare/library-media/worker";
 
 vi.mock("@/lib/supabase/server-auth", () => ({
   getAuthenticatedUser: async (req: Request) =>
-    req.headers.get("authorization") === "Bearer valid" ? { id: "account" } : null,
+    req.headers.get("authorization")?.startsWith("Bearer valid") ? { id: req.headers.get("authorization")! } : null,
 }));
 
 const origin = "https://storybloom.test";
 const books = getBookAgentCatalog().slice(0, 12).map(book => book.contentId);
+const browserCookie = (char: string) => STORY_ASSET_SESSION_COOKIE + "=" + char.repeat(32);
 const now = Date.parse("2026-12-28T01:00:00+08:00");
 function request(id: string, headers: Record<string, string> = {}) {
   return POST(new NextRequest(origin + "/api/library/download", {
@@ -47,10 +49,10 @@ it("requires an existing cookie and validates the catalog, origin and authentica
 it("shares a signed-in quota across browsers, enforcing rolling and Beijing daily limits", async () => {
   vi.useFakeTimers();
   vi.setSystemTime(now);
-  const headers = { authorization: "Bearer valid" };
+  const headers = { authorization: "Bearer valid", cookie: browserCookie("a") };
   for (const id of books.slice(0,5)) expect((await request(id, headers)).status).toBe(200);
   vi.setSystemTime(now + windowMs - 1);
-  expect((await request(books[5], {...headers, cookie:"other=1"})).status).toBe(429);
+  expect((await request(books[5], {...headers, cookie: browserCookie("b")})).status).toBe(429);
   vi.setSystemTime(now + windowMs);
   for (const id of books.slice(5,10)) expect((await request(id, headers)).status).toBe(200);
   expect(await (await request(books[0], headers)).json()).toEqual({allowed:true,repeat:true});
@@ -74,7 +76,7 @@ it("does not reset the five-hour window at midnight or extend it on repeated cli
 
 it("fails closed on missing production storage", async () => {
   vi.stubEnv("NODE_ENV","production");
-  await expect(claimDownload("test",books[0],null)).rejects.toThrow();
+  await expect(claimDownload({ principal: "test", device: "browser", signedIn: false },books[0],null)).rejects.toThrow();
 });
 
 function browser(ignore = false) {
@@ -131,8 +133,150 @@ it("passes Range requests and the original response through without waiting for 
   expect(collectionSignal(req,response)?.kind).toBe("audio");
   const fetcher=vi.fn().mockResolvedValue(response);
   vi.stubGlobal("fetch",fetcher);
-  const out=await mediaWorker.fetch(req,{MONITOR:{observe:vi.fn()}}, {waitUntil:vi.fn()});
+  const out=await mediaWorker.fetch(req,{ MONITOR: { check: vi.fn() } });
   expect(out).toBe(response);
   expect(fetcher).toHaveBeenCalledWith(req);
   expect(await out.text()).toBe("abc");
+});
+
+it("binds the device even for a first signed-in download and does not charge for setup", async () => {
+  const first = await request(books[0], { authorization: "Bearer valid" });
+  expect(await first.json()).toEqual({ initialize: true });
+  expect(first.headers.get("set-cookie")).toContain("HttpOnly");
+});
+
+it("enforces a shared device across logins and does not charge the account on rejection", async () => {
+  const cookie = browserCookie("b");
+  for (let i=0; i<8; i++) {
+    const result = await request(books[i], {cookie, authorization:"Bearer valid"+i});
+    expect(await result.json()).toMatchObject({allowed:true});
+  }
+  const authorization = "Bearer valid-new";
+  const denied = await request(books[8], {cookie, authorization});
+  expect(denied.status).toBe(429);
+  expect(await denied.json()).toMatchObject({scope:"device", reason:"rolling"});
+  expect(await (await request(books[8], {cookie:browserCookie("c"), authorization})).json())
+    .toEqual({allowed:true,repeat:false});
+  expect((await request(books[0], {cookie})).status).toBe(200);
+});
+
+it("combines browsers behind Cloudflare without trusting forwarded headers", async () => {
+  const headers = (i:number) => ({
+    cookie: browserCookie(String.fromCharCode(65+i)),
+    "cf-connecting-ip": "192.0.2.42", "x-forwarded-for": "192.0.2."+i,
+  });
+  const catalog = getBookAgentCatalog();
+  for(let i=0;i<20;i++) {
+    const response = await request(catalog[i].contentId, headers(i));
+    expect(response.status).toBe(200);
+    expect(Boolean((await response.json()).suspicious)).toBe(i>=10);
+  }
+  const blocked = await request(catalog[20].contentId,headers(20));
+  expect(blocked.status).toBe(429);
+  expect(await blocked.json()).toMatchObject({scope:"ip",reason:"rolling"});
+  expect((await request(catalog[0].contentId,headers(20))).status).toBe(200);
+  expect((await request(catalog[20].contentId,{...headers(20),"cf-connecting-ip":"192.0.2.43"})).status).toBe(200);
+});
+
+it.each([["device",15],["ip",40]] as const)("expires %s after a rolling 24 hours, not at midnight", (scope,cap)=>{
+  const history=Object.fromEntries(Array.from({length:cap},(_,i)=>["book"+i,now+i]));
+  expect(checkScope(scope,history,"book0",now+23*3600000).allowed).toBe(true);
+  expect(checkScope(scope,history,"another",now+24*3600000-1))
+    .toMatchObject({allowed:false,reason:"day24",retryAt:now+24*3600000});
+  expect(checkScope(scope,history,"another",now+24*3600000).allowed).toBe(true);
+});
+
+it.each(["device","ip"])("reports %s denials without sensitive identifiers",async scope=>{
+  const tracker=browser();
+  vi.stubGlobal("fetch",vi.fn().mockResolvedValue(Response.json(
+    {allowed:false,scope,reason:"day24",retryAfter:100},{status:429})));
+  const save=vi.fn();
+  await expect(saveLibraryDownload(books[0],"zip","secret",false,save)).rejects.toThrow(/24 小时/);
+  expect(save).not.toHaveBeenCalled();
+  expect(tracker.mock.calls.map(c=>c[0])).toEqual(["library_download_requested","library_download_limited",
+    "library_download_"+scope+"_limited"]);
+  expect(tracker.mock.calls[2][1]).toEqual({format:"zip",series_id:books[0].split("/")[0],scope,reason:"day24"});
+});
+
+it("allows legitimate requests, excludes crawlers and fails open on monitor outage",async()=>{
+  const origin="https://assets.example.test";
+  const check=vi.fn().mockResolvedValue(45);
+  const env={MONITOR:{check}};
+  const fetcher=vi.fn(async()=>new Response("audio",{status:206}));
+  vi.stubGlobal("fetch",fetcher);
+  const req=(path:string)=>new Request(origin+path,{headers:{"cf-connecting-ip":"192.0.2.5"}});
+  for (const path of ["/library/a/b/1.webp","/library/a/b/cover.webp","/library/a/b",
+    "/library/my-books/self/2.webp","/api/story-assets/private","/library/reading/test/audio.mp3"]) {
+    expect((await mediaWorker.fetch(req(path),env)).status).toBe(206);
+  }
+  const google=Object.assign(req("/library/a/b/2.webp"),{cf:{verifiedBotCategory:"Search Engine Crawler"}});
+  expect((await mediaWorker.fetch(google,env)).status).toBe(206);
+  expect(check).not.toHaveBeenCalled();
+  const blocked=await mediaWorker.fetch(req("/library/a/b/2.webp?v=1"),env);
+  expect(blocked.status).toBe(429);
+  expect(blocked.headers.get("retry-after")).toBe("45");
+  expect(blocked.headers.get("cache-control")).toContain("no-store");
+  expect(check).toHaveBeenCalledWith("/library/a/b/2.webp","192.0.2.5");
+  expect(fetcher).toHaveBeenCalledTimes(7);
+  check.mockRejectedValueOnce(Error("down"));
+  expect((await mediaWorker.fetch(req("/library/a/b/2.webp"),env)).status).toBe(206);
+});
+
+it("reports a network warning separately from a successful save",async()=>{
+  const tracker=browser();
+  vi.stubGlobal("fetch",vi.fn().mockResolvedValue(Response.json({allowed:true,repeat:false,suspicious:true})));
+  await saveLibraryDownload(books[0],"png",undefined,false,vi.fn());
+  expect(tracker.mock.calls.map(c=>c[0])).toEqual([
+    "library_download_requested","library_download_suspicious","library_download_started",
+  ]);
+});
+
+it("keeps Google image fetches available without trusting arbitrary User-Agent strings",async()=>{
+  const check=vi.fn().mockResolvedValue(30);
+  const env={ MONITOR:{check} };
+  const fetcher=vi.fn(async()=>new Response("image"));
+  vi.stubGlobal("fetch",fetcher);
+  const image=(asn:number)=>Object.assign(new Request(origin+"/library/a/b/2.webp",{
+    headers:{"cf-connecting-ip":"192.0.2.100","User-Agent":"Googlebot-Image/1.0"},
+  }),{cf:{asn}});
+  expect((await mediaWorker.fetch(image(15169),env)).status).toBe(200);
+  expect((await mediaWorker.fetch(image(64512),env)).status).toBe(429);
+  expect(check).toHaveBeenCalledOnce();
+});
+
+it("does not delay playback indefinitely when a media check stalls",async()=>{
+  vi.useFakeTimers();
+  vi.stubGlobal("fetch",vi.fn(async()=>new Response("audio",{status:206})));
+  const task=mediaWorker.fetch(new Request(origin+"/library/a/b/zh-test.mp3",{
+    headers:{"cf-connecting-ip":"192.0.2.1",Range:"bytes=20-"},
+  }),{MONITOR:{check:()=>new Promise<number>(()=>{})}});
+  await vi.advanceTimersByTimeAsync(851);
+  expect((await task).status).toBe(206);
+});
+
+it("only sends media category for eligible browser 429s and respects A7s exclusion", async()=>{
+  const { watchLibraryLimits }=await import("@/lib/library/download-client");
+  let emit!: (entries: unknown) => void;
+  const disconnect=vi.fn();
+  vi.stubGlobal("PerformanceObserver",class {
+    static supportedEntryTypes=["resource"];
+    constructor(callback: typeof emit){emit=callback;}
+    observe(){}
+    disconnect=disconnect;
+  });
+  const tracker=browser();
+  const stop=watchLibraryLimits();
+  const entries={getEntries:()=>[
+    {name:origin+"/library/a/b/2.webp?token=private",responseStatus:429},
+    {name:origin+"/library/a/b/3.webp",responseStatus:200},
+    {name:"https://other.test/library/a/b/2.webp",responseStatus:429},
+    {name:origin+"/api/audio",responseStatus:429},
+  ]};
+  emit(entries);
+  expect(tracker.mock.calls).toEqual([["library_media_limited",{kind:"image"}]]);
+  const excluded=browser(true);
+  emit(entries);
+  expect(excluded).not.toHaveBeenCalled();
+  stop?.();
+  expect(disconnect).toHaveBeenCalledOnce();
 });

@@ -1,6 +1,7 @@
 import { WorkerEntrypoint } from "cloudflare:workers";
 import * as libraryDownload from "../../src/app/api/library/download/route";
-import { observeCollection } from "../../src/lib/library/collection-monitor";
+import { guardMedia, mediaCandidate } from "../../src/lib/library/media-protection";
+import { limitMedia, observeCollection } from "../../src/lib/library/collection-monitor";
 import { assets } from "./runtime";
 import * as character from "../../src/app/api/family/characters/[id]/generate/route";
 import * as familyVoice from "../../src/app/api/family/characters/[id]/voice/route";
@@ -98,10 +99,13 @@ async function dispatch(request:Request,env:Bindings) {
 }
 // Private service binding only. No public analytics endpoint or shared credentials.
 export class LibraryMediaMonitor extends WorkerEntrypoint {
+  async check(path: string, ip: string) {
+    return limitMedia(path, ip);
+  }
+
+  // Existing media Workers still call observe during a rolling release.
   async observe(path: string, ip: string) {
-    if (!ip || ip.length > 64 || path.length > 512 || !/^\/library(?:-audio)?\//.test(path)) return;
-    const request = new Request("https://assets.valleylmh.vip" + path, { headers: { "cf-connecting-ip": ip } });
-    await observeCollection(request, new Response(null));
+    await limitMedia(path, ip);
   }
 }
 
@@ -109,6 +113,11 @@ export default {
   async fetch(request:Request,env:Bindings,ctx?: { waitUntil(task: Promise<void>): void }) {
     if(!previewAllowed(request,env)) return new Response(null,{status:404,headers:{"Cache-Control":"no-store"}});
     try {
+      const media = mediaCandidate(request);
+      if (media) {
+        const blocked = await guardMedia(() => limitMedia(media.path, media.ip));
+        if (blocked) return blocked;
+      }
       const response = await assets.run(env.ASSETS,()=>dispatch(request,env));
       ctx?.waitUntil(observeCollection(request, response));
       return response;

@@ -1,3 +1,4 @@
+import { mediaSignal } from "./media-protection";
 import { createHmac } from "node:crypto";
 import { libraryRedis } from "./download-quota";
 
@@ -5,16 +6,8 @@ type Signal = { kind: "book" | "image" | "audio"; resource: string; book?: strin
 export function collectionSignal(request: Request, response: Response): Signal | null {
   if (request.method !== "GET" || ![200, 206].includes(response.status)) return null;
   const path = new URL(request.url).pathname;
-  if (/^\/library-audio\/v1\/[a-f0-9]{64}\/[a-f0-9]{64}\.mp3$/i.test(path)) {
-    return { kind: "audio", resource: path };
-  }
-  const media = /^\/library\/([\w-]+\/[\w-]+)\/([\w.-]+)\.(mp3|webp|jpg|jpeg|avif|png)$/i.exec(path);
-  if (media) {
-    if (media[3].toLowerCase() === "mp3") return { kind: "audio", resource: path };
-    // Catalog tiles load page one or cover art for many books at once.
-    if (!/^\d+$/.test(media[2]) || Number(media[2]) < 2) return null;
-    return { kind: "image", resource: path, book: media[1] };
-  }
+  const media = mediaSignal(path);
+  if (media) return media;
   if (request.headers.has("rsc") || request.headers.has("next-router-prefetch") ||
       request.headers.get("purpose") === "prefetch" ||
       !response.headers.get("content-type")?.includes("text/html")) return null;
@@ -22,51 +15,90 @@ export function collectionSignal(request: Request, response: Response): Signal |
   return detail ? { kind: "book", resource: detail[1] } : null;
 }
 
-// One atomic call per eligible response. Bound cardinality, deduplicate Range
-// requests and suppress duplicate alerts for each threshold and source.
+// A rejected request never extends the cooldown. Previously admitted objects
+// stay playable (including seeks, repeated Range requests and retries).
 export const monitorScript = `
 local now = tonumber(ARGV[1])
+local base = KEYS[1]
+local member = ARGV[3]
+local kind = ARGV[2]
 local alerts = {}
-local function check(kind, member, ttl, limit)
-  local key = KEYS[1] .. ':' .. kind
+local function trim(key, ttl)
   redis.call('ZREMRANGEBYSCORE', key, '-inf', now-ttl)
-  redis.call('ZADD', key, now, member)
-  redis.call('ZREMRANGEBYRANK', key, 0, -limit-2)
+end
+local function record(key, value, ttl, cap)
+  redis.call('ZADD', key, now, value)
+  redis.call('ZREMRANGEBYRANK', key, 0, -cap-1)
   redis.call('PEXPIRE', key, ttl)
-  if redis.call('ZCARD', key) > limit and redis.call('SET',key..':alert','1','PX',ttl,'NX') then
-    table.insert(alerts,kind)
+end
+local function observe(name, value, ttl, cap)
+  local key = base .. ':' .. name
+  trim(key, ttl)
+  record(key, value, ttl, cap+1)
+  if redis.call('ZCARD', key) > cap and redis.call('SET',key..':alert','1','PX',ttl,'NX') then
+    table.insert(alerts,name)
   end
 end
-if ARGV[2] == 'image' then
-  check('images1h',ARGV[3],3600000,500)
-  check('innerBooks10m',ARGV[4],600000,20)
-elseif ARGV[2] == 'audio' then
-  check('audio1h',ARGV[3],3600000,100)
-  check('audio10m',ARGV[3],600000,30)
-else
-  check('pages1h',ARGV[3],3600000,50)
+if kind == 'book' then
+  observe('pages1h',member,3600000,50)
+  return {0,unpack(alerts)}
 end
-return alerts`;
+local prefix = base .. ':rate:' .. kind
+local hour = prefix .. ':hour'
+local burst = prefix .. ':burst'
+local short = kind == 'audio' and 30 or 300
+local long = kind == 'audio' and 100 or 500
+trim(hour,3600000)
+trim(burst,600000)
+if redis.call('ZSCORE',hour,member) then
+  return {0}
+end
+local function wait(key, ttl, cap)
+  if redis.call('ZCARD',key) < cap then return 0 end
+  local first = redis.call('ZRANGE',key,0,0,'WITHSCORES')
+  return tonumber(first[2]) + ttl - now
+end
+local delay = math.max(wait(hour,3600000,long),wait(burst,600000,short))
+if delay > 0 then
+  if redis.call('SET',prefix..':alert','1','PX',delay,'NX') then
+    table.insert(alerts,kind..'_limited')
+  end
+  return {math.ceil(delay/1000),unpack(alerts)}
+end
+record(hour,member,3600000,long)
+record(burst,member,600000,short)
+if kind == 'image' then observe('innerBooks10m',ARGV[4],600000,20) end
+return {0,unpack(alerts)}`;
+
+async function count(event: Signal, ip: string) {
+  const secret = process.env.LIBRARY_MONITOR_SECRET || process.env.STORYBLOOM_ASSET_PRINCIPAL_SECRET;
+  if (!secret || secret.length < 32) return 0;
+  const redis = libraryRedis();
+  if (!redis) return 0;
+  const digest = (value: string) => createHmac("sha256", secret).update("library-monitor:" + value).digest("hex");
+  const source = digest(ip);
+  const [seconds,...alerts] = await redis.eval<(string | number)[], [number, ...string[]]>(
+    monitorScript, ["storybloom:collection:v1:{" + source + "}"],
+    [Date.now(), event.kind, digest(event.resource), event.book ? digest(event.book) : ""],
+  );
+  for (const threshold of alerts) {
+    console.warn("[library] possible bulk collection", { threshold, source: source.slice(0, 12) });
+  }
+  return Number(seconds);
+}
+
+export async function limitMedia(path: string, ip: string) {
+  const event = mediaSignal(path);
+  if (!event || !ip || ip.length > 64 || path.length > 512) return 0;
+  return count(event, ip);
+}
 
 export async function observeCollection(request: Request, response: Response) {
   try {
     const event = collectionSignal(request, response);
     const ip = request.headers.get("cf-connecting-ip");
-    const secret = process.env.LIBRARY_MONITOR_SECRET || process.env.STORYBLOOM_ASSET_PRINCIPAL_SECRET;
-    if (!event || !ip || !secret || secret.length < 32) return;
-    const redis = libraryRedis();
-    if (!redis) return;
-    const digest = (value: string) => createHmac("sha256", secret).update("library-monitor:" + value).digest("hex");
-    const source = digest(ip);
-    const alerts = await redis.eval<(string | number)[], string[]>(
-      monitorScript, ["storybloom:collection:v1:{" + source + "}"],
-      [Date.now(), event.kind, digest(event.resource), event.book ? digest(event.book) : ""],
-    );
-    for (const threshold of alerts) {
-      console.warn("[library] possible bulk collection", { threshold, source: source.slice(0, 12) });
-    }
+    if (event?.kind === "book" && ip) await count(event, ip);
   } catch {
-    // Telemetry never changes the delivered response or opens a challenge.
     console.warn("[library] collection monitor unavailable");
   }
 }
