@@ -10,7 +10,7 @@ import type {
   StoryRepository,
   StorySaveInput,
 } from "@/lib/repositories/story-repository";
-import { materializeTemporaryStoryImages } from "@/lib/client-images";
+import { materializeTemporaryStoryImages, type StoryImageCache } from "@/lib/client-images";
 
 function fromHistory(record: StoryHistoryRecord): SavedStory {
   return {
@@ -21,11 +21,11 @@ function fromHistory(record: StoryHistoryRecord): SavedStory {
   };
 }
 
-async function save(input: StorySaveInput) {
+async function save(input: StorySaveInput, cache?: StoryImageCache) {
   // Temporary server assets expire. A local save must own its image bytes so
   // reopening a device story never depends on the 24-hour generation cache.
   if (!canSaveRecord("story", input.result.storyId)) throw new Error("record-owned-by-another-account");
-  const durableResult = await materializeTemporaryStoryImages(input.result);
+  const durableResult = await materializeTemporaryStoryImages(input.result, cache);
   const records = await upsertHistory(durableResult);
   const saved = records.find(
     (record) => record.storyId === input.result.storyId,
@@ -33,6 +33,16 @@ async function save(input: StorySaveInput) {
   if (!saved) throw new Error("local-story-save-failed");
   signalAccountChange();
   return fromHistory(saved);
+}
+
+export function createEditorSave() {
+  let current: { storyId: string; images: StoryImageCache } | undefined;
+  return (input: StorySaveInput) => {
+    if (current?.storyId !== input.result.storyId) {
+      current = { storyId: input.result.storyId, images: new Map() };
+    }
+    return save(input, current.images);
+  };
 }
 
 export const localStoryRepository: StoryRepository = {

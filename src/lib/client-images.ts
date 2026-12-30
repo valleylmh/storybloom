@@ -175,17 +175,34 @@ export async function imageUrlToDataUrl(url?: string) {
   }
 }
 
+// Owned by a single editor, never shared between browser sessions or stories.
+export type StoryImageCache = Map<string, Promise<string>>;
+
 export async function materializeTemporaryStoryImages<
   T extends { pages: Array<{ imageUrl?: string }> },
->(story: T): Promise<T> {
+>(story: T, cache: StoryImageCache = new Map()): Promise<T> {
+  const active = new Set(story.pages.map(page => page.imageUrl));
+  for (const url of cache.keys()) {
+    if (!active.has(url)) cache.delete(url);
+  }
   const pages = await Promise.all(
     story.pages.map(async (page) => {
       if (!isTemporaryStoryAssetUrl(page.imageUrl)) return page;
-      const dataUrl = await imageUrlToDataUrl(page.imageUrl);
-      if (!dataUrl?.startsWith("data:image/")) {
-        throw new Error("temporary-story-asset-materialization-failed");
+      const url = page.imageUrl!;
+      let pending = cache.get(url);
+      if (!pending) {
+        pending = imageUrlToDataUrl(url).then(dataUrl => {
+          if (!dataUrl?.startsWith("data:image/")) {
+            throw new Error("temporary-story-asset-materialization-failed");
+          }
+          return dataUrl;
+        });
+        cache.set(url, pending);
+        pending.catch(() => {
+          if (cache.get(url) === pending) cache.delete(url);
+        });
       }
-      return { ...page, imageUrl: dataUrl };
+      return { ...page, imageUrl: await pending };
     }),
   );
   return { ...story, pages };

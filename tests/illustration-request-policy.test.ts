@@ -172,3 +172,12 @@ it("preserves the possible-charge warning and does not submit a new page on relo
   expect(page.imageError).toBe(UNCONFIRMED_ILLUSTRATION_ERROR);
   expect(getInitialIllustrationAction(page)).toBe("wait");
 });
+
+it("withholds staged private URLs from polling and recovery until the image commits", () => {
+  const imageUrl = "/api/story-assets/" + "a".repeat(32);
+  const normalize = (status: "pending" | "complete", url = imageUrl) =>
+    normalizeIllustrationPageForClient(createPage({ imageStatus: status, imageUrl: url }));
+  expect(normalize("pending").imageUrl).toBeUndefined();
+  expect(normalize("complete").imageUrl).toBe(imageUrl);
+  expect(normalize("pending", "/demo.png").imageUrl).toBe("/demo.png");
+});

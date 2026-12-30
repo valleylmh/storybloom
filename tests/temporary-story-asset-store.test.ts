@@ -671,6 +671,51 @@ describe("temporary story asset store", () => {
     expect(metadata?.options?.ex).toBeGreaterThan(0);
   });
 
+  it("routes new assets to private R2 while keeping legacy reads, ownership and expiry", async () => {
+    configureSharedBackend();
+    vi.resetModules();
+    const store = await import("@/lib/temporary-story-asset-store");
+    const { storyAssetBucket } = await import("@/lib/story-asset-r2");
+    const input = { source: dataUri("image/png", makePngBytes()), storyId: "mixed",
+      page: 1, principal, now: 10000, ttlSeconds: 10 };
+    const legacy = await store.putTemporaryStoryAsset(input);
+    if (legacy.kind !== "stored") throw new Error("missing legacy asset");
+    await store.commitTemporaryStoryAsset({ ...legacy, principal, now: 10001 });
+    const objects = new Map<string, Blob>();
+    const bucket = {
+      put: vi.fn(async (key: string, bytes: Uint8Array) =>
+        objects.set(key, new Blob([Uint8Array.from(bytes)]))),
+      get: vi.fn(async (key: string) => objects.get(key) ?? null),
+      delete: vi.fn(async (key: string | string[]) => {
+        for (const path of [key].flat()) objects.delete(path);
+      }),
+    };
+    await storyAssetBucket.run(bucket, async () => {
+      expect((await store.readTemporaryStoryAsset({ ...legacy, principal, now: 10002 }))?.bytes)
+        .toEqual(makePngBytes());
+      expect(bucket.get).not.toHaveBeenCalled();
+      supabaseState.uploadFailure = supabaseState.downloadFailure = true;
+      const asset = await store.putTemporaryStoryAsset({ ...input, page: 2, ttlSeconds: 1 });
+      if (asset.kind !== "stored") throw new Error("missing R2 asset");
+      expect(objects.size).toBe(1);
+      const read = { assetId: asset.assetId, principal, now: 10003 };
+      expect(await store.readTemporaryStoryAsset(read)).toBeNull();
+      expect(await store.commitTemporaryStoryAsset({ ...read, lease: asset.lease })).toBe(true);
+      const result = await store.readTemporaryStoryAsset(read);
+      expect(result?.bytes).toEqual(makePngBytes());
+      bucket.get.mockClear();
+      const conditional = { ...read, ifNoneMatch: result!.etag };
+      expect(await store.readTemporaryStoryAsset(conditional)).toMatchObject({ notModified: true });
+      expect(await store.readTemporaryStoryAsset({ ...conditional, principal: otherPrincipal })).toBeNull();
+      expect(bucket.get).not.toHaveBeenCalled();
+      await expect(storyAssetBucket.run(undefined, () => store.readTemporaryStoryAsset(read)))
+        .rejects.toThrow();
+      expect(await store.readTemporaryStoryAsset({ ...conditional, now: 11001 })).toBeNull();
+      await store.sweepExpiredTemporaryStoryAssets(4000000);
+      expect(objects.size).toBe(0);
+    });
+  });
+
   it("stores shared bytes in a private Supabase bucket while Redis holds metadata only", async () => {
     process.env.STORYBLOOM_TEMP_ASSET_BACKEND = "supabase";
     process.env.STORYBLOOM_TEMP_ASSET_BUCKET = "story-generation-assets";
@@ -733,13 +778,18 @@ describe("temporary story asset store", () => {
         now: 10_001,
       }),
     ).resolves.toBe(true);
-    await expect(
-      store.readTemporaryStoryAsset({
-        assetId: result.assetId,
-        principal,
-        now: 10_002,
-      }),
-    ).resolves.toMatchObject({ bytes: makePngBytes(), state: "committed" });
+    const read = { assetId: result.assetId, principal, now: 10_002 };
+    const loaded = await store.readTemporaryStoryAsset(read);
+    expect(loaded).toMatchObject({ bytes: makePngBytes(), state: "committed" });
+    const conditional = { ...read, ifNoneMatch: loaded!.etag };
+    supabaseState.downloadFailure = true;
+    await expect(store.readTemporaryStoryAsset(conditional)).resolves.toEqual({
+      notModified: true, etag: loaded!.etag,
+    });
+    await expect(store.readTemporaryStoryAsset({
+      ...conditional, principal: { ...principal, id: "another-principal" },
+    })).resolves.toBeNull();
+    await expect(store.readTemporaryStoryAsset({ ...conditional, now: 9_000_000 })).resolves.toBeNull();
   });
 
   it("rolls back a shared object when authoritative Redis metadata cannot be written", async () => {

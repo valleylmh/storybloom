@@ -49,7 +49,7 @@ import {
   type GrowthVersionCreationPreset,
 } from "@/lib/growth-version-creation";
 import { appendGeneratedStorybookVersion } from "@/lib/growth-version-result";
-import { localStoryRepository } from "@/lib/repositories/local-story-repository";
+import { createEditorSave, localStoryRepository } from "@/lib/repositories/local-story-repository";
 import { getGrowthTimelineHref } from "@/lib/growth-timeline-route";
 import type { HomeFeaturedCard } from "@/lib/library/home-featured";
 import {
@@ -433,6 +433,7 @@ export default function HomeExperience({ initialLocale, featuredBooks, children 
   const [paused, setPaused] = useState(false);
   const [saveState, setSaveState] = useState<WorkspaceControls["saveState"]>("saved");
   const timing = useRef<StoryTiming>();
+  const [saveEditorStory] = useState(createEditorSave);
   const writes = useRef(Promise.resolve());
   const [readingIdea, setReadingIdea] = useState("");
   const [retryDraft, setRetryDraft] = useState<StoryRetryDraft>();
@@ -535,7 +536,7 @@ export default function HomeExperience({ initialLocale, featuredBooks, children 
       const existingStory = await localStoryRepository.get(
         generatedResult.storyId,
       );
-      const stored = await localStoryRepository.save({ result: generatedResult });
+      const stored = await saveEditorStory({ result: generatedResult });
       if (stored.result.edition && !generatedResult.edition) {
         setResult(current => current?.storyId === generatedResult.storyId && !current.edition
           ? { ...current, coverTitle: stored.result.coverTitle, edition: stored.result.edition } : current);
@@ -1274,7 +1275,7 @@ export default function HomeExperience({ initialLocale, featuredBooks, children 
     }
     setSaveState("saving");
     const save = writes.current.then(async () => {
-      const saved = await localStoryRepository.save({ result: nextResult });
+      const saved = await saveEditorStory({ result: nextResult });
       const records = await localGrowthRepository.list();
       if (records.some(record => record.storyId === nextResult.storyId)) {
         await localGrowthRepository.update(nextResult.storyId, { story: saved.result });

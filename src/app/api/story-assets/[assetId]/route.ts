@@ -51,14 +51,15 @@ export async function GET(
 
   try {
     const principals = await resolveReadPrincipals(request);
+    const ifNoneMatch = request.headers.get("if-none-match");
     let asset = null;
     for (const principal of principals) {
-      asset = await readTemporaryStoryAsset({ assetId, principal });
+      asset = await readTemporaryStoryAsset({ assetId, principal, ifNoneMatch });
       if (asset) break;
     }
     if (!asset) return notFoundResponse();
 
-    if (request.headers.get("if-none-match") === asset.etag) {
+    if ("notModified" in asset) {
       return new NextResponse(null, {
         status: 304,
         headers: {

@@ -1,6 +1,7 @@
 import "server-only";
 import { MAX_STORY_PAGE_COUNT } from "@/lib/story-page-count";
 
+import { storyAssetBucket, requireStoryAssetBucket } from "./story-asset-r2";
 import crypto from "node:crypto";
 import { constants as fsConstants, promises as fs } from "node:fs";
 import os from "node:os";
@@ -62,6 +63,8 @@ type TemporaryStoryAssetMetadata = {
   state: TemporaryStoryAssetMetadataState;
   contentType: TemporaryStoryAssetContentType;
   extension: TemporaryStoryAssetExtension;
+  // Existing records without this field stay on their original backend.
+  storage?: "r2";
   byteSize: number;
   sha256: string;
   createdAt: number;
@@ -76,7 +79,7 @@ type RedisTemporaryStoryAssetMetadata = Omit<
 >;
 
 export type TemporaryStoryAssetCapabilities = {
-  bytesBackend: "local-file" | "supabase-private";
+  bytesBackend: "local-file" | "supabase-private" | "r2-private";
   metadataBackend: "local-file" | "local-file+redis" | "redis";
   localFile: boolean;
   redisMetadataConfigured: boolean;
@@ -213,7 +216,7 @@ export function getTemporaryStoryAssetCapabilities(): TemporaryStoryAssetCapabil
   if (backend.status === "ready" && backend.shared) {
     const ready = redis.status === "ready";
     return {
-      bytesBackend: "supabase-private",
+      bytesBackend: storyAssetBucket.getStore() ? "r2-private" : "supabase-private",
       metadataBackend: "redis",
       localFile: false,
       redisMetadataConfigured: ready,
@@ -683,6 +686,7 @@ function isMetadata(value: unknown): value is TemporaryStoryAssetMetadata {
       metadata.contentType === "image/png" ||
       metadata.contentType === "image/webp") &&
     metadata.extension === expectedExtension &&
+    (metadata.storage === undefined || metadata.storage === "r2") &&
     Number.isInteger(metadata.byteSize) &&
     metadata.byteSize! > 0 &&
     metadata.byteSize! <= getTemporaryStoryAssetLimits().maxImageBytes &&
@@ -822,24 +826,18 @@ async function readRedisMetadata(assetId: string) {
 }
 
 async function readMetadata(assetId: string) {
-  return getTemporaryStoryAssetCapabilities().bytesBackend === "supabase-private"
+  return getTemporaryStoryAssetCapabilities().metadataBackend === "redis"
     ? readRedisMetadata(assetId)
     : readLocalMetadata(assetId);
 }
 
 async function readVerifiedSharedAssetBytes(metadata: TemporaryStoryAssetMetadata) {
   try {
-    const { data, error } = await getSharedAssetBucket().download(
-      getSharedAssetPath(metadata),
-      {},
-      { cache: "no-store" },
-    );
-    if (error || !data) {
-      throw new TemporaryStoryAssetError(
-        "TEMP_ASSET_STORAGE_UNAVAILABLE",
-        "Temporary story asset bytes are unavailable.",
-      );
-    }
+    const key = getSharedAssetPath(metadata);
+    const data = metadata.storage === "r2"
+      ? await requireStoryAssetBucket().get(key)
+      : (await getSharedAssetBucket().download(key, {}, { cache: "no-store" })).data;
+    if (!data) throw new Error("Missing private asset");
     const bytes = Buffer.from(await data.arrayBuffer());
     const sha256 = crypto.createHash("sha256").update(bytes).digest("hex");
     return bytes.length === metadata.byteSize &&
@@ -857,7 +855,7 @@ async function readVerifiedSharedAssetBytes(metadata: TemporaryStoryAssetMetadat
 }
 
 async function readVerifiedAssetBytes(metadata: TemporaryStoryAssetMetadata) {
-  return getTemporaryStoryAssetCapabilities().bytesBackend === "supabase-private"
+  return getTemporaryStoryAssetCapabilities().metadataBackend === "redis"
     ? readVerifiedSharedAssetBytes(metadata)
     : readVerifiedLocalAssetBytes(metadata);
 }
@@ -1023,7 +1021,7 @@ async function writeMetadata(
   referenceNow?: number,
   options: { create?: boolean; expectedRevision?: number } = {},
 ) {
-  if (getTemporaryStoryAssetCapabilities().bytesBackend === "supabase-private") {
+  if (getTemporaryStoryAssetCapabilities().metadataBackend === "redis") {
     const redis = getRedisMetadataClient();
     if (!redis) {
       throw new TemporaryStoryAssetError(
@@ -1079,7 +1077,7 @@ async function removeAssetFiles(
   assetId: string,
   extension?: TemporaryStoryAssetExtension,
 ) {
-  if (getTemporaryStoryAssetCapabilities().bytesBackend === "supabase-private") {
+  if (getTemporaryStoryAssetCapabilities().metadataBackend === "redis") {
     const metadata = await readRedisMetadata(assetId);
     if (!metadata) {
       throw new TemporaryStoryAssetError(
@@ -1134,7 +1132,11 @@ async function beginSharedAssetCleanup(
 }
 
 async function finishSharedAssetCleanup(metadata: TemporaryStoryAssetMetadata) {
-  await removeSharedAsset(metadata.assetId);
+  if (metadata.storage === "r2") {
+    await requireStoryAssetBucket().delete(getSharedAssetPath(metadata));
+  } else {
+    await removeSharedAsset(metadata.assetId);
+  }
   const removed = await removeRedisMetadata(metadata.assetId, metadata.revision);
   if (!removed) {
     throw new TemporaryStoryAssetError(
@@ -1191,7 +1193,7 @@ function metadataIsReadableByPrincipal(
 }
 
 async function listMetadataAssetIds() {
-  if (getTemporaryStoryAssetCapabilities().bytesBackend === "supabase-private") {
+  if (getTemporaryStoryAssetCapabilities().metadataBackend === "redis") {
     const redis = getRedisMetadataClient();
     if (!redis) return [];
     try {
@@ -1262,6 +1264,8 @@ export async function putTemporaryStoryAsset(
     leaseHash: hashLease(lease),
     grantedPrincipalHashes: [],
     state: "pending",
+    ...(getTemporaryStoryAssetCapabilities().bytesBackend === "r2-private"
+      ? { storage: "r2" as const } : {}),
     contentType,
     extension,
     byteSize: bytes.length,
@@ -1273,7 +1277,7 @@ export async function putTemporaryStoryAsset(
 
   try {
     await sweepExpiredTemporaryStoryAssets(now).catch(() => undefined);
-    if (getTemporaryStoryAssetCapabilities().bytesBackend === "supabase-private") {
+    if (getTemporaryStoryAssetCapabilities().metadataBackend === "redis") {
       const cleanupAt =
         now + getTemporaryStoryAssetLimits().orphanCleanupGraceSeconds * 1_000;
       const uploadIntent: TemporaryStoryAssetMetadata = {
@@ -1290,16 +1294,19 @@ export async function putTemporaryStoryAsset(
           "Temporary story asset upload intent could not be stored.",
         );
       }
-      const { error } = await getSharedAssetBucket().upload(
-        getSharedAssetPath(metadata),
-        bytes,
-        {
-          contentType,
-          cacheControl: "0",
-          upsert: false,
-        },
-      );
-      if (error) throw error;
+      const key = getSharedAssetPath(metadata);
+      if (metadata.storage === "r2") {
+        const written = await requireStoryAssetBucket().put(key, bytes, {
+          onlyIf: { etagDoesNotMatch: "*" },
+          httpMetadata: { contentType },
+        });
+        if (!written) throw new Error("Private illustration key already exists");
+      } else {
+        const { error } = await getSharedAssetBucket().upload(key, bytes, {
+          contentType, cacheControl: "0", upsert: false,
+        });
+        if (error) throw error;
+      }
       const pendingStored = await writeMetadata(
         {
           ...metadata,
@@ -1309,10 +1316,10 @@ export async function putTemporaryStoryAsset(
         { expectedRevision: uploadIntent.revision },
       );
       if (!pendingStored) {
-        const { error: rollbackError } = await getSharedAssetBucket().remove([
-          getSharedAssetPath(metadata),
-        ]);
-        if (!rollbackError) {
+        if (metadata.storage === "r2") {
+          await requireStoryAssetBucket().delete(key);
+          await removeRedisMetadata(assetId, uploadIntent.revision);
+        } else if (!(await getSharedAssetBucket().remove([key])).error) {
           await removeRedisMetadata(assetId, uploadIntent.revision);
         }
         throw new TemporaryStoryAssetError(
@@ -1351,11 +1358,16 @@ export async function putTemporaryStoryAsset(
   };
 }
 
-export async function readTemporaryStoryAsset(input: {
+type StoryAssetRead = {
   assetId: string;
   principal: TemporaryStoryAssetPrincipal;
   now?: number;
-}): Promise<ReadTemporaryStoryAssetResult | null> {
+};
+
+type RevalidatedAsset = { notModified: true; etag: string };
+export function readTemporaryStoryAsset(input: StoryAssetRead): Promise<ReadTemporaryStoryAssetResult | null>;
+export function readTemporaryStoryAsset(input: StoryAssetRead & { ifNoneMatch: string | null }): Promise<ReadTemporaryStoryAssetResult | RevalidatedAsset | null>;
+export async function readTemporaryStoryAsset(input: StoryAssetRead & { ifNoneMatch?: string | null }): Promise<ReadTemporaryStoryAssetResult | RevalidatedAsset | null> {
   const assetId = validateAssetId(input.assetId);
   if (!assetId) return null;
   const now = normalizeNow(input.now);
@@ -1364,7 +1376,7 @@ export async function readTemporaryStoryAsset(input: {
     const metadata = await readMetadata(assetId);
     if (!metadata) return null;
     if (metadata.expiresAt <= now) {
-      if (getTemporaryStoryAssetCapabilities().bytesBackend === "supabase-private") {
+      if (getTemporaryStoryAssetCapabilities().metadataBackend === "redis") {
         await scheduleSharedAssetCleanup(metadata).catch(() => undefined);
       } else {
         await removeAssetFiles(assetId);
@@ -1376,9 +1388,13 @@ export async function readTemporaryStoryAsset(input: {
     if (metadata.state !== "committed") return null;
     if (!metadataIsReadableByPrincipal(metadata, input.principal)) return null;
 
+    // Only a live, committed asset belonging to this principal can validate.
+    const etag = `"${metadata.sha256}"`;
+    if (input.ifNoneMatch === etag) return { notModified: true as const, etag };
+
     const bytes = await readVerifiedAssetBytes(metadata);
     if (!bytes) {
-      if (getTemporaryStoryAssetCapabilities().bytesBackend === "supabase-private") {
+      if (getTemporaryStoryAssetCapabilities().metadataBackend === "redis") {
         await cleanupSharedAssetFromMetadata(metadata, now);
       } else {
         await removeAssetFiles(assetId);
@@ -1394,7 +1410,7 @@ export async function readTemporaryStoryAsset(input: {
       contentType: metadata.contentType,
       byteSize: metadata.byteSize,
       sha256: metadata.sha256,
-      etag: `"${metadata.sha256}"`,
+      etag,
       createdAt: metadata.createdAt,
       updatedAt: metadata.updatedAt,
       expiresAt: metadata.expiresAt,
@@ -1417,7 +1433,7 @@ export async function commitTemporaryStoryAsset(input: {
     const metadata = await readMetadata(assetId);
     if (!metadata) return false;
     if (metadata.expiresAt <= now) {
-      if (getTemporaryStoryAssetCapabilities().bytesBackend === "supabase-private") {
+      if (getTemporaryStoryAssetCapabilities().metadataBackend === "redis") {
         await scheduleSharedAssetCleanup(metadata).catch(() => undefined);
       } else {
         await removeAssetFiles(assetId);
@@ -1433,7 +1449,7 @@ export async function commitTemporaryStoryAsset(input: {
     if (metadata.state === "committed") return true;
     if (metadata.state !== "pending") return false;
     if (!(await readVerifiedAssetBytes(metadata))) {
-      if (getTemporaryStoryAssetCapabilities().bytesBackend === "supabase-private") {
+      if (getTemporaryStoryAssetCapabilities().metadataBackend === "redis") {
         await cleanupSharedAssetFromMetadata(metadata, now);
       } else {
         await removeAssetFiles(assetId);
@@ -1474,7 +1490,7 @@ export async function grantTemporaryStoryAssetPrincipal(input: {
     const metadata = await readMetadata(assetId);
     if (!metadata) return false;
     if (metadata.expiresAt <= now) {
-      if (getTemporaryStoryAssetCapabilities().bytesBackend === "supabase-private") {
+      if (getTemporaryStoryAssetCapabilities().metadataBackend === "redis") {
         await scheduleSharedAssetCleanup(metadata).catch(() => undefined);
       } else {
         await removeAssetFiles(assetId);
@@ -1540,7 +1556,7 @@ export async function discardTemporaryStoryAsset(input: {
     ) {
       return false;
     }
-    if (getTemporaryStoryAssetCapabilities().bytesBackend === "supabase-private") {
+    if (getTemporaryStoryAssetCapabilities().metadataBackend === "redis") {
       return cleanupSharedAssetFromMetadata(metadata);
     } else {
       await removeAssetFiles(assetId);
@@ -1560,7 +1576,7 @@ export async function deleteTemporaryStoryAsset(input: {
     if (!metadata || !metadataBelongsToPrincipal(metadata, input.principal)) {
       return false;
     }
-    if (getTemporaryStoryAssetCapabilities().bytesBackend === "supabase-private") {
+    if (getTemporaryStoryAssetCapabilities().metadataBackend === "redis") {
       return cleanupSharedAssetFromMetadata(metadata);
     } else {
       await removeAssetFiles(assetId);
@@ -1593,7 +1609,7 @@ export async function touchTemporaryStoryAssets(input: {
         return;
       }
       if (metadata.expiresAt <= now) {
-        if (getTemporaryStoryAssetCapabilities().bytesBackend === "supabase-private") {
+        if (getTemporaryStoryAssetCapabilities().metadataBackend === "redis") {
           await scheduleSharedAssetCleanup(metadata).catch(() => undefined);
         } else {
           await removeAssetFiles(assetId);
@@ -1638,7 +1654,7 @@ export async function deleteTemporaryStoryAssets(input: {
       ) {
         return;
       }
-      if (getTemporaryStoryAssetCapabilities().bytesBackend === "supabase-private") {
+      if (getTemporaryStoryAssetCapabilities().metadataBackend === "redis") {
         if (await cleanupSharedAssetFromMetadata(metadata)) deleted += 1;
       } else {
         await removeAssetFiles(assetId);
@@ -1664,7 +1680,7 @@ export async function sweepExpiredTemporaryStoryAssets(
   now = Date.now(),
 ): Promise<TemporaryStoryAssetSweepResult> {
   const normalizedNow = normalizeNow(now);
-  if (getTemporaryStoryAssetCapabilities().bytesBackend === "supabase-private") {
+  if (getTemporaryStoryAssetCapabilities().metadataBackend === "redis") {
     return sweepExpiredSharedTemporaryStoryAssets(normalizedNow);
   }
   let fileNames: string[];
@@ -1820,6 +1836,10 @@ async function sweepExpiredSharedTemporaryStoryAssets(
         } else {
           // The cleanup member is the durable orphan record. When metadata has
           // expired or was never finalized, remove every allowed extension.
+          // Without metadata the original backend is unknown.
+          await storyAssetBucket.getStore()?.delete(
+            ["jpg", "png", "webp"].map(ext => `v1/${assetId}.${ext}`),
+          );
           await removeSharedAsset(assetId);
           await redis.zrem(getRedisCleanupIndexKey(), assetId);
           await redis.zrem(getRedisExpiryIndexKey(), assetId);

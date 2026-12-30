@@ -48,6 +48,11 @@ export function normalizeIllustrationPageForClient(page: StoryPage): StoryPage {
 
   return {
     ...page,
+    // The Story CAS can stage a private URL before its asset lease commits.
+    // Do not let a progress poll trigger a premature local download.
+    ...(page.imageStatus === "pending" && page.imageUrl?.startsWith("/api/story-assets/")
+      ? { imageUrl: undefined }
+      : {}),
     ...(page.imageStatus === "failed"
       ? {
           imageError:

@@ -1,3 +1,4 @@
+import { storyAssetBucket, type StoryAssetBucket } from "../../src/lib/story-asset-r2";
 import { WorkerEntrypoint } from "cloudflare:workers";
 import * as libraryDownload from "../../src/app/api/library/download/route";
 import { guardMedia, mediaCandidate } from "../../src/lib/library/media-protection";
@@ -28,6 +29,7 @@ import * as operation from "../../src/app/api/story-workbench/pages/[page]/[oper
 
 type Bindings = Parameters<typeof reading.fetch>[1] & {
   COLLECTION_GUARD: CollectionBinding;
+  PRIVATE_ILLUSTRATIONS: StoryAssetBucket;
   JOBS: {send(body: string, options?:{delaySeconds:number}):Promise<void>};
   STUDIO_PREVIEW_KEY?: string;
   STUDIO_MODE: "preview" | "production";
@@ -120,7 +122,8 @@ export default {
         const blocked = await guardMedia(() => limitMedia(media.path, media.ip, env.COLLECTION_GUARD));
         if (blocked) return blocked;
       }
-      const response = await assets.run(env.ASSETS,()=>dispatch(request,env));
+      const response = await storyAssetBucket.run(env.PRIVATE_ILLUSTRATIONS, () =>
+        assets.run(env.ASSETS, () => dispatch(request, env)));
       ctx?.waitUntil(observeCollection(request, response, env.COLLECTION_GUARD));
       return response;
     }
@@ -134,7 +137,8 @@ export default {
     await env.JOBS.send("wake");
   },
   async queue(_batch:unknown,env:Bindings){
-    const status=await assets.run(env.ASSETS,()=>runGenerationWorker());
+    const status=await storyAssetBucket.run(env.PRIVATE_ILLUSTRATIONS, () =>
+      assets.run(env.ASSETS, () => runGenerationWorker()));
     if (status.requeued || status.reclaimed.requeued > 0) {
       await env.JOBS.send("wake",{delaySeconds:5});
     }

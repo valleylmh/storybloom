@@ -63,6 +63,52 @@ describe("temporary story image materialization", () => {
     expect(fetch).toHaveBeenCalledWith(assetUrl);
   });
 
+  it("shares concurrent reads, reuses completed images and evicts replaced URLs", async () => {
+    installFileReaderStub();
+    const fetchImage = vi.fn(async () => new Response(new Blob(["image"], { type: "image/png" })));
+    vi.stubGlobal("fetch", fetchImage);
+    const cache = new Map<string, Promise<string>>();
+    const page = (id: string) => ({ imageUrl: "/api/story-assets/" + id.repeat(32) });
+    const save = (...ids: string[]) => materializeTemporaryStoryImages({ pages: ids.map(page) }, cache);
+    await Promise.all([save("A"), save("A")]);
+    await save("A", "B");
+    expect(fetchImage).toHaveBeenCalledTimes(2);
+    await save("C", "B");
+    expect(fetchImage).toHaveBeenCalledTimes(3);
+    expect(cache.has(page("A").imageUrl)).toBe(false);
+    expect(cache.size).toBe(2);
+  });
+
+  it("downloads only eight images across repeated progress saves for eight pages", async () => {
+    installFileReaderStub();
+    const fetchImage = vi.fn(async () => new Response(new Blob(["png"], { type: "image/png" })));
+    vi.stubGlobal("fetch", fetchImage);
+    const cache = new Map<string, Promise<string>>();
+    const pages = Array.from({ length: 8 }, (_, i) => ({
+      imageUrl: "/api/story-assets/" + String(i).repeat(32),
+    }));
+    for (let n = 1; n <= pages.length; n++) {
+      for (let progress = 0; progress < 3; progress++) {
+        const saved = await materializeTemporaryStoryImages({ pages: pages.slice(0, n) }, cache);
+        expect(saved.pages.every(page => page.imageUrl.startsWith("data:image/"))).toBe(true);
+      }
+    }
+    expect(fetchImage).toHaveBeenCalledTimes(8);
+    await materializeTemporaryStoryImages({ pages });
+    expect(fetchImage).toHaveBeenCalledTimes(16);
+  });
+
+  it("retries failed reads on the next save", async () => {
+    installFileReaderStub();
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValueOnce(new Response(null, { status: 404 }))
+      .mockResolvedValueOnce(new Response(new Blob(["image"], { type: "image/png" }))));
+    const cache = new Map<string, Promise<string>>();
+    const story = { pages: [{ imageUrl: "/api/story-assets/" + "D".repeat(32) }] };
+    await expect(materializeTemporaryStoryImages(story, cache)).rejects.toThrow();
+    expect(cache.size).toBe(0);
+    expect((await materializeTemporaryStoryImages(story, cache)).pages[0].imageUrl).toMatch(/^data:image/);
+  });
+
   it("fails the local write boundary instead of persisting an expiring URL", async () => {
     vi.stubGlobal("fetch", vi.fn().mockResolvedValue(new Response(null, { status: 404 })));
 

@@ -41,6 +41,9 @@
     "bindings": [{ "name": "COLLECTION_GUARD", "class_name": "CollectionGuard" }]
   },
   "migrations": [{ "tag": "collection-guard-v1", "new_sqlite_classes": ["CollectionGuard"] }],
+  "r2_buckets": [
+    { "binding": "PRIVATE_ILLUSTRATIONS", "bucket_name": "storybloom-private-illustrations" }
+  ],
   "images": {
     "binding": "IMAGES"
   },

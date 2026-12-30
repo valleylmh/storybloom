@@ -70,3 +70,18 @@ at the origin of MAGPIE_IMAGE_MCP_URL using the existing server-side gateway
 key. Never put this credential in a public variable. The story text provider
 is configured separately. Missing credentials, invalid responses or upstream
 throttling fall back to grounded catalog search.
+
+## Private generation illustrations
+
+Create a dedicated private R2 bucket for the PRIVATE_ILLUSTRATIONS binding in
+production.jsonc. Do not attach the library domain or enable r2.dev. Configure
+an eight-day expiration rule on v1/ as an orphan backstop, longer than the
+maximum seven-day asset TTL. The normal Redis expiry and cleanup jobs still
+apply. Use an independent bucket and Redis namespace for development.
+
+Keep STORYBLOOM_TEMP_ASSET_BACKEND=supabase and its private bucket settings
+during compatibility reads. With the Worker binding, new illustrations are
+written only to R2 and marked in Redis. Unmarked records use Supabase until
+expiry. A failed R2 operation never retries against Supabase. To roll back
+writes, retain the R2-aware reader and binding until all marked assets expire.
+Never point public media delivery at this bucket.

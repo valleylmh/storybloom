@@ -85,15 +85,13 @@ describe("GET /api/story-assets/[assetId]", () => {
   it("uses ETag revalidation without exposing bytes", async () => {
     const etag = `"${"d".repeat(64)}"`;
     mocks.readTemporaryStoryAsset.mockResolvedValue({
-      assetId: ASSET_ID,
-      contentType: "image/webp",
-      byteSize: 12,
+      notModified: true,
       etag,
-      bytes: Buffer.alloc(12),
     });
 
     const response = await GET(request({ "if-none-match": etag }), context());
 
+    expect(mocks.readTemporaryStoryAsset).toHaveBeenCalledWith({ assetId: ASSET_ID, principal: anonymousPrincipal, ifNoneMatch: etag });
     expect(response.status).toBe(304);
     expect(response.headers.get("etag")).toBe(etag);
     expect(await response.text()).toBe("");
@@ -119,10 +117,12 @@ describe("GET /api/story-assets/[assetId]", () => {
     expect(response.status).toBe(200);
     expect(mocks.readTemporaryStoryAsset).toHaveBeenNthCalledWith(1, {
       assetId: ASSET_ID,
+      ifNoneMatch: null,
       principal: anonymousPrincipal,
     });
     expect(mocks.readTemporaryStoryAsset).toHaveBeenNthCalledWith(2, {
       assetId: ASSET_ID,
+      ifNoneMatch: null,
       principal: userPrincipal,
     });
   });
