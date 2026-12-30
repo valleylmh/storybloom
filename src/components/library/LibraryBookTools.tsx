@@ -89,7 +89,7 @@ export default function LibraryBookTools({
   englishTitle?: string;
   pages: StoryPage[];
   shareUrl?: string;
-  edition?: Edition;
+  edition?: Partial<Edition>;
   dedication?: string;
   onOpenWorkbench?: () => void;
   en?: boolean;

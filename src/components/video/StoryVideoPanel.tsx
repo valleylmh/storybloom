@@ -96,7 +96,7 @@ export default function StoryVideoPanel({
   familyCharacterId?: string;
   compact?: boolean;
   format?: "flipbook" | "vertical";
-  edition?: Edition;
+  edition?: Partial<Edition>;
   dedication?: string;
   en?: boolean;
   tone?: "studio" | "library";

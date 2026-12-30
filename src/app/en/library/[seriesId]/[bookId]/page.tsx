@@ -98,6 +98,7 @@ export default async function EnglishBookPage({ params }: Props) {
       {next ? <Link href={libraryBookPath(next, "en")}>{bookEnglishTitle(next)} →</Link> : <span />}
     </nav>
     <LibraryBookTools
+      edition={book.coverPage ? { cover: book.coverPage } : undefined}
       libraryAudio={getLibraryBookAudio(series.id, book.id, book.pages)}
       publicBookId={getLibraryContentId(book)}
       title={title}

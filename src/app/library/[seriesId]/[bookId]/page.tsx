@@ -288,6 +288,7 @@ export default async function LibraryBookPage({
       ) : null}
 
       <LibraryBookExperience
+        initialEdition={book.coverPage ? { cover: book.coverPage } : undefined}
         key={`${series.id}/${book.id}`}
         englishSeriesTitle={enSeriesTitle}
         englishDedication={book.moral?.en || enSubtitle}
@@ -303,7 +304,7 @@ export default async function LibraryBookPage({
             announcements: getLibraryAnnouncements(series.id, item.id, {
               title: item.title, englishTitle: bookEnglishTitle(item),
             }),
-            cover: item.pages[0]?.imageStatus === "complete" ? item.pages[0].imageUrl : undefined,
+            cover: item.coverImage ?? (item.pages[0]?.imageStatus === "complete" ? item.pages[0].imageUrl : undefined),
             href: `/library/${series.id}/${item.id}`,
             chineseAudio: itemAudio.chineseAudio,
             englishAudio: itemAudio.englishAudio,
@@ -458,6 +459,7 @@ export default async function LibraryBookPage({
       </LibraryMobileDisclosure>
 
       <LibraryBookTools
+        edition={book.coverPage ? { cover: book.coverPage } : undefined}
         libraryAudio={currentBookAudio}
         publicBookId={getLibraryContentId(book)}
         title={book.title}

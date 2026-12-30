@@ -318,9 +318,12 @@ export function AlbumPage({ book, n, en, playback, readingSweep = null, animate 
   // Canvas snapshots freeze animated WebP. Keep the snapshot for turns and print,
   // then let the browser play only the visible spread at rest.
   const layout = book.edition.layouts[first - 1];
-  const liveArt = !turning && !loading && !problem?.retryable && !second &&
-    book.pages[first - 1]?.animatedIllustration && book.edition.spans[first - 1] === 2 &&
-    !isPanorama(layout) && src ? spreadArtFrame(layout) : null;
+  const animatedCover = first === 0 && !book.coverImageUrl && book.edition.coverLayout === "arch"
+    && book.pages[book.edition.cover - 1]?.animatedIllustration;
+  const animatedPage = book.pages[first - 1]?.animatedIllustration &&
+    book.edition.spans[first - 1] === 2 && !isPanorama(layout);
+  const liveArt = !turning && !loading && !problem?.retryable && !second && src && (animatedCover || animatedPage)
+    ? spreadArtFrame(animatedCover ? "cover" : layout) : null;
   const text = (page: number) => page === 0 ? book.coverTitle : page === backCover ? book.edition.dedication :
     bilingualPairs(book.pages[page-1]?.zhText ?? "",book.pages[page-1]?.enText ?? "")
       .flatMap(row => [row.zh,row.en]).filter(Boolean).join(" ");

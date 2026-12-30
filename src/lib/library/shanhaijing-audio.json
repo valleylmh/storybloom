@@ -24,6 +24,31 @@
         145.74
       ],
       "duration": 158.84
+    },
+    "shanhaijing/xuan-gui": {
+      "url": "/library/shanhaijing/xuan-gui/zh-9fc9bd9911bd6026.mp3",
+      "contentHash": "9fc9bd9911bd6026508acc17d791473829a4ee2f160aff385e94e4942e1faf31",
+      "pageStarts": [
+        0,
+        10.7,
+        17.08,
+        28.1,
+        35.92,
+        47.74,
+        55.24,
+        62.42,
+        71.84,
+        83.66,
+        95.96,
+        103.3,
+        111.6,
+        119.26,
+        127.88,
+        142.42,
+        151.36,
+        164.62
+      ],
+      "duration": 182.52
     }
   },
   "en": {
@@ -51,6 +76,31 @@
         140.3
       ],
       "duration": 152.28
+    },
+    "shanhaijing/xuan-gui": {
+      "url": "/library/shanhaijing/xuan-gui/en-0d93925ad3ddc87b.mp3",
+      "contentHash": "0d93925ad3ddc87bffab4cd155bf4facd7a98f5b5cc259421771a31d1c9e4932",
+      "pageStarts": [
+        0,
+        11.82,
+        19.48,
+        28.58,
+        34,
+        44.22,
+        51.08,
+        58.42,
+        67.84,
+        80.3,
+        94.2,
+        99.62,
+        109.36,
+        115.74,
+        123.24,
+        135.7,
+        147.36,
+        159.18
+      ],
+      "duration": 174.04
     }
   },
   "zh-en": {
@@ -78,6 +128,31 @@
         286.04
       ],
       "duration": 311.12
+    },
+    "shanhaijing/xuan-gui": {
+      "url": "/library/shanhaijing/xuan-gui/zh-en-db46ab352215d340.mp3",
+      "contentHash": "db46ab352215d3403d03524b843a4da7275f47eb74059f24c22fe4d0cc1ca239",
+      "pageStarts": [
+        0,
+        22.52,
+        36.56,
+        56.68,
+        69.92,
+        91.96,
+        106.32,
+        120.84,
+        139.68,
+        163.96,
+        190.16,
+        202.92,
+        220.96,
+        235,
+        251.12,
+        278.12,
+        298.72,
+        323.8
+      ],
+      "duration": 356.56
     }
   }
 }

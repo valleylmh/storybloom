@@ -9,7 +9,7 @@ export class FlipbookAnimation {
   private previousUs = -1;
   private cycleUs = 0;
 
-  constructor(private readonly sources: Map<number, { data: ArrayBuffer; layout: PageLayout }>) {}
+  constructor(private readonly sources: Map<number, { data: ArrayBuffer; layout: PageLayout | "cover" }>) {}
 
   close() {
     this.decoder?.close();

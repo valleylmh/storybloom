@@ -931,7 +931,7 @@ async function renderFlipbookVideo({
   const album = { coverTitle: title, pages: sortedPages, edition };
   const groups = albumOpenings(edition);
   const sheets: Sheet[] = [];
-  const animations = new Map<number, { data: ArrayBuffer; layout: PageLayout }>();
+  const animations = new Map<number, { data: ArrayBuffer; layout: PageLayout | "cover" }>();
   const backdrops: HTMLCanvasElement[] = [];
   const textLinesByOpening: DrawnTextLine[][] = [];
   const temporaryUrls: string[] = [];
@@ -953,9 +953,11 @@ async function renderFlipbookVideo({
     for (const [index, group] of groups.entries()) {
       throwIfAborted(signal);
       const sheetCanvas = document.createElement("canvas");
-      const page = sortedPages[group[0] - 1];
-      const layout = edition.layouts[group[0] - 1];
-      if (page?.animatedIllustration && page.imageUrl && edition.spans[group[0] - 1] === 2 && !isPanorama(layout)) {
+      const page = sortedPages[(group[0] || edition.cover) - 1];
+      const layout = group[0] === 0 ? "cover" : edition.layouts[group[0] - 1];
+      const canAnimate = layout === "cover" ? edition.coverLayout === "arch"
+        : edition.spans[group[0] - 1] === 2 && !isPanorama(layout);
+      if (page?.animatedIllustration && page.imageUrl && canAnimate) {
         if (typeof ImageDecoder === "undefined" || !(await ImageDecoder.isTypeSupported("image/webp"))) {
           throw new Error(en ? "Use a browser with animated WebP decoding, such as Chrome, to export this book." : "当前浏览器无法逐帧解码 WebP 动图，请使用新版 Chrome 导出这本书。");
         }

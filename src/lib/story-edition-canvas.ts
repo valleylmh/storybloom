@@ -447,8 +447,9 @@ function illustratedPage(c: Pen, image: Artwork, book: Album, n: number, copy: C
 }
 
 // Shared by the printed spread and the live illustration above its still frame.
-export function spreadArtFrame(layout: Album["edition"]["layouts"][number]) {
+export function spreadArtFrame(layout: Album["edition"]["layouts"][number] | "cover") {
   switch (layout) {
+    case "cover": return { x:230, y:288, w:472, h:520 };
     case "arch": return { x:70, y:125, w:760, h:800 };
     case "gallery": return { x:82, y:128, w:736, h:736 };
     case "night": return { x:940, y:56, w:802, h:888 };
@@ -642,7 +643,7 @@ export async function drawAlbumPage(
         rect(theme.ink);
         drawSpine(false);
         drawGoldFrame();
-        if (image) framedPhoto(c,image,{x:center-236,y:288,w:472,h:520});
+        if (image) framedPhoto(c,image,spreadArtFrame("cover"));
         else {
           rect("#ffffff16",center-270,288,540,520);
           label(en ? "Waiting for cover art" : "等待封面插图",center,565,theme.paper,32);
