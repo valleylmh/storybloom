@@ -1,6 +1,7 @@
 "use client";
 
 import { saveLibraryDownload } from "@/lib/library/download-client";
+import type { LibraryBookAudioSet } from "@/lib/library-book-audio";
 import { useAuth } from "@/hooks/useAuth";
 import { useLocale } from "@/components/i18n/LocaleProvider";
 
@@ -71,6 +72,7 @@ async function copyText(text: string) {
 }
 
 export default function LibraryBookTools({
+  libraryAudio,
   publicBookId,
   title: originalTitle,
   englishTitle,
@@ -82,6 +84,7 @@ export default function LibraryBookTools({
   en: english,
 }: {
   publicBookId?: string;
+  libraryAudio?: LibraryBookAudioSet;
   title: string;
   englishTitle?: string;
   pages: StoryPage[];
@@ -588,6 +591,7 @@ export default function LibraryBookTools({
           }}
         >
           <StoryVideoPanel
+            libraryAudio={libraryAudio}
             key={`${title}.${pages.length}.${JSON.stringify(edition ?? null)}`}
             title={title}
             pages={pages}

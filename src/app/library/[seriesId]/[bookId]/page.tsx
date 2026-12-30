@@ -458,6 +458,7 @@ export default async function LibraryBookPage({
       </LibraryMobileDisclosure>
 
       <LibraryBookTools
+        libraryAudio={currentBookAudio}
         publicBookId={getLibraryContentId(book)}
         title={book.title}
         englishTitle={enTitle}

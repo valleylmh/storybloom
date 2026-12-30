@@ -2,6 +2,7 @@
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
+import type { LibraryBookAudioSet } from "@/lib/library-book-audio";
 import {
   ArrowRight,
   Check,
@@ -72,6 +73,7 @@ function putBoundedCache<T>(map: Map<string, T>, key: string, value: T, limit: n
 }
 
 export default function StoryVideoPanel({
+  libraryAudio,
   title,
   pages,
   totalPages,
@@ -88,6 +90,7 @@ export default function StoryVideoPanel({
   title: string;
   pages: StoryPage[];
   totalPages: number;
+  libraryAudio?: LibraryBookAudioSet;
   disabled: boolean;
   familyCharacterId?: string;
   compact?: boolean;
@@ -250,11 +253,15 @@ export default function StoryVideoPanel({
     trial.sample
       ? trial.sample.token
       : undefined;
+  const recording = narrationMode === "zh" ? libraryAudio?.chineseAudio
+    : narrationMode === "en" ? libraryAudio?.englishAudio
+    : narrationMode === "zh-en" ? libraryAudio?.bilingualAudio : undefined;
+  const defaultVoiceKey = recording ? `library:${recording.url}` : "default";
   const activeVoiceKey = activeFamilyCharacterId
     ? `${activeFamilyCharacterId}:${activeFamilyVoiceRevision ?? ""}`
     : activeTrialToken
       ? `trial:${activeTrialToken}`
-      : "default";
+      : defaultVoiceKey;
   const currentVideoKey = `${contentCacheKey}::${narrationMode}::${activeVoiceKey}`;
   const currentAudioKey = `${title.trim()}::${pages.map((p) => `${p.page}:${p.zhText}:${p.enText}`).join("|")}::${narrationMode}::${activeVoiceKey}`;
 
@@ -514,7 +521,7 @@ export default function StoryVideoPanel({
       ? `${familyIdForRun}:${familyRevisionForRun ?? ""}`
       : trialTokenForRun
         ? `trial:${trialTokenForRun}`
-        : "default";
+        : defaultVoiceKey;
     const videoKeyForRun = `${contentCacheKey}::${narrationMode}::${voiceKeyForRun}`;
     const audioKeyForRun = `${title.trim()}::${pages.map((p) => `${p.page}:${p.zhText}:${p.enText}`).join("|")}::${narrationMode}::${voiceKeyForRun}`;
 
@@ -536,6 +543,7 @@ export default function StoryVideoPanel({
     try {
       const { renderStoryVideo } = await import("@/lib/render-story-video");
       const rendered = await renderStoryVideo({
+        recording: familyIdForRun || trialTokenForRun ? undefined : recording,
         title,
         pages,
         format,

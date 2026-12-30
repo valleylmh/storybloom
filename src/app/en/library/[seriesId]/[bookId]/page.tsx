@@ -6,6 +6,7 @@ import JsonLd from "@/components/seo/JsonLd";
 import { LocaleSwitchLink } from "@/components/i18n/LocalizedText";
 import EnglishTopicLinks from "@/components/library/EnglishTopicLinks";
 import LibraryBookTools from "@/components/library/LibraryBookTools";
+import { getLibraryBookAudio } from "@/lib/library-book-audio";
 import LibrarySubscribeCard from "@/components/library/LibrarySubscribeCard";
 import { toAbsoluteAppUrl } from "@/lib/site-url";
 import { getAdjacentBooks, getAllSeries, getBookByEnglishSlug, getPublishedBooks, getSeriesByEnglishSlug } from "@/lib/library";
@@ -97,6 +98,7 @@ export default async function EnglishBookPage({ params }: Props) {
       {next ? <Link href={libraryBookPath(next, "en")}>{bookEnglishTitle(next)} →</Link> : <span />}
     </nav>
     <LibraryBookTools
+      libraryAudio={getLibraryBookAudio(series.id, book.id, book.pages)}
       publicBookId={getLibraryContentId(book)}
       title={title}
       pages={book.pages}

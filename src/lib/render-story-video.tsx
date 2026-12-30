@@ -14,6 +14,8 @@ import type {
 import { StoryVideoComposition } from "@/components/video/StoryVideoComposition";
 import type { Sheet } from "@/lib/album-turn";
 import { ensureAudioDataPolyfill } from "@/lib/audio-data-polyfill";
+import { splitBookRecording } from "@/lib/video-book-recording";
+import type { BookAudio } from "@/lib/reader/book-audio-transport";
 import {
   browserNeedsPcmWavAudio,
   createWebAudioWavTranscoder,
@@ -1121,6 +1123,7 @@ async function renderFlipbookVideo({
 }
 
 export async function renderStoryVideo({
+  recording,
   title,
   pages,
   format = "vertical",
@@ -1139,6 +1142,7 @@ export async function renderStoryVideo({
   title: string;
   pages: StoryPage[];
   format?: "flipbook" | "vertical";
+  recording?: BookAudio;
   edition?: Partial<Edition>;
   dedication?: string;
   en?: boolean;
@@ -1152,6 +1156,19 @@ export async function renderStoryVideo({
   onProgress?: (progress: StoryVideoProgress) => void;
 }): Promise<StoryVideoRenderResult> {
   if (format === "flipbook") {
+    if (recording && narrationMode !== "none" && !familyCharacterId && !voiceSampleToken) {
+      const cached = new Map(cachedAudioAssets?.map(asset => [asset.page, asset]));
+      if (!pages.every(page => cached.get(page.page)?.text === narrationForPage(page, narrationMode).trim())) {
+        const blob = await fetchBlob(recording.url, signal, "绘本旁白读取");
+        const context = new OfflineAudioContext(1, 1, 24000);
+        const decoded = await context.decodeAudioData(await blob.arrayBuffer());
+        throwIfAborted(signal);
+        cachedAudioAssets = [
+          ...(cachedAudioAssets ?? []).filter(asset => asset.page === 0),
+          ...splitBookRecording(decoded, recording, pages, narrationMode),
+        ];
+      }
+    }
     return renderFlipbookVideo({
       title,
       pages,
