@@ -437,6 +437,7 @@ describe("generate route reliable task contract", () => {
       taskId: "task_123456789012",
       storyId: expect.any(String),
       status: "generating_text",
+      draft: { totalPages: 8, pages: [] },
       pollAfterMs: 1200,
     });
     expect(mocks.generateStoryText).not.toHaveBeenCalled();

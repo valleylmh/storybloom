@@ -1,3 +1,4 @@
+import { GenerationProviderError } from "./generation-error";
 import type { StoryInput, StoryPage } from "@/types";
 import { MAX_STORY_PAGE_COUNT } from "@/lib/story-page-count";
 
@@ -85,7 +86,10 @@ export async function readChatStory(body: ReadableStream<Uint8Array>, onDelta: (
   for await (const event of readDataEvents(body)) {
     if (event.trim() === "[DONE]") break;
     const data = JSON.parse(event);
-    if (data.error) throw new Error("Story stream error");
+    if (data.error) {
+      const code = String(data.error.code ?? data.error.status ?? data.error.type ?? "");
+      throw new GenerationProviderError(/429|rate.limit/i.test(code) ? "rate_limit" : "invalid_response");
+    }
     const part = data.choices?.[0]?.delta?.content;
     if (typeof part !== "string" || !part) continue;
     content += part;

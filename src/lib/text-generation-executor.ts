@@ -128,7 +128,7 @@ export async function computeTextGeneration(input: {
       hasFamilyCharacterReference(input.protagonistCharacter)) {
     void preloadStoryReferences(input.storyId, [input.protagonistCharacter]).catch(() => undefined);
   }
-  const { pages, coverTitle } = taskId && !input.reviewBeforeIllustrations ? await generateStoryText(storyInput, async draft => {
+  const { pages, coverTitle, magpieModel } = taskId && !input.reviewBeforeIllustrations ? await generateStoryText(storyInput, async draft => {
     await mutateCachedTextGenerationTask(taskId, current => {
       if (current.storyId !== input.storyId || current.status !== "generating_text" ||
           current.durableJobId !== input.publishIdentity?.durableJobId ||
@@ -254,7 +254,7 @@ export async function computeTextGeneration(input: {
     logGenerationEvent({ operation: "illustration.story_anchor", story: input.storyId,
       status: !updated ? "stale" : token ? "ready" : "fallback", duration: Date.now() - started });
   } : undefined;
-  return { story, response, status, finishReference };
+  return { story, response, status, finishReference, magpieModel };
 }
 
 export async function generateAndPersistStory(input: {
@@ -360,8 +360,8 @@ export async function executeTextGeneration(input: ExecuteTextGenerationInput) {
       operation: "text.task",
       task: input.task.taskId,
       story: input.task.storyId,
-      provider: getStoryTextProvider(),
-      model: getStoryTextModelLabel(),
+      provider: generated.magpieModel ? "magpie" : getStoryTextProvider(),
+      model: generated.magpieModel || getStoryTextModelLabel(),
       status: generated.status,
       duration: Date.now() - startedAt,
     });
@@ -378,8 +378,7 @@ export async function executeTextGeneration(input: ExecuteTextGenerationInput) {
         operation: "text.task",
         task: input.task.taskId,
         story: input.task.storyId,
-        provider: getStoryTextProvider(),
-        model: getStoryTextModelLabel(),
+        // Per-attempt events identify the actual provider and model.
         status: error instanceof StaleTextGenerationLeaseError
           ? "stale_ignored"
           : "failed",

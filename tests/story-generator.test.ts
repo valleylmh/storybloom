@@ -12,6 +12,10 @@ import {
 import type { StoryInput, StoryPage } from "@/types";
 
 const envKeys = [
+  "STORY_TEXT_MAGPIE_PRIMARY_MODEL",
+  "STORY_TEXT_MAGPIE_FALLBACK_MODEL",
+  "MAGPIE_IMAGE_MCP_URL",
+  "MAGPIE_IMAGE_GATEWAY_KEY",
   "STORY_TEXT_PROVIDER",
   "TEXT_MODEL_PROVIDER",
   "STORY_TEXT_MODEL",
@@ -516,6 +520,78 @@ describe("custom story generation", () => {
     expect(prompt).not.toContain("Page 1 cover");
     expect(body.temperature).toBe(0.68);
     expect(body.top_p).toBe(0.86);
+  });
+
+  it.each([200, 429, 503, 401, 400, 302, "stream429"])("uses Magpie first and limits failover for %s", async status => {
+    process.env.STORY_TEXT_PROVIDER = "agnes";
+    process.env.STORY_TEXT_MODEL = "agnes-2.5-flash";
+    process.env.AGNES_API_KEY = "example";
+    process.env.STORY_TEXT_MAX_ATTEMPTS = "1";
+    process.env.STORY_TEXT_MAGPIE_PRIMARY_MODEL = "codex/gpt-6-luna";
+    process.env.STORY_TEXT_MAGPIE_FALLBACK_MODEL = "older";
+    process.env.MAGPIE_IMAGE_MCP_URL = "https://gateway.example.test/mcp/magpie/image";
+    process.env.MAGPIE_IMAGE_GATEWAY_KEY = "test";
+    const send = mockCpaStory("童童的安稳小夜晚", createModelPages("aligned"));
+    if (status === "stream429") {
+      send.mockResolvedValueOnce(new Response('data: {"error":{"code":429}}\n\n', {
+        headers: { "content-type": "text/event-stream" },
+      }));
+    } else if (status !== 200) send.mockResolvedValueOnce(new Response(null, { status }));
+    const result = generateStoryText(soloSleepInput, async () => {});
+    if (status === 401 || status === 400 || status === 302) {
+      await expect(result).rejects.toThrow();
+      expect(send).toHaveBeenCalledTimes(1);
+      return;
+    }
+    const story = await result;
+    expect(send.mock.calls[0][0]).toBe("https://gateway.example.test/v1/chat/completions");
+    expect(send.mock.calls[0][1].redirect).toBe("manual");
+    expect(JSON.parse(send.mock.calls[0][1].body).model).toBe("codex/gpt-6-luna");
+    expect(story.pages).toHaveLength(8);
+    if (status === 200) {
+      expect(story.magpieModel).toBe("codex/gpt-6-luna");
+      expect(send).toHaveBeenCalledTimes(1);
+    } else {
+      expect(send).toHaveBeenCalledTimes(2);
+      expect(send.mock.calls[1][0]).toBe("https://apihub.agnes-ai.com/v1/chat/completions");
+      expect(JSON.parse(send.mock.calls[1][1].body).model).toBe("agnes-2.5-flash");
+      expect(story.magpieModel).toBeUndefined();
+    }
+  });
+
+  it("does not bounce back to Magpie when both providers rate limit", async () => {
+    process.env.STORY_TEXT_PROVIDER = "agnes";
+    process.env.AGNES_API_KEY = "example";
+    process.env.STORY_TEXT_MAX_ATTEMPTS = "1";
+    process.env.STORY_TEXT_MAGPIE_PRIMARY_MODEL = "codex/gpt-6-luna";
+    process.env.MAGPIE_IMAGE_MCP_URL = "https://gateway.example.test/mcp/magpie/image";
+    process.env.MAGPIE_IMAGE_GATEWAY_KEY = "test";
+    const send = vi.fn(async () => new Response(null, { status: 429 }));
+    vi.stubGlobal("fetch", send);
+    await expect(generateStoryText(soloSleepInput)).rejects.toMatchObject({errorClass:"rate_limit"});
+    expect(send).toHaveBeenCalledTimes(2);
+  });
+
+  it.each([429, 401, 500])("only routes Agnes HTTP 429 to Magpie (status %i)", async status => {
+    process.env.STORY_TEXT_PROVIDER = "agnes";
+    process.env.AGNES_API_KEY = "unit-test";
+    process.env.STORY_TEXT_MAX_ATTEMPTS = "1";
+    process.env.STORY_TEXT_MAGPIE_FALLBACK_MODEL = "auto/deepseek-v4.1-flash";
+    process.env.MAGPIE_IMAGE_MCP_URL = "https://gateway.example.test/mcp/magpie/image";
+    process.env.MAGPIE_IMAGE_GATEWAY_KEY = "{{SECRET_4bj47ujm}}";
+    const send = mockCpaStory("童童的安稳小夜晚", createModelPages("aligned"));
+    send.mockResolvedValueOnce(new Response(null, {status}));
+    if (status !== 429) {
+      await expect(generateStoryText(soloSleepInput)).rejects.toThrow();
+      expect(send).toHaveBeenCalledTimes(1);
+      return;
+    }
+    const story = await generateStoryText(soloSleepInput);
+    expect(story.pages).toHaveLength(8);
+    expect(send).toHaveBeenCalledTimes(2);
+    expect(story.magpieModel).toBe("auto/deepseek-v4.1-flash");
+    expect(send.mock.calls[1][0]).toBe("https://gateway.example.test/v1/chat/completions");
+    expect(JSON.parse(send.mock.calls[1][1].body).model).toBe("auto/deepseek-v4.1-flash");
   });
 
   it("routes story text to the Agnes official endpoint when STORY_TEXT_PROVIDER=agnes", async () => {

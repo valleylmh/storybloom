@@ -20,8 +20,6 @@ import { normalizeFamilyCharacterAppearance } from "@/lib/family-character-ident
 import { getSelectedFamilyCharacters } from "@/lib/story-family-loader";
 import {
   getStoryTargetPageCount,
-  getStoryTextModelLabel,
-  getStoryTextProvider,
 } from "@/lib/story-generator";
 import { buildStoryVisualBible } from "@/lib/story-visual-bible";
 import {
@@ -1110,8 +1108,6 @@ export async function POST(req: NextRequest) {
       {
         operation: "text.generate_request",
         story: storyId,
-        provider: getStoryTextProvider(),
-        model: getStoryTextModelLabel(),
         status: "failed",
         errorClass: classifyGenerationError(error),
       },

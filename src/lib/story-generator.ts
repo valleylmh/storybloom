@@ -1483,6 +1483,7 @@ async function requestChatCompletionStory({
   topP,
   extraBody,
   extraHeaders,
+  failFastOn429,
   repair,
   stream,
 }: {
@@ -1499,6 +1500,7 @@ async function requestChatCompletionStory({
   topP: number;
   extraBody?: Record<string, unknown>;
   extraHeaders?: Record<string, string>;
+  failFastOn429?: boolean;
   repair?: StoryTextRepairContext;
   stream?: StoryStream;
 }) {
@@ -1515,6 +1517,7 @@ async function requestChatCompletionStory({
     try {
       const response = await fetch(endpoint, {
         method: "POST",
+        redirect: "manual",
         signal: controller.signal,
         headers: {
           "Content-Type": "application/json",
@@ -1616,6 +1619,7 @@ async function requestChatCompletionStory({
         attempt < maxAttempts ? "warn" : "error",
       );
 
+      if (failFastOn429 && httpStatus === 429) throw new AgnesRateLimit();
       if (attempt < maxAttempts) {
         continue;
       }
@@ -1671,6 +1675,21 @@ export async function requestCpaStory(
   });
 }
 
+class AgnesRateLimit extends GenerationProviderError {
+  constructor() { super("rate_limit"); }
+}
+
+function magpieManuscriptEndpoint() {
+  const primary = process.env.STORY_TEXT_MAGPIE_PRIMARY_MODEL?.trim();
+  const model = primary || process.env.STORY_TEXT_MAGPIE_FALLBACK_MODEL?.trim();
+  const url = process.env.MAGPIE_IMAGE_MCP_URL?.trim();
+  const apiKey = process.env.MAGPIE_IMAGE_GATEWAY_KEY?.trim();
+  if (!model || !url || !apiKey || !URL.canParse(url)) return null;
+  const gateway = new URL(url);
+  if (gateway.protocol !== "https:") return null;
+  return { primary: Boolean(primary), model, apiKey, endpoint: gateway.origin + "/v1/chat/completions" };
+}
+
 async function requestAgnesStory(
   system: string,
   user: string,
@@ -1678,6 +1697,7 @@ async function requestAgnesStory(
   repair?: StoryTextRepairContext,
   stream?: StoryStream,
   pageCount = DEFAULT_STORY_PAGE_COUNT,
+  failFastOn429 = false,
 ) {
   const apiKey = getAgnesTextApiKey();
   if (!apiKey) {
@@ -1686,6 +1706,7 @@ async function requestAgnesStory(
 
   return requestChatCompletionStory({
     provider: "agnes",
+    failFastOn429,
     endpoint: `${AGNES_TEXT_BASE_URL}/chat/completions`,
     apiKey,
     model:
@@ -1773,8 +1794,13 @@ function isCustomStoryAligned(input: StoryInput, pages: StoryPage[]) {
 export async function generateStoryText(
   input: StoryInput,
   publish?: PublishDraft,
-): Promise<{ pages: StoryPage[]; coverTitle: string }> {
+): Promise<{ pages: StoryPage[]; coverTitle: string; magpieModel?: string }> {
   const textProvider = getStoryTextProvider();
+  // Scope the override to full manuscripts. Other text features retain their own endpoint.
+  const magpie = textProvider === "agnes" ? magpieManuscriptEndpoint() : null;
+  let usingMagpie = Boolean(magpie?.primary);
+  let switched = false;
+  const activeModel = () => usingMagpie && magpie ? magpie.model : getStoryTextModelLabel(textProvider);
 
   try {
     const isCustomTheme = input.theme === "custom";
@@ -1952,9 +1978,42 @@ Write coverTitle first, then the pages in order. Return only valid JSON:
             topP: STORY_TEXT_REPAIR_TOP_P,
           }
         : sampling;
+      // Stay on the same provider for any JSON/consistency repair of this story.
+      const requestWithFallback = async (): Promise<string | null> => {
+        if (!usingMagpie) {
+          try {
+            return await requestAgnesStory(system, user, requestSampling, repair, stream, targetPageCount, Boolean(magpie) && !switched);
+          } catch (error) {
+            if (switched || !(error instanceof AgnesRateLimit) || !magpie) throw error;
+            switched = true;
+            usingMagpie = true;
+          }
+        }
+        if (!magpie) throw new GenerationProviderError("configuration");
+        try {
+          return await requestChatCompletionStory({
+            endpoint: magpie.endpoint, apiKey: magpie.apiKey, model: magpie.model,
+            provider: "magpie", system, user, repair, stream,
+            timeoutMs: getStoryTextTimeoutMs("agnes"),
+            maxTokens: getStoryTextMaxTokensForPageCount(targetPageCount),
+            maxAttempts: 1, temperature: requestSampling.temperature, topP: requestSampling.topP,
+            extraBody: { reasoning_effort: "none" },
+          });
+        } catch (error) {
+          const kind = classifyGenerationError(error);
+          if (switched || !magpie.primary || !getAgnesTextApiKey() ||
+              !["rate_limit", "upstream_5xx", "timeout", "network", "invalid_response"].includes(kind)) {
+            throw error;
+          }
+          switched = true;
+          usingMagpie = false;
+          if (stream) await stream.publish({ pages: [], revising: true });
+          return requestAgnesStory(system, user, requestSampling, repair, stream, targetPageCount);
+        }
+      };
       const raw: string | null =
         textProvider === "agnes"
-          ? await requestAgnesStory(system, user, requestSampling, repair, stream, targetPageCount)
+          ? await requestWithFallback()
           : textProvider === "bailian"
             ? await requestBailianStory(system, user, requestSampling, repair, stream, targetPageCount)
           : textProvider === "cpa"
@@ -1965,8 +2024,8 @@ Write coverTitle first, then the pages in order. Return only valid JSON:
         if (textProvider === "mock") {
           logGenerationEvent({
             operation: "text.generate",
-            provider: textProvider,
-            model: getStoryTextModelLabel(textProvider),
+            provider: usingMagpie ? "magpie" : textProvider,
+            model: activeModel(),
             status: "mock",
           });
           const story = isCustomTheme
@@ -1993,8 +2052,8 @@ Write coverTitle first, then the pages in order. Return only valid JSON:
         logGenerationEvent(
           {
             operation: "text.contract_attempt",
-            provider: textProvider,
-            model: getStoryTextModelLabel(textProvider),
+            provider: usingMagpie ? "magpie" : textProvider,
+            model: activeModel(),
             status: contractFailure,
             attempt: contractAttempt,
             retry: contractAttempt > 1,
@@ -2013,6 +2072,7 @@ Write coverTitle first, then the pages in order. Return only valid JSON:
         contractFailure = "narrative_perspective";
       } else {
         return {
+          ...(usingMagpie ? { magpieModel: activeModel() } : {}),
           coverTitle: normalizeCoverTitle(input, parsed.coverTitle, {
             sourceTitle: sourceStorySpec?.sourceTitle,
             randomTitle: randomDirection?.titleZh,
@@ -2025,8 +2085,8 @@ Write coverTitle first, then the pages in order. Return only valid JSON:
       logGenerationEvent(
         {
           operation: "text.contract_attempt",
-          provider: textProvider,
-          model: getStoryTextModelLabel(textProvider),
+          provider: usingMagpie ? "magpie" : textProvider,
+          model: activeModel(),
           status: contractFailure,
           attempt: contractAttempt,
           retry: contractAttempt > 1,
@@ -2045,8 +2105,8 @@ Write coverTitle first, then the pages in order. Return only valid JSON:
     logGenerationEvent(
       {
         operation: "text.generate",
-        provider: textProvider,
-        model: getStoryTextModelLabel(textProvider),
+        provider: usingMagpie ? "magpie" : textProvider,
+        model: activeModel(),
         status: "failed",
         errorClass,
       },
