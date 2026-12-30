@@ -14,8 +14,7 @@ import type {
 import { StoryVideoComposition } from "@/components/video/StoryVideoComposition";
 import type { Sheet } from "@/lib/album-turn";
 import { ensureAudioDataPolyfill } from "@/lib/audio-data-polyfill";
-import { splitBookRecording } from "@/lib/video-book-recording";
-import type { BookAudio } from "@/lib/reader/book-audio-transport";
+import { splitBookRecording, type VideoRecording } from "@/lib/video-book-recording";
 import {
   browserNeedsPcmWavAudio,
   createWebAudioWavTranscoder,
@@ -1142,7 +1141,7 @@ export async function renderStoryVideo({
   title: string;
   pages: StoryPage[];
   format?: "flipbook" | "vertical";
-  recording?: BookAudio;
+  recording?: VideoRecording;
   edition?: Partial<Edition>;
   dedication?: string;
   en?: boolean;
@@ -1159,13 +1158,19 @@ export async function renderStoryVideo({
     if (recording && narrationMode !== "none" && !familyCharacterId && !voiceSampleToken) {
       const cached = new Map(cachedAudioAssets?.map(asset => [asset.page, asset]));
       if (!pages.every(page => cached.get(page.page)?.text === narrationForPage(page, narrationMode).trim())) {
-        const blob = await fetchBlob(recording.url, signal, "绘本旁白读取");
         const context = new OfflineAudioContext(1, 1, 24000);
-        const decoded = await context.decodeAudioData(await blob.arrayBuffer());
+        const decode = async (url: string) => {
+          const blob = await fetchBlob(url, signal, "绘本旁白读取");
+          return context.decodeAudioData(await blob.arrayBuffer());
+        };
+        const primary = "url" in recording ? recording : recording.zh;
+        const secondary = "en" in recording ? recording.en : undefined;
+        const [decoded, english] = await Promise.all([decode(primary.url), secondary && decode(secondary.url)]);
         throwIfAborted(signal);
         cachedAudioAssets = [
           ...(cachedAudioAssets ?? []).filter(asset => asset.page === 0),
-          ...splitBookRecording(decoded, recording, pages, narrationMode),
+          ...splitBookRecording(decoded, primary, pages, narrationMode,
+            secondary && english ? { decoded: english, recording: secondary } : undefined),
         ];
       }
     }

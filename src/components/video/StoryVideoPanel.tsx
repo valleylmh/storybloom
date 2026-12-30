@@ -3,6 +3,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import type { LibraryBookAudioSet } from "@/lib/library-book-audio";
+import { selectVideoRecording } from "@/lib/video-book-recording";
 import {
   ArrowRight,
   Check,
@@ -253,10 +254,10 @@ export default function StoryVideoPanel({
     trial.sample
       ? trial.sample.token
       : undefined;
-  const recording = narrationMode === "zh" ? libraryAudio?.chineseAudio
-    : narrationMode === "en" ? libraryAudio?.englishAudio
-    : narrationMode === "zh-en" ? libraryAudio?.bilingualAudio : undefined;
-  const defaultVoiceKey = recording ? `library:${recording.url}` : "default";
+  const recording = selectVideoRecording(libraryAudio, narrationMode);
+  const defaultVoiceKey = !recording ? "default" : "url" in recording
+    ? `library:${recording.url}`
+    : `library-pair:${recording.zh.url}:${recording.en.url}`;
   const activeVoiceKey = activeFamilyCharacterId
     ? `${activeFamilyCharacterId}:${activeFamilyVoiceRevision ?? ""}`
     : activeTrialToken
