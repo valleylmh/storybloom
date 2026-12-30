@@ -1,6 +1,7 @@
 import "server-only";
 import { MAX_STORY_PAGE_COUNT } from "@/lib/story-page-count";
 
+import { optimizePrivateIllustration } from "./private-illustration-webp";
 import { storyAssetBucket, requireStoryAssetBucket } from "./story-asset-r2";
 import crypto from "node:crypto";
 import { constants as fsConstants, promises as fs } from "node:fs";
@@ -1248,7 +1249,10 @@ export async function putTemporaryStoryAsset(
 
   const now = normalizeNow(input.now);
   const ttlSeconds = normalizeTtlSeconds(input.ttlSeconds);
-  const { contentType, bytes } = parseTemporaryStoryImageDataUri(input.source);
+  const original = parseTemporaryStoryImageDataUri(input.source);
+  const { contentType, bytes } = storyAssetBucket.getStore() && process.env.STORYBLOOM_PRIVATE_WEBP === "1"
+    ? await optimizePrivateIllustration(original, page)
+    : original;
   const assetId = crypto.randomBytes(24).toString("base64url");
   const lease = crypto.randomBytes(24).toString("base64url");
   const extension = extensionForContentType(contentType);
