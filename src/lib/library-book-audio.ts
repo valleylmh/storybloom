@@ -2,6 +2,7 @@ import "server-only";
 import { createHash } from "node:crypto";
 import { existsSync, readFileSync, statSync } from "node:fs";
 import path from "node:path";
+import shanhaijingAudio from "./library/shanhaijing-audio.json";
 import mimoAudio from "./library-mimo-audio.json";
 import { formatNextBookAnnouncement } from "./reader/continuous-playback";
 import manifest from "../../miniprogram/chinese-audio-manifest.json";
@@ -25,9 +26,9 @@ import { publishedBookAudio } from "./published-book-audio";
 import { getLibraryAssetBaseUrl, libraryAssetUrl } from "@/lib/library-assets";
 
 const localAnimatedAudio = {
-  zh: { ...animatedIdiomAudio.zh, ...nextAnimatedIdiomAudio.zh },
-  en: { ...animatedIdiomAudio.en, ...nextAnimatedIdiomAudio.en },
-  "zh-en": { ...animatedIdiomAudio["zh-en"], ...nextAnimatedIdiomAudio["zh-en"] },
+  zh: { ...animatedIdiomAudio.zh, ...nextAnimatedIdiomAudio.zh, ...shanhaijingAudio.zh },
+  en: { ...animatedIdiomAudio.en, ...nextAnimatedIdiomAudio.en, ...shanhaijingAudio.en },
+  "zh-en": { ...animatedIdiomAudio["zh-en"], ...nextAnimatedIdiomAudio["zh-en"], ...shanhaijingAudio["zh-en"] },
 };
 
 export type MultilangWholeBookMode = "en" | "zh-en";

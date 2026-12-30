@@ -1,0 +1,83 @@
+{
+  "zh": {
+    "shanhaijing/lu-shu": {
+      "url": "/library/shanhaijing/lu-shu/zh-e644548cb7428e16.mp3",
+      "contentHash": "e644548cb7428e167b4a89dc47ae425a4fbc6b89af796e240a528fa3a1905ba8",
+      "pageStarts": [
+        0,
+        8.46,
+        15.16,
+        25.54,
+        31.44,
+        37.98,
+        47.88,
+        55.38,
+        61.92,
+        70.86,
+        77.56,
+        89.06,
+        95.6,
+        99.1,
+        109.32,
+        121.3,
+        135.2,
+        145.74
+      ],
+      "duration": 158.84
+    }
+  },
+  "en": {
+    "shanhaijing/lu-shu": {
+      "url": "/library/shanhaijing/lu-shu/en-907a93bf79f92788.mp3",
+      "contentHash": "907a93bf79f9278850dd8c7664aedf7e10c84d39e1fedcf50600c2323fa40c13",
+      "pageStarts": [
+        0,
+        7.66,
+        15,
+        25.38,
+        33.04,
+        40.06,
+        48.52,
+        55.06,
+        61.76,
+        71.34,
+        79.16,
+        89.54,
+        95.6,
+        101.34,
+        110.92,
+        120.34,
+        130.56,
+        140.3
+      ],
+      "duration": 152.28
+    }
+  },
+  "zh-en": {
+    "shanhaijing/lu-shu": {
+      "url": "/library/shanhaijing/lu-shu/zh-en-b321137e1d263713.mp3",
+      "contentHash": "b321137e1d263713e5287e086e0dea4c5a78b88674739e568e844a29318b4a43",
+      "pageStarts": [
+        0,
+        16.12,
+        30.16,
+        50.92,
+        64.48,
+        78.04,
+        96.4,
+        110.44,
+        123.68,
+        142.2,
+        156.72,
+        178.6,
+        191.2,
+        200.44,
+        220.24,
+        241.64,
+        265.76,
+        286.04
+      ],
+      "duration": 311.12
+    }
+  }
+}

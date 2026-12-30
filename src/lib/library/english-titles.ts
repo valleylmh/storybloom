@@ -5,6 +5,7 @@ import type { LibraryBook } from "@/types/library";
  * Keep slugs stable when editing display titles.
  */
 export const ENGLISH_BOOKS: Record<string, { title: string; slug: string }> = {
+  "shanhaijing/lu-shu": { title: "Lushu and the Voice Beyond the Hill", slug: "lushu-and-the-voice-beyond-the-hill" },
   // 成语故事
   "chengyu/yi-ye-zhi-qiu": { title: "A Letter from Autumn", slug: "a-letter-from-autumn" },
   "chengyu/ru-yu-de-shui": { title: "A Fish in Water", slug: "a-fish-in-water" },

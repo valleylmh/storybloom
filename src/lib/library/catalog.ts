@@ -11,6 +11,7 @@ import { resolveLibraryBookMetadata } from "./metadata";
 export const SERIES_EN_TITLES: Record<string, string> = {
   chengyu: "Chinese Idiom Stories for Kids",
   yanyu: "Chinese Proverb Stories for Kids",
+  shanhaijing: "The Classic of Mountains and Seas",
   xiyouji: "Journey to the West for Kids",
   haoqi: "Science Stories for Curious Kids",
   tangshi: "Tang Poems for Kids",
@@ -88,6 +89,7 @@ export function createLibraryBookSummary(
   searchText?: string,
 ): LibraryBookSummary {
   const coverPage = book.pages[0];
+  const coverImage = book.coverImage ?? (coverPage?.imageStatus === "complete" ? coverPage.imageUrl : undefined);
   const metadata = resolveLibraryBookMetadata(book);
   const enTitle = bookEnglishTitle(book);
   const enSubtitle = getBookEnglishSubtitle(book);
@@ -108,9 +110,7 @@ export function createLibraryBookSummary(
     subtitle: book.subtitle,
     enSubtitle,
     href: `/library/${series.id}/${book.id}`,
-    ...(coverPage?.imageStatus === "complete" && coverPage.imageUrl
-      ? { coverImage: coverPage.imageUrl }
-      : {}),
+    ...(coverImage ? { coverImage } : {}),
     ...(book.episodeNumber ? { episodeNumber: book.episodeNumber } : {}),
     comingSoon: Boolean(book.comingSoon),
     metadata,

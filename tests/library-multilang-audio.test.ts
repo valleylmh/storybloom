@@ -3,7 +3,7 @@ vi.hoisted(() => {
   vi.stubEnv("NEXT_PUBLIC_STUDIO_WORKER", "1");
   vi.stubEnv("NEXT_PUBLIC_LIBRARY_ASSET_BASE_URL", "https://media.example.org");
 });
-import { getAllSeries, getBook, getSeriesBooks } from "@/lib/library";
+import { getAllSeries, getBook, getPublishedBookCount, getSeriesBooks } from "@/lib/library";
 import {
   computeLibraryBookAudioHash,
   expectedLocalLibraryAudioPath,
@@ -140,8 +140,7 @@ describe("featured multilingual audio book selection", () => {
       HOME_FEATURED_LIBRARY_BOOKS.map((b) => `${b.seriesId}/${b.id}`),
     );
 
-    // Every published series is evenly represented (40 / 8 = 5 books each).
-    const allSeriesIds = getAllSeries().map((series) => series.id);
+    const allSeriesIds = getAllSeries().map((series) => series.id).filter(id => getPublishedBookCount(id) > 0);
     const countsBySeries = new Map<string, number>();
     for (const item of first) {
       countsBySeries.set(item.seriesId, (countsBySeries.get(item.seriesId) ?? 0) + 1);
@@ -150,8 +149,10 @@ describe("featured multilingual audio book selection", () => {
       expect(item.zhChars).toBeGreaterThan(0);
       expect(item.bilingualChars).toBe(item.zhChars + item.enChars);
     }
+    const largestShare = Math.max(...countsBySeries.values());
     for (const seriesId of allSeriesIds) {
-      expect(countsBySeries.get(seriesId)).toBe(5);
+      const available = getPublishedBookCount(seriesId);
+      expect(countsBySeries.get(seriesId)).toBeGreaterThanOrEqual(Math.min(available, largestShare - 1));
     }
 
     // `yanyu` books map asset paths to `chengyu` just like existing Chinese assets.

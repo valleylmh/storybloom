@@ -5,6 +5,7 @@ import { englishBookSlug, englishSeriesSlug } from "./paths";
 import { isPublishedLibraryBook } from "./status";
 import { QINZI_BOOKS, QINZI_SERIES } from "./qinzi";
 import { TANGSHI_BOOKS, TANGSHI_SERIES } from "./tangshi";
+import { SHANHAIJING_BOOKS, SHANHAIJING_SERIES } from "./shanhaijing-series";
 import { XIYOUJI_BOOKS, XIYOUJI_SERIES } from "./xiyouji";
 import { YANYU_BOOKS, YANYU_SERIES } from "./yanyu";
 import { QICHE_BOOKS, QICHE_SERIES } from "./qiche";
@@ -17,6 +18,7 @@ const UPCOMING_SERIES: LibrarySeries[] = [];
 const BOOKS_BY_SERIES: Record<string, LibraryBook[]> = {
   [YANYU_SERIES.id]: sortBooks(YANYU_BOOKS),
   [CHENGYU_SERIES.id]: sortBooks(CHENGYU_BOOKS),
+  [SHANHAIJING_SERIES.id]: sortBooks(SHANHAIJING_BOOKS),
   [XIYOUJI_SERIES.id]: sortBooks(XIYOUJI_BOOKS),
   [HAOQI_SERIES.id]: sortBooks(HAOQI_BOOKS),
   [TANGSHI_SERIES.id]: sortBooks(TANGSHI_BOOKS),
@@ -29,6 +31,7 @@ const SERIES: LibrarySeries[] = [
   CHENGYU_SERIES,
   YANYU_SERIES,
   XIYOUJI_SERIES,
+  SHANHAIJING_SERIES,
   HAOQI_SERIES,
   TANGSHI_SERIES,
   QINZI_SERIES,

@@ -89,6 +89,7 @@ export interface LibraryBookMetadata {
 }
 
 export interface LibraryBook {
+  coverImage?: string;
   /** URL slug, e.g. "shou-zhu-dai-tu" */
   id: string;
   seriesId: string;

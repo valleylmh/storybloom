@@ -10,6 +10,7 @@ import { getBookTopics } from "./topics";
 export const ENGLISH_SERIES: Record<string, { title: string; description: string }> = {
   chengyu: { title: "Chinese Idiom Stories for Kids", description: "Explore Chinese idioms (chengyu) through free illustrated stories for kids. Read each story in English, discover its meaning and switch to the bilingual reader." },
   yanyu: { title: "Chinese Proverb Stories for Kids", description: "Explore everyday wisdom with Chinese proverb picture books. Read the complete stories in English and Chinese together." },
+  shanhaijing: { title: "The Classic of Mountains and Seas", description: "Meet mythical creatures from ancient China in animated picture books for children, in English and Chinese." },
   xiyouji: { title: "Journey to the West for Kids", description: "Follow the Monkey King and his friends in illustrated Journey to the West stories, retold in Chinese and English for children." },
   haoqi: { title: "Science Stories for Curious Kids", description: "Explore nature and everyday science with illustrated questions and answers in Chinese and English for curious children." },
   tangshi: { title: "Tang Poems for Kids", description: "Discover Tang poetry with illustrated scenes, original Chinese poems and English translations for family reading." },
@@ -55,7 +56,7 @@ function parentingBookTitle(book: LibraryBook) {
 }
 
 export function bookCover(book: LibraryBook) {
-  return book.pages[0]?.imageStatus === "complete" ? book.pages[0].imageUrl : undefined;
+  return book.coverImage ?? (book.pages[0]?.imageStatus === "complete" ? book.pages[0].imageUrl : undefined);
 }
 
 export function seriesMetadata(series: LibrarySeries, books: LibraryBook[], locale: SiteLocale = "zh") {

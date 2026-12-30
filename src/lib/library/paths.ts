@@ -5,6 +5,7 @@ import { ENGLISH_BOOKS } from "./english-titles";
 const ENGLISH_SERIES_SLUGS = new Map([
   ["chengyu", "chinese-idioms"],
   ["yanyu", "chinese-proverbs"],
+  ["shanhaijing", "classic-of-mountains-and-seas"],
   ["xiyouji", "journey-to-the-west"],
   ["haoqi", "science-stories"],
   ["tangshi", "tang-poems"],

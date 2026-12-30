@@ -22,6 +22,11 @@ const SERIES_DEFAULTS: Record<
     tags: ["谚语故事", "生活智慧", "亲子共读"],
     bedtimeSuitable: true,
   },
+  shanhaijing: {
+    category: "classic",
+    tags: ["山海经", "神话", "奇兽"],
+    bedtimeSuitable: true,
+  },
   xiyouji: {
     category: "classic",
     tags: ["西游记", "经典名著", "连续故事"],

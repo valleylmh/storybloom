@@ -35,6 +35,7 @@ import LibraryScrollRestorer from "@/components/library/LibraryScrollRestorer";
 import { rememberLibraryReturnPosition } from "@/lib/library/navigation";
 
 const seriesIcons: Record<string, typeof BookOpenText> = {
+  shanhaijing: Mountains,
   chengyu: Scroll, yanyu: BookOpenText, xiyouji: Mountains, haoqi: Planet,
   tangshi: Feather, sanzijing: Plant, qiche: CarProfile, richang: HouseLine,
 };
@@ -52,6 +53,11 @@ const SERIES_EN_COPY: Record<string, { shortTitle: string; title: string; subtit
     shortTitle: "Proverbs",
     title: "Chinese Proverb Stories for Kids",
     subtitle: "Everyday wisdom shared through illustrated bilingual picture books",
+  },
+  shanhaijing: {
+    shortTitle: "Myths",
+    title: "The Classic of Mountains and Seas",
+    subtitle: "Meet mythical creatures from ancient China in animated stories",
   },
   xiyouji: {
     shortTitle: "Journey",
