@@ -23,12 +23,15 @@ import { createImage } from "@/lib/social-share";
 import {
   albumOpenings,
   getAlbumImage,
+  isPanorama,
   narrationForPage,
   normalizeEdition,
   paperThemes,
   type Edition,
+  type PageLayout,
 } from "@/lib/story-edition";
 import { drawExportOpening, type DrawnTextLine } from "@/lib/story-edition-canvas";
+import { FlipbookAnimation } from "@/lib/flipbook-animation";
 import {
   FLIPBOOK_VIDEO_FPS,
   FLIPBOOK_VIDEO_HEIGHT,
@@ -927,6 +930,7 @@ async function renderFlipbookVideo({
   const album = { coverTitle: title, pages: sortedPages, edition };
   const groups = albumOpenings(edition);
   const sheets: Sheet[] = [];
+  const animations = new Map<number, { data: ArrayBuffer; layout: PageLayout }>();
   const backdrops: HTMLCanvasElement[] = [];
   const textLinesByOpening: DrawnTextLine[][] = [];
   const temporaryUrls: string[] = [];
@@ -948,6 +952,15 @@ async function renderFlipbookVideo({
     for (const [index, group] of groups.entries()) {
       throwIfAborted(signal);
       const sheetCanvas = document.createElement("canvas");
+      const page = sortedPages[group[0] - 1];
+      const layout = edition.layouts[group[0] - 1];
+      if (page?.animatedIllustration && page.imageUrl && edition.spans[group[0] - 1] === 2 && !isPanorama(layout)) {
+        if (typeof ImageDecoder === "undefined" || !(await ImageDecoder.isTypeSupported("image/webp"))) {
+          throw new Error(en ? "Use a browser with animated WebP decoding, such as Chrome, to export this book." : "当前浏览器无法逐帧解码 WebP 动图，请使用新版 Chrome 导出这本书。");
+        }
+        const blob = await fetchBlob(page.imageUrl, signal, "动图读取");
+        animations.set(index, { data: await blob.arrayBuffer(), layout });
+      }
       const drawn = await drawExportOpening(sheetCanvas, album, group, en);
       sheets.push({ n: group[0], canvas: sheetCanvas, boardColor, totalPages: sortedPages.length });
       textLinesByOpening.push(drawn.textLines);
@@ -1025,6 +1038,7 @@ async function renderFlipbookVideo({
     turnBuffer.width = 1900;
     turnBuffer.height = 1140;
     registerFlipbookAssets(renderSessionId, {
+      animation: animations.size ? new FlipbookAnimation(animations) : undefined,
       sheets,
       backdrops,
       textLines: textLinesByOpening,
