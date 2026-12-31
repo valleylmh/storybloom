@@ -347,7 +347,7 @@ export default function CustomWorkbench() {
         <div>
           <span className={s.eyebrow}>YOUR LITTLE BOOK STUDIO</span>
           <h1>
-            绘本定制工作台 <em>GPT Image 2</em>
+            绘本定制工作台
           </h1>
           <p>从一个小小的想法，开始一本属于你的绘本。</p>
         </div>
@@ -511,8 +511,7 @@ export default function CustomWorkbench() {
               {step === 1 && (
                 <>
                   <div className={s.note}>
-                    图片先在本地预览；提交生成时私密上传。动漫化、拟人化和修图会在生成步骤中由
-                    GPT 处理。
+                    图片先在本地预览，提交生成时私密上传。生成时会按你的要求进行动漫化、拟人化或修图。
                   </div>
                   {draft.characters.map((c, index) => (
                     <article className={s.character} key={c.id}>
@@ -1072,7 +1071,7 @@ export default function CustomWorkbench() {
                   </p>
                   <p>
                     生图模型：
-                    {live.job?.model || live.quota?.model || "gpt-image-2"}
+                    {live.job?.model || live.quota?.model || "跟随项目配置"}
                   </p>
                 </div>
                 <div className={s.note}>

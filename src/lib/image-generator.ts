@@ -134,7 +134,7 @@ function getImageProviderModel(provider: ImageProvider) {
   }
 }
 
-type CpaReferenceImage = {
+type ImageReference = {
   dataUri: string;
   label: string;
 };
@@ -322,7 +322,7 @@ function getImageProviderOrderConfig() {
 }
 
 function getImageToImageProviderOrderConfig() {
-  return process.env.IMAGE_TO_IMAGE_PROVIDER_ORDER || "magpie,openai,orbitix,agnes,cpa";
+  return process.env.IMAGE_TO_IMAGE_PROVIDER_ORDER || "magpie,openai,orbitix,agnes";
 }
 
 function getImageProviderOrder() {
@@ -690,7 +690,7 @@ async function getImageToImageReferenceImages(options?: IllustrationOptions) {
       character.storyReferenceToken
         ? [
             getCachedCharacterReferenceDataUri(character.storyReferenceToken).then(
-              (dataUri): CpaReferenceImage | null => {
+              (dataUri): ImageReference | null => {
                 if (!dataUri) {
                   logGenerationEvent(
                     {
@@ -737,7 +737,7 @@ async function getImageToImageReferenceImages(options?: IllustrationOptions) {
     ),
   );
   const storyAnchors = storyAnchorCandidates.filter(
-    (reference): reference is CpaReferenceImage => Boolean(reference),
+    (reference): reference is ImageReference => Boolean(reference),
   );
   const familyReferences = await getPrivateFamilyReferenceImages({ ...options, familyCharacters });
   return [...customReferences, ...storyAnchors, ...familyReferences].slice(
@@ -1128,6 +1128,7 @@ async function requestImageHttp<T>(input: {
   retryDelay?: number;
   timeoutMs?: number;
   retryTransport?: boolean;
+  inlineOnly?: boolean;
 }): Promise<string> {
   for (let attempt = 1; ; attempt++) {
     let retryMs: number | undefined;
@@ -1146,6 +1147,9 @@ async function requestImageHttp<T>(input: {
         const data = await readImageResponse(response);
         if (response.ok && data) {
           const image = input.extract(data);
+          if (input.inlineOnly && !image?.startsWith("data:image/")) {
+            throw new GenerationProviderError("invalid_response");
+          }
           if (image) return image.startsWith("http") ? downloadImageAsDataUrl(image) : image;
         }
         const error = imageResponseError(response, data);
@@ -1281,7 +1285,7 @@ async function generateMagpieIllustration(
     options.characterReferenceId !== "custom-upload"
       ? await getCharacterReferenceImage(options.characterReferenceId)
       : null;
-  const allReferences: CpaReferenceImage[] = [
+  const allReferences: ImageReference[] = [
     ...referenceImages,
     ...(presetReference
       ? [
@@ -1359,7 +1363,7 @@ function createCpaImageFile(dataUri: string, index: number) {
 function createGptImageEditBody(
   model: string,
   promptText: string,
-  references: CpaReferenceImage[],
+  references: ImageReference[],
   size: string,
   legacyResponseFormat: boolean,
 ) {
@@ -1379,7 +1383,7 @@ function createGptImageEditBody(
 
 // The edit APIs pair images by position. Keep their labels ahead of long scene
 // descriptions so truncation cannot detach a person's name from their image.
-function withOrderedReferences(prompt: string, references: CpaReferenceImage[]) {
+function withOrderedReferences(prompt: string, references: ImageReference[]) {
   if (!references.length) return truncateForCpaPrompt(prompt);
   const order = references.map((reference, index) => `Image ${index + 1}: ${reference.label}`);
   return truncateForCpaPrompt(["Reference image order:", ...order, prompt].join(" "));
@@ -1392,12 +1396,15 @@ async function requestGptImage(input: {
   model: string;
   size: string;
   promptText: string;
-  references: CpaReferenceImage[];
+  references: ImageReference[];
   maxAttempts: number;
   retryDelay: number;
   timeoutMs: number;
+  book?: boolean;
 }) {
-  const promptWithReferenceOrder = withOrderedReferences(input.promptText, input.references);
+  const promptWithReferenceOrder = input.book
+    ? input.promptText
+    : withOrderedReferences(input.promptText, input.references);
   const isEdit = input.references.length > 0;
   const useJson = !isEdit || input.provider === "openai";
   const legacyResponseFormat = input.provider === "cpa";
@@ -1405,7 +1412,8 @@ async function requestGptImage(input: {
   return requestImageHttp({
     provider: input.provider, model: input.model,
     maxAttempts: input.maxAttempts, retryDelay: input.retryDelay, timeoutMs: input.timeoutMs,
-    retryTransport: true,
+    retryTransport: !input.book,
+    inlineOnly: input.book,
     throttle: task => withGptImageThrottle(input.provider, task),
     extract: extractCpaImage,
     send: () => fetch(`${input.baseUrl}/images/${isEdit ? "edits" : "generations"}`, {
@@ -1468,7 +1476,8 @@ async function generateCompatibleIllustration(
 async function requestConfiguredGptImage(
   provider: "openai" | "orbitix",
   promptText: string,
-  referenceImages: CpaReferenceImage[],
+  referenceImages: ImageReference[],
+  book?: { size: string; deadline: number },
 ) {
   const config = getGptImageConfig(provider);
   if (!config.apiKey) throw new GenerationProviderError("configuration");
@@ -1476,10 +1485,12 @@ async function requestConfiguredGptImage(
   return requestGptImage({
     provider,
     ...config,
+    book: Boolean(book),
+    size: book?.size ?? config.size,
     apiKey: config.apiKey,
     promptText,
     references: referenceImages.slice(0, MAX_CPA_REFERENCE_IMAGES),
-    maxAttempts: Math.max(
+    maxAttempts: book ? 1 : Math.max(
       1,
       getPositiveIntegerEnv(`${prefix}_IMAGE_MAX_ATTEMPTS`, DEFAULT_CPA_IMAGE_MAX_ATTEMPTS),
     ),
@@ -1487,15 +1498,16 @@ async function requestConfiguredGptImage(
       `${prefix}_IMAGE_RETRY_DELAY_MS`,
       DEFAULT_CPA_IMAGE_RETRY_DELAY_MS,
     ),
-    timeoutMs: getBoundedImageTimeoutMs(
-      `${prefix}_IMAGE_TIMEOUT_MS`, provider === "orbitix" ? 150_000 : DEFAULT_IMAGE_PROVIDER_TIMEOUT_MS,
+    timeoutMs: Math.min(
+      book ? Math.max(1, book.deadline - Date.now()) : Infinity,
+      getBoundedImageTimeoutMs(`${prefix}_IMAGE_TIMEOUT_MS`, provider === "orbitix" ? 150_000 : DEFAULT_IMAGE_PROVIDER_TIMEOUT_MS),
     ),
   });
 }
 
 async function requestCpaImage(
   promptText: string,
-  referenceImages: Array<string | CpaReferenceImage>,
+  referenceImages: Array<string | ImageReference>,
 ) {
   const { baseUrl, apiKey, model } = getCpaImageConfig();
   if (!apiKey || !baseUrl) {
@@ -1506,7 +1518,7 @@ async function requestCpaImage(
   }
   const normalizedReferences = referenceImages
     .slice(0, MAX_CPA_REFERENCE_IMAGES)
-    .map((reference, index): CpaReferenceImage =>
+    .map((reference, index): ImageReference =>
       typeof reference === "string"
         ? {
             dataUri: reference,
@@ -1584,9 +1596,72 @@ export async function generateCpaReferenceImage(input: {
   return requestCpaImage(truncateForCpaPrompt(input.prompt), input.referenceImages);
 }
 
+// Workbench pages use the normal provider order but must preserve full lettering,
+// requested dimensions and the exact order of all character/cover references.
+function isBookProvider(provider: ImageProvider) {
+  return provider === "openai" || provider === "orbitix" || provider === "agnes" ||
+    provider === "magpie" || provider === "mengmaai" || provider === "lupi";
+}
+
+function bookProviders(edit: boolean, page = 1) {
+  const order = edit ? getImageToImageProviderOrderConfig() : getImageProviderOrderConfig();
+  const routes = parseImageProviderConfig(order)
+    .filter(({ provider }) => isBookProvider(provider) && hasProviderKey(provider));
+  const available = [...new Set(routes.map(item => item.provider))].filter(isBookProvider);
+  if (page <= 1 || !routes.some(item => item.explicitWeight)) return available;
+  const total = routes.reduce((sum, item) => sum + item.weight, 0);
+  let slot = (page - 1) % total;
+  for (const { provider, weight } of routes) {
+    if (slot < weight && isBookProvider(provider)) {
+      return [provider, ...available.filter(other => other !== provider)];
+    }
+    slot -= weight;
+  }
+  return available;
+}
+
+export function configuredBookImageModel() {
+  const provider = bookProviders(false)[0] ?? bookProviders(true)[0];
+  if (!provider) throw new Error("图片生成服务尚未配置。");
+  return getImageProviderModel(provider);
+}
+
+export async function requestBookImage(
+  prompt: string,
+  references: ImageReference[],
+  size: string,
+  page: number,
+) {
+  const providers = bookProviders(references.length > 0, page);
+  if (!providers.length) throw new Error("图片生成服务尚未配置，请检查对应的生图顺序和密钥。");
+  const text = [prompt, ...references.map((ref, i) => `Reference ${i + 1}: ${ref.label}`)].join("\n");
+  const deadline = Date.now() + 220_000;
+  const book = { size, deadline };
+  for (const provider of providers) {
+    try {
+      if (provider === "agnes") return await requestAgnesImage(text, references, undefined, book);
+      if (provider === "orbitix" || provider === "openai") {
+        return await requestConfiguredGptImage(provider, text, references, book);
+      }
+      return await requestMagpieMcpImage({
+        route: provider, prompt: text, references, size,
+        timeoutMs: Math.min(deadline - Date.now(), getBoundedImageTimeoutMs("MAGPIE_IMAGE_TIMEOUT_MS", 180_000)),
+      });
+    } catch (error) {
+      // Never resend a possibly charged request or an untrusted image response.
+      const kind = classifyGenerationError(error);
+      if (Date.now() >= deadline || provider === providers.at(-1) ||
+          !(error instanceof ImageCircuitOpen || kind === "rate_limit" || kind === "configuration")) {
+        throw error;
+      }
+    }
+  }
+  throw new GenerationProviderError("configuration");
+}
+
 async function requestConfiguredReferenceImage(
   prompt: string,
-  references: CpaReferenceImage[],
+  references: ImageReference[],
 ) {
   const providers = getConfiguredImageToImageProviders();
   if (providers.length === 0) throw new GenerationProviderError("configuration");
@@ -1726,8 +1801,9 @@ async function generateAgnesIllustration(
 
 async function requestAgnesImage(
   promptText: string,
-  referenceImages: CpaReferenceImage[],
+  referenceImages: ImageReference[],
   pageNumber?: number,
+  book?: { size: string; deadline: number },
 ) {
   const agnesKey = getAgnesKey(pageNumber);
   if (!agnesKey) throw new GenerationProviderError("configuration");
@@ -1739,9 +1815,14 @@ async function requestAgnesImage(
     "AGNES_IMAGE_RETRY_DELAY_MS",
     DEFAULT_AGNES_IMAGE_RETRY_DELAY_MS
   );
+  const timeoutMs = Math.min(
+    book ? Math.max(1, book.deadline - Date.now()) : Infinity,
+    getBoundedImageTimeoutMs("AGNES_IMAGE_TIMEOUT_MS"),
+  );
   return requestImageHttp({
-    provider: "agnes", model: process.env.AGNES_IMAGE_MODEL || DEFAULT_AGNES_IMAGE_MODEL, maxAttempts, retryDelay,
-    timeoutMs: getBoundedImageTimeoutMs("AGNES_IMAGE_TIMEOUT_MS"),
+    provider: "agnes", model: process.env.AGNES_IMAGE_MODEL || DEFAULT_AGNES_IMAGE_MODEL,
+    maxAttempts: book ? 1 : maxAttempts, retryDelay, inlineOnly: Boolean(book),
+    timeoutMs,
     throttle: task => withAgnesImageThrottle(agnesKey.keyIndex, task),
     extract: extractAgnesImage,
     send: () => fetch(AGNES_IMAGE_ENDPOINT, {
@@ -1752,10 +1833,11 @@ async function requestAgnesImage(
       },
       body: JSON.stringify({
         model: process.env.AGNES_IMAGE_MODEL || DEFAULT_AGNES_IMAGE_MODEL,
-        prompt: referenceImages.length > 0
+        prompt: !book && referenceImages.length > 0
           ? withOrderedReferences(promptText, referenceImages)
           : promptText,
-        size: process.env.AGNES_IMAGE_SIZE || DEFAULT_AGNES_IMAGE_SIZE,
+        size: book?.size || process.env.AGNES_IMAGE_SIZE || DEFAULT_AGNES_IMAGE_SIZE,
+        ...(book ? { return_base64: true } : {}),
         ...(referenceImages.length > 0
           ? {
               return_base64: true,
@@ -1766,9 +1848,7 @@ async function requestAgnesImage(
             }
           : {}),
       }),
-      signal: AbortSignal.timeout(
-        getBoundedImageTimeoutMs("AGNES_IMAGE_TIMEOUT_MS"),
-      ),
+      signal: AbortSignal.timeout(timeoutMs),
     }),
   });
 }

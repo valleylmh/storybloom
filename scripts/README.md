@@ -41,7 +41,7 @@ pnpm library:generate tangshi jing-ye-si \
 ```
 
 - `--dry-run`：只打印 prompt，不调用 API（检查 prompt 内容用）。
-- 需要 `.env.local` 中配置文本模型（`CPA_API_KEY` 等，与 `/api/generate` 相同）。脚本自己加载 `.env.local` / `.env`。
+- 按进程环境、`.env.local`、`.env` 的优先级读取 `STORY_TEXT_PROVIDER` 和 `STORY_TEXT_MODEL`。百炼使用 `BAILIAN_TOKEN_KEY`，Agnes 使用 `AGNES_API_KEY`。选择 Agnes 且配置 Magpie 主模型时优先使用 Magpie。
 - 生成失败会**响亮报错退出**，绝不回退到模板内容（与线上生成链路的兜底行为刻意不同）。
 
 ### 产出格式

@@ -505,6 +505,7 @@ export function magpieRouteModel(provider: MagpieRoute) {
 
 export async function requestMagpieMcpImage(input: {
   route?: MagpieRoute;
+  size?: string;
   prompt: string;
   references?: MagpieReferenceInput[];
   timeoutMs?: number;
@@ -533,7 +534,7 @@ export async function requestMagpieMcpImage(input: {
         if (cfg.url) {
           const args: Record<string, unknown> = {
             prompt: input.prompt,
-            size: cfg.size,
+            size: input.size ?? cfg.size,
             resolution: cfg.resolution,
             n: 1,
             ...modelArg,
@@ -563,7 +564,7 @@ export async function requestMagpieMcpImage(input: {
           const args: Record<string, unknown> = {
             prompt: input.prompt,
             path: outputPath,
-            size: cfg.size,
+            size: input.size ?? cfg.size,
             resolution: cfg.resolution,
             n: 1,
             ...modelArg,

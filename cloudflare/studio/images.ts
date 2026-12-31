@@ -1,5 +1,4 @@
-// Only the two operations used by the public studio: bounded quality analysis
-// and conversion of private uploads. Never send photos to a public image URL.
+// Transform private uploads directly through the Images binding.
 import { env } from "cloudflare:workers";
 import png from "@pdf-lib/upng";
 import { Buffer } from "node:buffer";
@@ -13,7 +12,8 @@ type ImageBinding = {
 export default function image(bytes: Uint8Array, limits: {limitInputPixels?:number} = {}) {
   const images = (env as unknown as {IMAGES:ImageBinding}).IMAGES;
   const stream = () => new Response(bytes as BodyInit).body!;
-  let resize = {}, quality = 88;
+  let resize = {}, quality = 88, format = "image/webp";
+  let crop: {width:number;height:number;left:number;top:number} | undefined;
   const meta = images.info(stream()).then(info => {
     const {width,height} = info;
     if (!width || !height || width * height > (limits.limitInputPixels ?? 30000000) ||
@@ -32,9 +32,17 @@ export default function image(bytes: Uint8Array, limits: {limitInputPixels?:numb
   return {
     metadata: () => meta,
     rotate() { return this; }, // Images applies EXIF orientation during decoding.
+    extract(region:{width:number;height:number;left:number;top:number}) {
+      crop = region;
+      return this;
+    },
     resize({width,height}:{width:number;height:number}) { resize={width,height,fit:"scale-down"}; return this; },
     webp(options:{quality:number}) { quality=options.quality; return this; },
-    async toBuffer() { return Buffer.from(await convert(resize,{format:"image/webp",quality})); },
+    jpeg(options:{quality:number}) { format="image/jpeg"; quality=options.quality; return this; },
+    async toBuffer() {
+      const options = crop ? { ...resize, trim: {mode:"area", ...crop} } : resize;
+      return Buffer.from(await convert(options,{format,quality}));
+    },
     async stats() {
       const data = await convert({width:96,height:96,fit:"scale-down"},{format:"image/png"});
       const input = png.decode(data);

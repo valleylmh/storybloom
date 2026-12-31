@@ -299,6 +299,7 @@ export async function advanceCustomJob(
           refs,
           imageSize(result, unit),
           job.model,
+          unit.kind === "page" ? unit.index + 1 : 1,
         );
         const upload = await db.storage
           .from(CUSTOM_BUCKET)

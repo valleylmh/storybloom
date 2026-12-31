@@ -63,8 +63,21 @@ build/
 
 # env — NEVER commit secrets
 .env
-.env.local
-.env.*.local
+.env.*
+!.env.example
+.dev.vars
+.dev.vars.*
+!.dev.vars.example
+
+# Local builds and test output
+/.next-*/
+/coverage/
+/playwright-report/
+/test-results/
+/blob-report/
+/.vitest/
+/.turbo/
+*.tsbuildinfo
 
 # vercel
 .vercel
@@ -83,7 +96,6 @@ yarn-error.log*
 .yarn/install-state.gz
 .storybloom-cache
 output/
-tsconfig.tsbuildinfo
 .dev.*.log
 .start.*.log
 .next-dev*.log

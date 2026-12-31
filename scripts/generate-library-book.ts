@@ -20,6 +20,7 @@
 import { promises as fs } from "node:fs";
 import path from "node:path";
 import process from "node:process";
+import { requestEditorialText } from "../src/lib/story-generator";
 import { z } from "zod";
 import type { LibraryBook } from "../src/types/library";
 
@@ -28,81 +29,6 @@ import type { LibraryBook } from "../src/types/library";
 const ROOT = path.resolve(process.cwd());
 const LIBRARY_FAIRYTALE_STYLE =
   "premium dreamy 3D cartoon fairytale illustration, whimsical lighting, magical atmosphere, rounded clay-like character materials, elegant storybook scene, consistent camera, lighting, material, and color palette across the whole series";
-const DEFAULT_STORY_TEXT_MODEL = "gemini-3-flash";
-
-type ChatCompletionResponse = {
-  choices?: Array<{ message?: { content?: string } }>;
-  error?: { message?: string };
-};
-
-function positiveIntegerEnv(name: string, fallback: number) {
-  const parsed = Number.parseInt(process.env[name] ?? "", 10);
-  return Number.isFinite(parsed) && parsed > 0 ? parsed : fallback;
-}
-
-async function requestCpaStory(
-  system: string,
-  user: string,
-  sampling: { temperature: number; topP: number },
-) {
-  const apiKey = process.env.CPA_API_KEY?.trim();
-  const configuredBaseUrl = process.env.CPA_BASE_URL?.trim();
-  if (!apiKey || !configuredBaseUrl) return null;
-
-  const endpoint = `${configuredBaseUrl.replace(/\/+$/, "")}/chat/completions`;
-  const model = process.env.STORY_TEXT_MODEL?.trim() || DEFAULT_STORY_TEXT_MODEL;
-  const timeoutMs = positiveIntegerEnv(
-    "STORY_TEXT_TIMEOUT_MS",
-    positiveIntegerEnv("CPA_TEXT_TIMEOUT_MS", 120_000),
-  );
-  const maxTokens = positiveIntegerEnv("STORY_TEXT_MAX_TOKENS", 8192);
-  const maxAttempts = positiveIntegerEnv("STORY_TEXT_MAX_ATTEMPTS", 2);
-  let lastError: unknown = new Error("Text provider request failed");
-
-  for (let attempt = 1; attempt <= maxAttempts; attempt += 1) {
-    const controller = new AbortController();
-    const timeout = setTimeout(() => controller.abort(), timeoutMs);
-    try {
-      const response = await fetch(endpoint, {
-        method: "POST",
-        signal: controller.signal,
-        headers: {
-          "Content-Type": "application/json",
-          Authorization: `Bearer ${apiKey}`,
-          "HTTP-Referer":
-            process.env.NEXT_PUBLIC_APP_URL || "http://localhost:3000",
-          "X-Title": "StoryBloom Library Draft Generator",
-        },
-        body: JSON.stringify({
-          model,
-          temperature: sampling.temperature,
-          top_p: sampling.topP,
-          max_tokens: maxTokens,
-          messages: [
-            { role: "system", content: system },
-            { role: "user", content: user },
-          ],
-        }),
-      });
-      const data = (await response.json().catch(() => ({}))) as ChatCompletionResponse;
-      if (!response.ok) {
-        throw new Error(
-          data.error?.message || `Text provider returned HTTP ${response.status}`,
-        );
-      }
-      const content = data.choices?.[0]?.message?.content;
-      if (!content) throw new Error("Text provider returned no content");
-      return content;
-    } catch (error) {
-      lastError = error;
-      if (attempt === maxAttempts) throw error;
-    } finally {
-      clearTimeout(timeout);
-    }
-  }
-
-  throw lastError;
-}
 
 const bilingualSchema = z.object({
   zh: z.string().trim().min(1),
@@ -420,7 +346,8 @@ async function main() {
   try {
     // Lower temperature than the personalized flow: fidelity to the classic
     // tale matters more than novelty.
-    raw = await requestCpaStory(system, user, {
+    raw = await requestEditorialText({
+      system, user, pageCount: requestedPages,
       temperature: 0.6,
       topP: 0.85,
     });
@@ -432,7 +359,7 @@ async function main() {
 
   if (!raw) {
     fail(
-      "No text provider available (CPA_API_KEY missing or request exhausted retries). Configure .env.local and retry — drafts must never fall back to template content.",
+      "No draft returned by the configured story model. Configure .env.local and retry — drafts must never fall back to template content.",
     );
   }
 

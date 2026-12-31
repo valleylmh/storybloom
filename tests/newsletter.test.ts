@@ -76,6 +76,7 @@ describe("daily newsletter inspiration", () => {
   });
 
   it("uses the configured CPA OpenAI-compatible endpoint and model", async () => {
+    process.env.STORY_TEXT_PROVIDER = "cpa";
     process.env.CPA_API_KEY = "test-cpa-key";
     process.env.CPA_BASE_URL = "https://example.com/v1/";
     process.env.STORY_TEXT_MODEL = "gemini-3-flash";
@@ -160,6 +161,7 @@ describe("daily newsletter inspiration", () => {
   });
 
   it("falls back to curated content when CPA rejects the model", async () => {
+    process.env.STORY_TEXT_PROVIDER = "cpa";
     process.env.CPA_API_KEY = "test-cpa-key";
     const fetchMock = vi.fn().mockResolvedValue(
       new Response(

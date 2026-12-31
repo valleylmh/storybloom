@@ -22,7 +22,7 @@ for(const file of fs.readdirSync(app,{recursive:true})) {
  for(const ext of [".html",".rsc"])copy(app+"/"+name+ext,"__reading/"+name+ext);
  pages.add(route);
 }
-for(const name of ["login","auth/callback","me","me/books","me/read","me/settings","me/characters","growth","family"]){
+for(const name of ["custom","login","auth/callback","me","me/books","me/read","me/settings","me/characters","growth","family"]){
   for(const ext of [".html",".rsc"])copy(app+"/"+name+ext,"__reading/"+name+ext);
 }
 for(const part of ["api/library/catalog","api/library/reading-catalog","manifest.webmanifest","robots.txt","llms.txt","llms-full.txt","sitemap.xml"]){

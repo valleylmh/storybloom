@@ -1,5 +1,9 @@
 import { storyAssetBucket, type StoryAssetBucket } from "../../src/lib/story-asset-r2";
 import { WorkerEntrypoint } from "cloudflare:workers";
+import * as customAssets from "../../src/app/api/custom/assets/route";
+import * as customJobs from "../../src/app/api/custom/jobs/route";
+import * as customJob from "../../src/app/api/custom/jobs/[id]/route";
+import * as customRedeem from "../../src/app/api/custom/redeem/route";
 import * as libraryFeedback from "../../src/app/api/library/feedback/route";
 import * as libraryDownload from "../../src/app/api/library/download/route";
 import { guardMedia, mediaCandidate } from "../../src/lib/library/media-protection";
@@ -42,6 +46,9 @@ const routes = new Map<string,object>([
   ["/api/character-recognition",recognize], ["/api/story-entities",entities],
   ["/api/library/agent",bookAgent],
   ["/api/library/download",libraryDownload],
+  ["/api/custom/assets",customAssets],
+  ["/api/custom/jobs",customJobs],
+  ["/api/custom/redeem",customRedeem],
   ["/api/library/feedback",libraryFeedback],
   ["/api/library/personalization",personalization], ["/api/library/personalization/anchor",anchor],
   ["/api/story-workbench/session",session],
@@ -86,13 +93,14 @@ async function dispatch(request:Request,env:Bindings) {
   if (isVoice && !["GET","POST","DELETE"].includes(request.method)) {
     return new Response(null,{status:405,headers:{Allow:"GET, POST, DELETE","Cache-Control":"private, no-store"}});
   }
-  const mod=person?(isVoice?familyVoice:character):file?asset:page?(page[2]?operation:edit):routes.get(path);
+  const job=path.match(/^\/api\/custom\/jobs\/([a-f0-9-]{36})$/i);
+  const mod=job?customJob:person?(isVoice?familyVoice:character):file?asset:page?(page[2]?operation:edit):routes.get(path);
   if(!mod || !["GET","POST","PATCH","DELETE"].includes(request.method) || !Object.hasOwn(mod,request.method)) {
     return Response.json({error:"此服务暂未开放"},{status:503});
   }
   const req=new NextRequest(request);
   if (mod===generate && request.method==="POST") req.headers.set("prefer","respond-async");
-  const context={params:Promise.resolve({id:person?.[1],assetId:file?.[1],page:page?.[1],operation:page?.[2]})};
+  const context={params:Promise.resolve({id:job?.[1] ?? person?.[1],assetId:file?.[1],page:page?.[1],operation:page?.[2]})};
   const handler=mod[request.method as keyof typeof mod] as (r:NextRequest,ctx:typeof context)=>Promise<Response>;
   const response=await handler(req,context);
   if(request.method==="POST" && response.status===202 && (mod===generate || mod===illustration)) {

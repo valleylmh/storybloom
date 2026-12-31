@@ -3,19 +3,19 @@
 ## 已实现
 
 - `/custom`：账号登录、4–12 页分镜、审核后生图、封面、跨页、参考照片与修图指令。
-- 生图默认 `gpt-image-2`，独立于普通生成器的 provider 配置。角色参考图、普通页面和跨页均通过 GPT 图片接口；上传的成品插图没有 AI 处理要求时原样使用。
+- 无参考图时使用 `IMAGE_PROVIDER_ORDER`，有参考图时使用 `IMAGE_TO_IMAGE_PROVIDER_ORDER`。带权重的路由按正文页码分配，跨页取起始页。上传的成品插图没有 AI 处理要求时原样使用。
 - 整本 PDF 在浏览器以和预览相同的 canvas 绘制器合成。封面独立，跨页合为一张宽 PDF 页，正文页数仍按物理页计数。文字溢出会阻止导出。
 - Supabase 服务端事务每个账号每周免费一次，北京时间周一重置。生成预占，成功确认，终止失败退还；用户在 AI 开始后主动取消会使用该机会，避免取消绕过额度。
 - 兑换码使用 160-bit 随机值，数据库只存 SHA-256，一码一次、绑定账号。重复兑换同一码不会重复到账。每账号每小时至多 10 次尝试。
 - 每步独立领取 5 分钟租约，处理结果持久化。失败最多 3 次，重试不再扣用户机会。过期租约必须用户主动恢复，不自动重复不确定的上游请求；保存成功但发布失败时优先复用已存图片。
-- 成品支持保存文字和排版，不消耗生成机会；原始任务输入与生图模型固定。
+- 成品支持保存文字和排版，不消耗生成机会；保留任务输入与预约时的首选模型记录。未完成的图片按当前配置选择可用服务，已保存图片会复用。
 - 素材在私有 `custom-books` 桶中，浏览器只拿有效期一小时的签名 URL。工作台的云端记录与图片纳入全量云端数据删除；正在生成的任务需先完成或取消。
 
 ## 启用步骤
 
 1. 在目标 Supabase 执行 `supabase/migrations/202609150001_custom_book_workbench.sql`。这只新增工作台表、函数和私有桶，不更改普通绘本的额度。
-2. 已有 `CPA_BASE_URL`、`CPA_API_KEY` 可直接用于 GPT。可用 `CUSTOM_BOOK_IMAGE_BASE_URL` / `CUSTOM_BOOK_IMAGE_API_KEY` 单独覆盖。默认 `CUSTOM_BOOK_IMAGE_MODEL=gpt-image-2`。
-3. 分镜沿用已配置的文字模型；若它缺少密钥，使用 CPA 的 `gemini-3.5-flash-lite`。可通过 `CUSTOM_BOOK_TEXT_MODEL` 单独指定。
+2. 配置项目生图服务。工作台支持 Magpie、Orbitix、Agnes、OpenAI 及 Magpie 的指定路由。若使用专用 GPT 服务，请成对配置 `CUSTOM_BOOK_IMAGE_BASE_URL` 和 `CUSTOM_BOOK_IMAGE_API_KEY`，可选填 `CUSTOM_BOOK_IMAGE_MODEL`。
+3. 分镜与离线草稿共享百炼或 Agnes 的文字配置，支持 Magpie 主模型。若指定 `CUSTOM_BOOK_TEXT_MODEL`，分镜通过所选文字服务直接请求该模型。缺少配置会报错并保留草稿。
 4. 在工作台登录测试账号，填写最小 4 页故事 → 创建分镜 → 确认 → 生成 → 下载 PDF。刷新后在「我的绘本任务」继续。
 5. 如需关闭网页后自动继续，由部署环境调度器每隔数分钟调用 `POST /api/cron/custom-books`，携带 `Authorization: Bearer <GENERATION_WORKER_SECRET>`；一次处理一个单元。未配置调度器时仍可重新打开工作台恢复，不会丢失已完成图片。
 

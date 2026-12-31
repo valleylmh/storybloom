@@ -151,12 +151,12 @@ export function getStoryTextProvider(): StoryTextProvider {
   const provider =
     process.env.STORY_TEXT_PROVIDER ||
     process.env.TEXT_MODEL_PROVIDER ||
-    "cpa";
+    (!getBailianTextApiKey() && getAgnesTextApiKey() ? "agnes" : "bailian");
 
   if (provider === "mock") return "mock";
   if (provider === "agnes") return "agnes";
-  if (provider === "bailian") return "bailian";
-  return "cpa";
+  if (provider === "cpa") return "cpa";
+  return "bailian";
 }
 
 export interface StoryTextEndpoint {
@@ -169,19 +169,11 @@ export interface StoryTextEndpoint {
  * Resolve the OpenAI-compatible text endpoint shared by story generation,
  * character recognition, and the daily inspiration email.
  * `agnes` targets the official Agnes API hub and `bailian` targets the Token
- * Plan OpenAI-compatible endpoint. `mock` deployments that still want remote
- * text features fall back to the CPA relay.
+ * Plan OpenAI-compatible endpoint. Mock mode never sends remote text.
  */
-export function getStoryTextEndpoint(
-  allowed?: Array<Exclude<StoryTextProvider, "mock">>,
-): StoryTextEndpoint | null {
-  let provider = getStoryTextProvider();
-  if (provider === "mock") {
-    provider = "cpa";
-  }
-  if (allowed && !allowed.includes(provider)) {
-    provider = "cpa";
-  }
+export function getStoryTextEndpoint(): StoryTextEndpoint | null {
+  const provider = getStoryTextProvider();
+  if (provider === "mock") return null;
 
   if (provider === "agnes") {
     const apiKey = getAgnesTextApiKey();
@@ -1690,6 +1682,60 @@ function magpieManuscriptEndpoint() {
   return { primary: Boolean(primary), model, apiKey, endpoint: gateway.origin + "/v1/chat/completions" };
 }
 
+/** Raw editorial JSON only. Never synthesize a template or accept a mock draft. */
+export async function requestEditorialText(input: {
+  system: string;
+  user: string;
+  pageCount: number;
+  temperature: number;
+  topP: number;
+  model?: string;
+  outline?: boolean;
+}) {
+  const provider = getStoryTextProvider();
+  if (provider !== "agnes" && provider !== "bailian") {
+    throw new Error("故事模型尚未配置，请设置 STORY_TEXT_PROVIDER 为 bailian 或 agnes。");
+  }
+  const primary = provider === "agnes" && !input.model ? magpieManuscriptEndpoint() : null;
+  const endpoint = getStoryTextEndpoint();
+  const common = {
+    system: input.system,
+    user: input.user,
+    temperature: input.temperature,
+    topP: input.topP,
+    timeoutMs: input.outline ? 100_000 : getStoryTextTimeoutMs(provider),
+    maxTokens: input.outline ? 10_000 : getStoryTextMaxTokensForPageCount(input.pageCount),
+  };
+  if (primary?.primary) {
+    try {
+      return await requestChatCompletionStory({
+        ...common, ...primary, provider: "magpie", maxAttempts: 1,
+        extraBody: { reasoning_effort: "none" },
+      });
+    } catch (error) {
+      if (!endpoint || !canFailOverManuscript(error)) throw error;
+    }
+  }
+  if (!endpoint) throw new Error("故事模型缺少密钥，请检查当前文字服务配置。");
+  const model = input.model || getStoryTextModelLabel(provider);
+  return requestChatCompletionStory({
+    ...common, provider, model, apiKey: endpoint.apiKey,
+    endpoint: endpoint.baseUrl + "/chat/completions",
+    maxAttempts: input.outline ? 1 : getPositiveIntegerEnv("STORY_TEXT_MAX_ATTEMPTS", DEFAULT_STORY_TEXT_MAX_ATTEMPTS),
+    extraBody: provider === "bailian" ? bailianJsonOptions(model) : undefined,
+  });
+}
+
+function canFailOverManuscript(error: unknown) {
+  return ["rate_limit", "upstream_5xx", "timeout", "network", "invalid_response"].includes(classifyGenerationError(error));
+}
+
+function bailianJsonOptions(model: string) {
+  return /^qwen3\.6-flash(?:-|$)/i.test(model)
+    ? { enable_thinking: false, response_format: { type: "json_object" } }
+    : undefined;
+}
+
 async function requestAgnesStory(
   system: string,
   user: string,
@@ -1757,14 +1803,7 @@ async function requestBailianStory(
     ),
     temperature: sampling.temperature,
     topP: sampling.topP,
-    ...(/^qwen3\.6-flash(?:-|$)/i.test(model)
-      ? {
-          extraBody: {
-            enable_thinking: false,
-            response_format: { type: "json_object" },
-          },
-        }
-      : {}),
+    extraBody: bailianJsonOptions(model),
     repair,
     stream,
   });
@@ -2000,9 +2039,7 @@ Write coverTitle first, then the pages in order. Return only valid JSON:
             extraBody: { reasoning_effort: "none" },
           });
         } catch (error) {
-          const kind = classifyGenerationError(error);
-          if (switched || !magpie.primary || !getAgnesTextApiKey() ||
-              !["rate_limit", "upstream_5xx", "timeout", "network", "invalid_response"].includes(kind)) {
+          if (switched || !magpie.primary || !getAgnesTextApiKey() || !canFailOverManuscript(error)) {
             throw error;
           }
           switched = true;

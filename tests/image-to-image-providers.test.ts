@@ -926,6 +926,7 @@ describe("image-to-image provider routing", () => {
   });
 
   it("sends labeled source and canonical references for only the page cast", async () => {
+    process.env.IMAGE_TO_IMAGE_PROVIDER_ORDER = "cpa";
     process.env.CPA_API_KEY = "cpa-test";
     process.env.CPA_BASE_URL = "https://relay.example/v1";
     process.env.CPA_IMAGE_MODEL = "gemini-3.1-flash-image";
@@ -1207,6 +1208,7 @@ describe("image-to-image provider routing", () => {
   });
 
   it("retries a transient Supabase family reference fetch failure", async () => {
+    process.env.IMAGE_TO_IMAGE_PROVIDER_ORDER = "cpa";
     process.env.CPA_API_KEY = "cpa-test";
     process.env.CPA_BASE_URL = "https://relay.example/v1";
     const download = vi
@@ -1259,6 +1261,7 @@ describe("image-to-image provider routing", () => {
   });
 
   it("reuses downloaded family references for every page in the same story", async () => {
+    process.env.IMAGE_TO_IMAGE_PROVIDER_ORDER = "cpa";
     process.env.CPA_API_KEY = "cpa-test";
     process.env.CPA_BASE_URL = "https://relay.example/v1";
     const download = vi.fn().mockResolvedValue({
