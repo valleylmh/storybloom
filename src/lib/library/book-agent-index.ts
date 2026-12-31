@@ -1,6 +1,7 @@
 import { getAllSeries, getPublishedBooks } from "@/lib/library";
 import { createLibraryBookSummary } from "@/lib/library/catalog";
 import { bookEnglishTitle } from "@/lib/library/english-titles";
+import { getLibraryContentId } from "./content-id";
 import { libraryBookPath } from "@/lib/library/paths";
 import { seriesCopy } from "@/lib/library/seo";
 import { getBookTopics } from "@/lib/library/topics";
@@ -64,4 +65,14 @@ export function buildCatalogIndex(): BookAgentCatalogEntry[] {
     }
   }
   return entries;
+}
+
+// The Worker only needs published titles and valid page numbers for feedback.
+export function buildFeedbackIndex() {
+  return Object.fromEntries(getAllSeries().flatMap(series =>
+    getPublishedBooks(series.id).map(book => [
+      getLibraryContentId(book),
+      { title: book.title, href: libraryBookPath(book), pages: book.pages.map(page => page.page) },
+    ] as const)
+  ));
 }

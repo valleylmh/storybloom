@@ -322,7 +322,8 @@ export default async function LibraryBookPage({
         contentType="library"
         contentId={getLibraryContentId(book)}
         floatingActions={{
-          feedbackEnabled: Boolean(getLibraryFeedbackConfig()),
+          // Static Worker pages are built without the runtime mail credentials.
+          feedbackEnabled: process.env.NEXT_PUBLIC_STUDIO_WORKER === "1" || Boolean(getLibraryFeedbackConfig()),
           supportQrCodeUrl: process.env.STORYBLOOM_SUPPORT_QR_URL?.trim(),
           supportLabel: process.env.STORYBLOOM_SUPPORT_LABEL?.trim(),
         }}

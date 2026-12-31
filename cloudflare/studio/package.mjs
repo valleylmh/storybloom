@@ -50,14 +50,17 @@ if (!catalog.length||books.length<catalog.length)throw Error("Missing books");
 // origin in recommendations and fail on inconsistent HTML/catalog builds.
 process.env.NEXT_PUBLIC_STUDIO_WORKER = "1";
 const { require: loadTS } = await import("tsx/cjs/api");
-const { buildCatalogIndex } = loadTS("../../src/lib/library/book-agent-index.ts", import.meta.url);
+const { buildCatalogIndex, buildFeedbackIndex } = loadTS("../../src/lib/library/book-agent-index.ts", import.meta.url);
 const index = buildCatalogIndex();
+const feedback = buildFeedbackIndex();
+if (index.some(book => feedback[book.contentId]?.href !== book.href)) throw Error("Missing feedback book");
 const ids = new Set(index.map(entry => entry.contentId));
 if (!index.length || ids.size !== catalog.length || catalog.some(book => !ids.has(book.contentId))) {
   throw Error("Book Finder index does not match the published catalog");
 }
 fs.writeFileSync(new URL("./agent-index.generated.js",import.meta.url),
-  "export function buildCatalogIndex(){return "+JSON.stringify(index)+"}\n");
+  "export function buildCatalogIndex(){return "+JSON.stringify(index)+"}\n" +
+  "export function buildFeedbackIndex(){return "+JSON.stringify(feedback)+"}\n");
 
 const { getLibraryAssetOrigin } = loadTS("../../src/lib/library-assets.ts", import.meta.url);
 const imageOrigin = getLibraryAssetOrigin();

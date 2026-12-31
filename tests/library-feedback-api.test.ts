@@ -45,6 +45,14 @@ describe("library feedback submission", () => {
     expect(email.text).not.toContain("伪造标题");
   });
 
+  it("resolves stable proverb IDs to the current reading link", async () => {
+    const response = await POST(request({ ...body, contentId: "chengyu/yuan-qin-bu-ru-jin-lin", page: 1 }));
+    expect(response.status).toBe(200);
+    const [email] = send.mock.calls[0];
+    expect(email.subject).toContain("远亲不如近邻");
+    expect(email.text).toContain("/library/yanyu/yuan-qin-bu-ru-jin-lin");
+  });
+
   it("reuses an idempotency key for unchanged retries and changes it for edited drafts", async () => {
     await POST(request());
     await POST(request());

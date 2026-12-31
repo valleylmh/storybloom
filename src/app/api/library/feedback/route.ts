@@ -1,7 +1,7 @@
 import crypto from "node:crypto";
 import { NextResponse } from "next/server";
 import { z } from "zod";
-import { getBook } from "@/lib/library";
+import { buildFeedbackIndex } from "@/lib/library/book-agent-index";
 import { getLibraryFeedbackConfig } from "@/lib/email/library-feedback";
 import { getResend } from "@/lib/email/resend";
 import { allowIpRequest } from "@/lib/request-rate-limit";
@@ -41,9 +41,8 @@ export async function POST(request: Request) {
     return NextResponse.json({ error: "请检查反馈内容和所选页面。" }, { status: 400 });
   }
 
-  const [seriesId, bookId] = parsed.data.contentId.split("/");
-  const book = getBook(seriesId, bookId);
-  if (!book || (parsed.data.page !== null && !book.pages.some((page) => page.page === parsed.data.page))) {
+  const book = buildFeedbackIndex()[parsed.data.contentId];
+  if (!book || (parsed.data.page !== null && !book.pages.includes(parsed.data.page))) {
     return NextResponse.json({ error: "找不到这本绘本或所选页面。" }, { status: 400 });
   }
   const config = getLibraryFeedbackConfig();
@@ -55,7 +54,7 @@ export async function POST(request: Request) {
     if (!(await allowIpRequest(request, { limit: 5, window: "1 h", windowMs: 3600000, prefix: "library-feedback" }))) {
       return NextResponse.json({ error: "反馈提交较频繁，请稍后再试。" }, { status: 429 });
     }
-    const readingUrl = new URL(`/library/${book.seriesId}/${book.id}`, request.url).toString();
+    const readingUrl = new URL(book.href, request.url).toString();
     const text = [
       "StoryBloom 绘本反馈",
       `绘本：${book.title}`,

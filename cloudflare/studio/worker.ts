@@ -1,5 +1,6 @@
 import { storyAssetBucket, type StoryAssetBucket } from "../../src/lib/story-asset-r2";
 import { WorkerEntrypoint } from "cloudflare:workers";
+import * as libraryFeedback from "../../src/app/api/library/feedback/route";
 import * as libraryDownload from "../../src/app/api/library/download/route";
 import { guardMedia, mediaCandidate } from "../../src/lib/library/media-protection";
 export { CollectionGuard } from "./collection-guard";
@@ -41,6 +42,7 @@ const routes = new Map<string,object>([
   ["/api/character-recognition",recognize], ["/api/story-entities",entities],
   ["/api/library/agent",bookAgent],
   ["/api/library/download",libraryDownload],
+  ["/api/library/feedback",libraryFeedback],
   ["/api/library/personalization",personalization], ["/api/library/personalization/anchor",anchor],
   ["/api/story-workbench/session",session],
 ]);
