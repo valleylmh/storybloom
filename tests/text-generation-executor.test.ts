@@ -38,7 +38,7 @@ vi.mock("@/lib/image-generator", () => ({
       imageUrl: `demo:${page.illustrationPrompt}`,
     })),
   getImageToImageProviderForPage: mocks.getReferenceProvider,
-  getSlowReferenceProvider: vi.fn(async () => "orbitix"),
+  getSlowIllustrationProvider: vi.fn(async () => "orbitix"),
   preloadStoryReferences: mocks.preload,
 }));
 vi.mock("@/lib/generation-observability", async (importOriginal) => {
@@ -342,4 +342,28 @@ it("publishes the same reduced initial pool to the worker and the workbench", as
   for (const pages of [result.story.pages, result.response.pages]) {
     expect(pages.map(p => p.imageDeferredProvider)).toEqual(Array(8).fill("orbitix"));
   }
+});
+
+it("bounds Worker draft writes across a revision while publishing every final page", async () => {
+  vi.stubEnv("STORYBLOOM_WORKER_ASSETS", "1");
+  const pages = Array.from({ length: 8 }, (_, i) => ({
+    page: i + 1, zhText: "小鸟飞", enText: "Fly", illustrationPrompt: "A bird",
+  }));
+  mocks.generateStoryText.mockImplementationOnce(async (_, publish) => {
+    for (let pass = 0; pass < 2; pass++) {
+      if (pass) await publish({ pages: [], revising: true });
+      for (let i = 0; i <= pages.length; i++) {
+        await publish({ totalPages: 8, pages: pages.slice(0, i) });
+      }
+    }
+    return { pages, coverTitle: "小鸟飞" };
+  });
+  const result = await computeTextGeneration({
+    taskId: task.taskId, storyId: task.storyId, publishIdentity,
+    familyCharacters: [], dailyLimit: 3, reviewBeforeIllustrations: false,
+    storyInput: { childName: "小鸟", style: "watercolor", language: "zh-en", theme: "custom", ageGroup: "4-5" },
+  });
+  expect(mocks.mutateTask).toHaveBeenCalledTimes(5);
+  expect(result.response.pages).toHaveLength(8);
+  expect(result.story.pages).toHaveLength(8);
 });

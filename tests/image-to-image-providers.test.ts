@@ -1780,3 +1780,27 @@ it.each(["transport", "body", "gateway"])("does not replay an uncertain Orbitix 
   await check;
   expect(send).toHaveBeenCalledTimes(1);
 });
+
+it("uses the dynamically reserved text-to-image slot even when page 5 initially planned Magpie", async () => {
+  vi.resetModules();
+  const { regeneratePage, getProviderForPage } = await import("@/lib/image-generator");
+  vi.stubEnv("NEXT_PUBLIC_STORY_IMAGE_CONCURRENCY", "4");
+  try {
+    process.env.IMAGE_PROVIDER_ORDER = "magpie:1,orbitix:1,mengmaai:1,lupi:1";
+    process.env.ORBITIX_API_KEY = "test-only";
+    process.env.ORBITIX_BASE_URL = "https://example.invalid/v1";
+    process.env.MAGPIE_IMAGE_MCP_URL = "https://magpie.invalid/mcp/magpie/image";
+    const send = vi.fn().mockResolvedValue(Response.json({data:[{b64_json:"Z2VuZXJhdGVk"}]}));
+    vi.stubGlobal("fetch", send);
+    expect(getProviderForPage(5, 8)).toBe("magpie");
+    const page = await regeneratePage({
+      page: 5, zhText: "一封信", enText: "A letter", illustrationPrompt: "A letter",
+      imageStatus: "pending", imagePlannedProvider: "orbitix", imageAttemptId: "reserved",
+    }, 42);
+    expect(send).toHaveBeenCalledTimes(1);
+    expect(send.mock.calls[0][0]).toBe("https://example.invalid/v1/images/generations");
+    expect(page.imageProvider).toBe("orbitix");
+  } finally {
+    vi.unstubAllEnvs();
+  }
+});

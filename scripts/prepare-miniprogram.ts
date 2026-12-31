@@ -6,7 +6,7 @@ import { bookAudioHash } from "./lib/miniprogram-book-audio";
 import { publishedBookAudio } from "../src/lib/published-book-audio";
 import type { BookAudio } from "../miniprogram/src/core/types";
 import { getAllSeries, getSeriesBooks } from "../src/lib/library";
-import { exportMiniContent, normalizeMediaBase, type AudioManifest } from "./lib/miniprogram-content";
+import { compactReaderModule, exportMiniContent, normalizeMediaBase, type AudioManifest } from "./lib/miniprogram-content";
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const project = path.join(root, "miniprogram");
@@ -25,11 +25,11 @@ async function walk(directory: string): Promise<string[]> {
   return (await Promise.all(entries.map(entry => entry.isDirectory() ? walk(path.join(directory, entry.name)) : [path.join(directory, entry.name)]))).flat();
 }
 async function prepare() {
-  let config: { appid?: string; mediaBaseUrl?: string; audioManifest?: string } = {};
+  let config: { appid?: string; mediaBaseUrl?: string; audioBaseUrl?: string; audioManifest?: string } = {};
   try { config = JSON.parse(await readFile(path.join(project, "config.local.json"), "utf8")); }
   catch (error) { if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error; }
   for (const key of Object.keys(config)) {
-    if (!["appid", "mediaBaseUrl", "audioManifest"].includes(key)) throw new Error(`不支持的配置字段: ${key}。此文件不接受密钥。`);
+    if (!["appid", "mediaBaseUrl", "audioBaseUrl", "audioManifest"].includes(key)) throw new Error(`不支持的配置字段: ${key}。此文件不接受密钥。`);
   }
   for (const value of Object.values(config)) if (typeof value !== "string") throw new Error("本地配置值必须是字符串");
   if (config.appid && config.appid !== "touristappid" && !/^wx[0-9a-f]{16}$/.test(config.appid)) throw new Error("AppID 格式不正确");
@@ -38,7 +38,7 @@ async function prepare() {
   // mini:full injects the image origin in the compact release module.
   const mediaBase = process.argv.includes("--full") ? "" : config.mediaBaseUrl || "";
   const exported = exportMiniContent(getAllSeries(), getSeriesBooks, mediaBase, audio);
-  const audioBase = normalizeMediaBase(process.env.NEXT_PUBLIC_LIBRARY_ASSET_BASE_URL || config.mediaBaseUrl || "");
+  const audioBase = normalizeMediaBase(process.env.NEXT_PUBLIC_LIBRARY_ASSET_BASE_URL || config.audioBaseUrl || config.mediaBaseUrl || "");
   const fullAudio: Record<string, BookAudio> = JSON.parse(
     await readFile(path.join(project, "chinese-audio-manifest.json"), "utf8"),
   );
@@ -56,6 +56,11 @@ async function prepare() {
   const compiler = path.join(project, "node_modules/typescript/bin/tsc");
   await access(compiler);
   execFileSync(process.execPath, [compiler, "--project", path.join(project, "tsconfig.json")], { cwd: root, stdio: "inherit" });
+  // Avoid repeating the configured media origin on thousands of pages in
+  // standalone preview builds. Other exporters consume the default export.
+  if (!exported.audioSegments && (mediaBase || process.argv.includes("--full"))) {
+    await writeFile(path.join(output, "reader/data/books.js"), compactReaderModule(exported.books, "default"));
+  }
   for (const file of await walk(source)) {
     if (!/\.(wxml|wxss|json)$/.test(file)) continue;
     const target = path.join(output, path.relative(source, file));
@@ -83,7 +88,7 @@ async function prepare() {
   };
   await json(path.join(project, "export-report.json"), report);
   console.log(JSON.stringify(report, null, 2));
-  if (!report.mediaConfigured) console.log("尚未配置 OSS 域名：可检查文字和页面，图片暂显示重试提示。");
+  if (!report.mediaConfigured && !process.argv.includes("--full")) console.log("尚未配置 OSS 域名：可检查文字和页面，图片暂显示重试提示。");
   if (!report.audioSegments && !report.preparedBooks) console.log("尚未接入预生成音频清单；当前纯图文版不提供朗读入口。");
 }
 prepare().catch(error => { console.error(error instanceof Error ? error.message : "小程序准备失败"); process.exitCode = 1; });

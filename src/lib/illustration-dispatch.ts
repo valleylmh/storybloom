@@ -1,8 +1,7 @@
 import type { ImageProvider, StoryPage } from "@/types";
 import { isRecentPendingIllustration } from "./illustration-request-policy";
 
-// Only interchangeable reference-image lanes participate. Never promote an
-// ordinary text-only provider, CPA, or a provider outside the configured pool.
+// Validate each mode separately. Never add an unconfigured route to either pool.
 export function isDynamicPool(routes: Set<ImageProvider | undefined>) {
   return process.env.NEXT_PUBLIC_STORY_IMAGE_CONCURRENCY === "4" &&
     routes.size === 4 && routes.has("magpie") && routes.has("orbitix") &&
@@ -18,7 +17,14 @@ export function chooseIdleProvider(
   const idle = [...routes].filter(route => route !== deferred && !busy.has(route));
   // The first wave samples each lane. Later the first free lane takes the
   // next page. When several are free, prefer the fastest measured successes.
+  const attempts = pages.flatMap(p => p.imageAttempts ?? [])
+    .filter(attempt => attempt.provider && typeof attempt.completedAt === "string")
+    .sort((a, b) => b.completedAt.localeCompare(a.completedAt));
   const mean = (route: ImageProvider | undefined) => {
+    // An untried route gets an initial sample. A route whose last attempt
+    // failed should not jump ahead of a healthy idle one with a positive time.
+    const latest = attempts.find(attempt => attempt.provider === route);
+    if (latest?.status === "failed") return Infinity;
     const samples = pages.flatMap(p => p.imageStatus === "complete" && p.imageProvider === route &&
       p.imageDurationMs && p.imageAttempts?.length === 1 ? [p.imageDurationMs] : []);
     return samples.length ? samples.reduce((a,b) => a+b, 0) / samples.length : 0;

@@ -62,6 +62,7 @@ const ENGLISH_TOPICS: EnglishLibraryTopic[] = [
       "tangshi/jing-ye-si",
       "tangshi/zhu-li-guan",
       "tangshi/gu-lang-yue-xing",
+      "shanhaijing/lu-shu",
       "richang/yi-ge-ren-wan-de-xia-wu",
       "richang/te-bie-de-ri-zi-shi-na-tian",
     ],

@@ -218,9 +218,10 @@ describe("translateLocale and localized UI formatters", () => {
 describe("Library English catalog coverage and single-toggle UI guard", () => {
   const CJK = /[\u3400-\u9fff]/;
 
-  it("populates non-CJK enTitle, enSubtitle, enSeriesTitle, and enSubseriesTitle for 100% of published books across all 8 series", () => {
+  it("populates non-CJK enTitle, enSubtitle, enSeriesTitle, and enSubseriesTitle for 100% of published books across all 9 series", () => {
     const seriesList = getAllSeries();
-    expect(seriesList).toHaveLength(8);
+    expect(seriesList).toHaveLength(9);
+    expect(seriesList.map(series => series.id)).toContain("shanhaijing");
 
     let totalBooks = 0;
     for (const series of seriesList) {

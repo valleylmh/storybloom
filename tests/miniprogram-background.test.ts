@@ -98,3 +98,42 @@ it("stops at the end of the current book and can restart from the beginning", ()
   expect(manager.startTime).toBe(0);
   expect(narration.state).toMatchObject({ bookId: book.id, pageIndex: 0 });
 });
+
+describe("whole-book replay", () => {
+  it("rewinds even on page one, without stopping the shared player", () => {
+    const { narration, manager, events } = setup();
+    narration.start(book, summary, 0); events.play();
+    manager.currentTime = 2; events.time();
+    narration.restart(book, summary);
+    expect(manager.seek).toHaveBeenCalledWith(0);
+    expect(manager.stop).not.toHaveBeenCalled();
+    manager.currentTime = 0; events.seeked();
+    manager.currentTime = 3.8; events.time();
+    expect(narration.state).toMatchObject({ pageIndex: 1, status: "playing" });
+  });
+
+  it("rewinds a paused book and ignores stale time and seek events", () => {
+    const { narration, manager, events } = setup();
+    narration.start(book, summary, 0); events.play();
+    manager.currentTime = 14; events.time(); narration.pause();
+    narration.restart(book, summary);
+    expect(manager.play).toHaveBeenCalledOnce();
+    events.seeked(); events.time();
+    expect(narration.state.pageIndex).toBe(0);
+    manager.currentTime = 0.15; events.play();
+    manager.currentTime = 4; events.time();
+    expect(narration.state).toMatchObject({ pageIndex: 1, status: "playing" });
+  });
+
+  it("retains the new book when the previous track delivers a delayed stop", () => {
+    const { narration, manager, events } = setup();
+    const next = { ...book, id: "another", chineseAudio: { ...book.chineseAudio!, url: "https://example.org/2.mp3" } };
+    narration.start(book, summary, 0); events.play();
+    narration.restart(next, { ...summary, id: next.id });
+    Object.assign(manager, { paused: false });
+    events.play(); events.stop(); events.pause();
+    manager.currentTime = 4; events.time();
+    expect(narration.state).toMatchObject({ bookId: next.id, pageIndex: 1, status: "playing" });
+    expect(manager.stop).not.toHaveBeenCalled();
+  });
+});

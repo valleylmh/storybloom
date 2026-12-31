@@ -61,3 +61,18 @@ describe("server lane assignment", () => {
     expect(chooseIdleProvider(new Set(["magpie","orbitix"]),pages,"orbitix")).toBe("orbitix");
   });
 });
+
+it("prefers a healthy idle channel to one that just failed even if the latter has no timing", async () => {
+  vi.stubEnv("NEXT_PUBLIC_STORY_IMAGE_CONCURRENCY", "4");
+  try {
+    const { chooseIdleProvider } = await import("@/lib/illustration-dispatch");
+    const routes = new Set(["magpie","orbitix","mengmaai","lupi"] as const);
+    const pages = [...routes].map((imagePlannedProvider,i) => ({
+      page:i+1, imageStatus:i<2?"complete":"pending", imagePlannedProvider,
+      imageStartedAt:new Date().toISOString(), imageProvider:i<2?"magpie":undefined,
+      imageDurationMs:44000, imageAttempts:i<2?[{provider:imagePlannedProvider,
+        status:i===0?"success":"failed", completedAt:new Date().toISOString()}]:[],
+    })) as import("@/types").StoryPage[];
+    expect(chooseIdleProvider(routes,pages,"orbitix")).toBe("magpie");
+  } finally { vi.unstubAllEnvs(); }
+});

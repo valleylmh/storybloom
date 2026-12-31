@@ -21,6 +21,14 @@ async function main() {
   const require = createRequire(import.meta.url);
   const catalog: Catalog = allBooks ? require(path.join(project, "dist/data/catalog.js")).default : require(path.join(project, "release/dist/data/catalog.js"));
   const books: Record<string, Book> = allBooks ? require(path.join(project, "dist/reader/data/books.js")).default : require(path.join(project, "release/dist/reader/data/books.js"));
+  if (allBooks) {
+    const { fullBookAudio } = await import("./lib/miniprogram-full-audio");
+    const audioBase = normalizeMediaBase(process.env.NEXT_PUBLIC_LIBRARY_ASSET_BASE_URL || local.audioBaseUrl || local.mediaBaseUrl || "");
+    for (const book of Object.values(books)) {
+      book.chineseAudio = fullBookAudio(book, audioBase);
+      if (audioBase && !book.chineseAudio) throw new Error(`缺少匹配的整本中文音频: ${book.id}`);
+    }
+  }
   if (withBookAudio && !allBooks) {
     const prepared = require(path.join(project, "dist/reader/data/books.js")).default as Record<string, Book>;
     for (const summary of catalog.books) {

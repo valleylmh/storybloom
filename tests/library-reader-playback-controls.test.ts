@@ -16,6 +16,7 @@ let isEn = false;
 const icon = () => createElement("svg");
 new Function("require", "module", "exports", compiled)(
   (id: string) => {
+    if (id === "@/lib/library-assets") return { libraryAssetCrossOrigin: (url: string) => url.startsWith("https://cdn.example/") ? "anonymous" : undefined };
     if (id === "@/components/i18n/LocaleProvider") return { useLocale: () => ({ isEn, t: (zh: string, en: string) => isEn ? en : zh }) };
     if (id === "@phosphor-icons/react") return { CaretLeft: icon, CaretRight: icon, X: icon };
     if (id === "@/components/library/LibraryAlbumReader") return { default: () => null };
@@ -29,6 +30,12 @@ import type { StoryPage } from "../src/types";
 const pages: StoryPage[] = [1, 2].map(page => ({ page, zhText: "你好", enText: "Hello", imageStatus: "complete", imageUrl: "/test.webp" }));
 
 describe("reader playback controls", () => {
+  it("requests remote illustrations anonymously and leaves local artwork alone", () => {
+    const mixed = [{ ...pages[0], imageUrl: "https://cdn.example/library/cover.webp" }, pages[1]];
+    const html = renderToStaticMarkup(createElement(LibraryBookReader, { title: "测试", pages: mixed, accent: "#fff" }));
+    expect(html).toMatch(/<img[^>]*crossorigin="anonymous"[^>]*>/i);
+    expect(html).not.toMatch(/<img(?=[^>]*src="\/test.webp")(?=[^>]*crossorigin=)[^>]*>/i);
+  });
   it("hides overlaid arrows during playback while retaining page tabs", () => {
     const html = renderToStaticMarkup(createElement(LibraryBookReader, { title: "测试", pages, accent: "#fff", playbackActive: true }));
     expect(html).toMatch(/class="book-nav-btn book-nav-prev" hidden=""/);

@@ -72,9 +72,12 @@ describe("mini program public content boundary", () => {
 });
 
 
-it("restores every original page and image URL after compact subpackage export", () => {
-  const { books } = exportMiniContent(series, getSeriesBooks, "https://media.example.org");
+it.each(["", "https://media.example.org"])("restores every page after compact export with origin %s", base => {
+  const { books } = exportMiniContent(series, getSeriesBooks, base);
+  expect(Buffer.byteLength(compactReaderModule(books))).toBeLessThan(2 * 1024 * 1024);
   const module = { exports: {} };
   runInNewContext(compactReaderModule(books), { module });
   expect(module.exports).toEqual(books);
+  runInNewContext(compactReaderModule(books, "default"), { module });
+  expect(module.exports).toEqual({ __esModule: true, default: books });
 });

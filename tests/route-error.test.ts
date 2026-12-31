@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import pages from "../cloudflare/reading/worker";
+import pages from "../cloudflare/studio/static";
 
 describe("localized unavailable and missing routes", () => {
   const origin = "https://storybloom.test";

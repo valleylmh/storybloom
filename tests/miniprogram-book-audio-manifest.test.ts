@@ -30,3 +30,24 @@ describe("published Chinese book audio assets", () => {
     expect(urls.size).toBe(Object.keys(manifest).length);
   });
 });
+
+it("includes both R2 layouts for every full-library book, and rejects stale or foreign tracks", async () => {
+  const { fullBookAudio } = await import("../scripts/lib/miniprogram-full-audio");
+  const { books } = exportMiniContent(getAllSeries(), getSeriesBooks, "");
+  const base = "https://audio.example.org";
+  const list = JSON.parse(readFileSync("miniprogram/chinese-audio-manifest.json", "utf8")) as Record<string, BookAudio>;
+  const prefixes = new Set<string>();
+  for (const book of Object.values(books)) {
+    book.chineseAudio = publishedBookAudio(list[book.id], bookAudioHash(book), book.pages.length, base);
+    const track = fullBookAudio(book, base);
+    expect(track, book.id).toBeDefined();
+    expect(new URL(track!.url).origin).toBe(base);
+    prefixes.add(new URL(track!.url).pathname.split("/")[1]);
+    expect(track!.pageStarts).toHaveLength(book.pages.length);
+    expect(fullBookAudio(book, "")).toBeUndefined();
+    expect(fullBookAudio({ ...book, chineseAudio: { ...track!, url: "https://elsewhere.example.org/library/track.mp3" } }, base)).toBeUndefined();
+    const changed = book.pages.map((page, i) => i ? page : { ...page, zh: page.zh + "新" });
+    expect(fullBookAudio({ ...book, pages: changed }, base)).toBeUndefined();
+  }
+  expect(prefixes).toEqual(new Set(["library-audio", "library"]));
+});

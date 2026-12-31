@@ -114,25 +114,25 @@ export function exportMiniContent(
 
 // The full reader has thousands of pages. Store the shared directory once per
 // book and restore the same Book shape when the WeChat subpackage loads.
-export function compactReaderModule(books: Record<string, Book>): string {
+export function compactReaderModule(books: Record<string, Book>, format: "commonjs" | "default" = "commonjs"): string {
   const packed = Object.fromEntries(Object.entries(books).map(([id, book]) => {
     const first = book.pages[0]?.image || "";
     const prefix = first.slice(0, first.lastIndexOf("/") + 1);
     const base = book.pages.every(page => page.image.startsWith(prefix)) ? prefix : "";
-    const pages = book.pages.map(({ image, audio, ...text }) => {
+    // Store repeated page field names just once in the decoder.
+    const pages = book.pages.map(({ image, audio, zh, en }) => {
       if (audio.zh || audio.en) throw new Error("Whole-book export cannot discard page audio");
-      return { ...text, image: image.slice(base.length) };
+      return [zh, en, image.slice(base.length)];
     });
     return [id, { ...book, base, pages }];
   }));
   return `const books = ${JSON.stringify(packed)};
 for (const book of Object.values(books)) {
-  for (const page of book.pages) {
-    page.image = book.base + page.image;
-    page.audio = {zh: "", en: ""};
-  }
+  book.pages = book.pages.map(([zh, en, image]) => ({
+    zh, en, image: book.base + image, audio: {zh: "", en: ""}
+  }));
   delete book.base;
 }
-module.exports = books;
+module.exports = ${format === "default" ? "{ __esModule: true, default: books }" : "books"};
 `;
 }

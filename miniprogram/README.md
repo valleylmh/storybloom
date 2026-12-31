@@ -1,6 +1,6 @@
 # StoryBloom 微信小程序
 
-独立原生工程，复用网站公开绘本内容。当前 0.1.0 是纯图文版：搜索、系列筛选、双语逐页阅读、图片放大、阅读指南、收藏和续读。收藏与进度仅保存在本机；不登录、不使用云服务、不调用业务接口、不提供朗读。
+独立原生工程，复用网站公开绘本内容。历史版本 0.1.0 是纯图文版：搜索、系列筛选、双语逐页阅读、图片放大、阅读指南、收藏和续读。收藏与进度仅保存在本机；不登录、不使用云服务、不调用业务接口、不提供朗读。
 
 ## 自托管媒体配置
 
@@ -12,7 +12,13 @@ export NEXT_PUBLIC_LIBRARY_ASSET_BASE_URL=https://media.example.org
 npm run mini:full
 ```
 
-全量包中，插画域名按命令行地址、`config.local.json` 的 `mediaBaseUrl`、`NEXT_PUBLIC_APP_URL`、`NEXT_PUBLIC_LIBRARY_ASSET_BASE_URL` 依次选择。整本音频优先用 `NEXT_PUBLIC_LIBRARY_ASSET_BASE_URL`，其次用 `mediaBaseUrl`。未配置时不附加远程整本音频。请核对 `full-library/report.json` 的 preparedBooks，并在微信管理后台配置实际使用的合法域名。打包不会更新已发布的微信版本。
+全量包中，插画域名按命令行地址、`config.local.json` 的 `mediaBaseUrl`、`NEXT_PUBLIC_APP_URL`、`NEXT_PUBLIC_LIBRARY_ASSET_BASE_URL` 依次选择。整本音频依次读取 `NEXT_PUBLIC_LIBRARY_ASSET_BASE_URL`、`config.local.json` 的 `audioBaseUrl` 和 `mediaBaseUrl`。未配置时不附加远程整本音频。配置后，`mini:full` 同时校验 `/library-audio/v1/` 和 `/library/` 下的中文录音、正文哈希和页码时间轴，缺失时停止打包。请核对 `full-library/report.json` 的 preparedBooks，并在微信管理后台配置实际使用的合法域名。打包不会更新已发布的微信版本。
+
+## 微信全量包预览
+
+运行 `npm run mini:full` 后，在微信开发者工具中打开 `miniprogram/full-library`。确认域名校验已开启，再生成预览码。预览不会更新审核中或已发布的版本。
+
+真机测试时，播放到第 2 页后点击“重新听”，再分别测试暂停后、切换绘本后和播完后重新听。确认第一张插画加载后音频从开头播放，页码、高亮和插图随真实播放时间前进。另测锁屏播放、回到前台和手动翻页。
 
 ## 首版发布工程
 
@@ -96,3 +102,7 @@ npm run mini:full
 小程序直接使用永久公开音频地址，无需现场调用生成接口或打包即将过期的签名链接。尚未准备成品的书目只显示图文；full-library/report.json 的 preparedBooks 应等于 books 后才上传正式版本。本地备用音频预览仍可使用中文前台播放。
 
 真机重点：锁屏持续播放跨越多页、解锁同步、手动跳到前后页、暂停后翻页再继续、系统进度拖动、末页停止及断网重试。预览编译与自动化测试不能替代 iPhone／Android 验收。全量测试二维码 full-library/preview-qr-chinese-all-210.png。
+
+### 全量包体积检查
+
+准备阶段和最终阅读包均压缩页数据，运行时还原双语正文、图片路径和音频字段。保留主包及每个分包的 2 MiB 校验。生成后核对 full-library/report.json 中 preparedBooks 与 books 相等，再进行微信开发者工具和真机验收。打包命令不上传微信。

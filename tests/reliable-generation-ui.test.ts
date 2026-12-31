@@ -36,16 +36,18 @@ describe("reliable generation homepage contract", () => {
     expect(pageSource).toContain("shouldMountBookPreview(step, Boolean(result))");
   });
 
-  it("keeps anonymous quick and full creation entry modes", () => {
-    expect(pageSource).toContain('type EntryMode = "capture" | "minimal" | "full"');
-    expect(pageSource).toContain('changeEntryMode("capture")');
-    expect(pageSource).toContain('changeEntryMode("full")');
+  it("mounts the creator for both home and personalized entries", () => {
+    expect(pageSource.match(/<MinimalStoryEntry\b/g)).toHaveLength(2);
+    expect(pageSource).toContain("initialRetryDraft={retryDraft}");
+    expect(pageSource).toContain("sourceBookId={growthVersionPreset ? undefined : personalizationEntry || undefined}");
+    expect(pageSource.match(/onSubmit=\{handleGenerate\}/g)).toHaveLength(2);
   });
 
-  it("keeps the full creator header flush with the viewport top", () => {
-    expect(pageSource).toContain('"page-shell full-creator-page-shell"');
-    expect(globalStyles).toContain(".page-shell.full-creator-page-shell");
-    expect(globalStyles).toContain("padding: 0 0 72px");
+  it("keeps the home creator header flush with the viewport top", () => {
+    expect(pageSource).toContain("minimal-page-shell");
+    expect(pageSource).toContain('<header className="home-topbar">');
+    expect(globalStyles).toMatch(/\.minimal-page-shell \{[^}]*padding: 0 24px 72px/);
+    expect(globalStyles).toMatch(/\.home-topbar \{[^}]*width: 100vw/);
   });
 
   it("keeps recent-story actions on one row at tablet widths", () => {

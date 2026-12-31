@@ -44,35 +44,30 @@ describe("library book detail layout", () => {
     expect(globalStyles).toContain(".library-favorite-button-compact");
   });
 
-  it("uses compact icon-only share actions with accessible labels", () => {
-    expect(bookToolsSource).toContain('aria-label={');
-    expect(bookToolsSource).toContain('title="分享这本绘本"');
-    expect(bookToolsSource).toContain('aria-label={shareStatus === "copied"');
-    expect(globalStyles).toContain(".library-share-action");
-    expect(globalStyles).toContain("width: 46px");
-    expect(globalStyles).toContain("border-radius: 50%");
+  it("labels the share tiles and announces the copied state in both languages", () => {
+    expect(bookToolsSource).toContain('role="group" aria-label={t("视频与分享操作", "Video and share actions")}');
+    expect(bookToolsSource).toContain('title={t("复制公开阅读链接", "Copy reading link")}');
+    expect(bookToolsSource).toContain('shareStatus === "copied"');
+    expect(bookToolsSource).toContain('t("已复制", "Copied")');
+    expect(globalStyles).toMatch(/\.library-book-tool-tile \{[^}]*min-width: 72px/);
   });
 
-  it("places adjacent-book navigation before tools without a recommendation rail", () => {
-    const adjacentIndex = bookPageSource.indexOf(
-      'className="library-adjacent"',
-    );
-    const toolsIndex = bookPageSource.indexOf("<LibraryBookTools");
-
-    expect(adjacentIndex).toBeGreaterThan(-1);
-    expect(toolsIndex).toBeGreaterThan(adjacentIndex);
+  it("supplies the published series playlist before tools without a recommendation rail", () => {
+    const playlist = bookPageSource.indexOf("playlist={seriesBooks.filter((item) => !item.comingSoon)");
+    expect(playlist).toBeGreaterThan(-1);
+    expect(bookPageSource.indexOf("<LibraryBookTools")).toBeGreaterThan(playlist);
     expect(bookPageSource).not.toContain("<LibraryRelatedBooks");
     expect(bookPageSource).not.toContain("getLibraryRecommendations");
   });
 
-  it("matches compact video actions to the icon-only share layout", () => {
-    expect(bookToolsSource).toContain("compact");
-    expect(storyVideoSource).toContain("story-video-panel-compact");
-    expect(storyVideoSource).toContain("compact ? null : <span>{generateLabel}</span>");
-    expect(storyVideoSource).toContain("适合手机分享的竖屏视频");
-    expect(globalStyles).toContain(
-      ".story-video-panel-compact .story-video-generate-btn",
-    );
+  it("opens the flipbook video dialog with the edition and library audio", () => {
+    expect(bookToolsSource).toContain("setVideoDialogOpen(true)");
+    expect(bookToolsSource).toContain("videoDialogOpen && STORY_VIDEO_ENABLED");
+    expect(bookToolsSource).toContain("<StoryVideoPanel");
+    expect(bookToolsSource).toContain('format="flipbook"');
+    expect(bookToolsSource).toContain("libraryAudio={libraryAudio}");
+    expect(bookToolsSource).toContain("edition={edition}");
+    expect(bookToolsSource).toContain("disabled={!allImagesReady}");
   });
 
   it("uses a styled accessible narration-language popover", () => {

@@ -100,7 +100,7 @@ export function prefetchAnnouncementAudio(
 ): Promise<string | null> {
   const published = book.announcements?.[mode === "en" ? "en" : "zh"];
   if (published) return Promise.resolve(published);
-  if (process.env.NEXT_PUBLIC_STUDIO_WORKER === "1" || process.env.NEXT_PUBLIC_READING_ONLY === "1") return Promise.resolve(null);
+  if (process.env.NEXT_PUBLIC_STUDIO_WORKER === "1") return Promise.resolve(null);
   const ready = getReadyAnnouncementUrl(book, mode);
   if (ready) return Promise.resolve(ready);
 

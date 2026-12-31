@@ -1,75 +1,98 @@
-# StoryBloom studio on Workers
+# StoryBloom on Cloudflare Workers
 
-The studio serves the account and creation shells from a clean Next build. API
-requests are handled by an explicit allowlist of project routes inside the
-Worker. There is no Next server or writable project directory at runtime.
-The Next compatibility module covers only cookies and request/response APIs.
-Generation must use durable jobs. The Redis job record is authoritative and
-Cloudflare Queue messages contain only a wake-up string. Each consumer claims
-one job. A five-minute scheduled wake provides recovery after lost notifications.
+The production Worker is `storybloom`. One Next build supplies the homepage,
+library, reader, account, /custom and creation shells, catalog, related RSC responses
+and hashed assets. `static.ts` serves the public allowlist and proxies public
+library media to R2 without credentials. The API allowlist in `worker.ts` handles
+private requests on the same origin. No other Worker or service binding is needed.
 
-## Production boundaries
+Use a single zone route `books.example.org/*`. The deployment file does
+not manage DNS or routes. Cloudflare Images handles illustration processing.
+The same Worker sends and consumes `storybloom-jobs` wakeups. Redis is the
+durable job store. One message claims one job, with four consumers at most.
+Cron wakes the queue every five minutes to recover expired leases.
 
-- `storybloom-studio` handles the main origin, login, callbacks, personal books,
-  story generation, private illustrations and the workbench.
-- `storybloom-reading` retains the more specific /library*, /en/library*,
-  /api/library/catalog* and /api/library/reading-catalog* routes.
-  /library/my-books/* goes to the studio and redirects to /me/read?book=...
-- The READING service binding supplies existing public pages and missing hashed
-  chunks. Keep both workers deployed. Do not forward auth or cookies to the
-  public asset host. Preserve the same Supabase project, anon key, signing
-  secret, private bucket and REST Redis endpoint across releases.
-- No wildcard DNS or custom-domain change is needed. The zone routes are
-  managed separately. For a reading-only rollback, point the catch-all to the
-  existing reading Worker and revert the personal-books rule. Let queued work
-  finish before retiring any consumers.
-
-## Build and test
+## Build and verify
 
 Use an isolated checkout and dependencies matching pnpm-lock.yaml. Do not copy
-local .env files, user data or uploads to the build. Use the production public
-URL, Supabase public URL and anon key, Turnstile site key, free generation limit,
+.env files or private uploads into the build. Set NEXT_PUBLIC_APP_URL to
+https://books.example.org, the public Supabase URL and anonymous key,
+the public Turnstile site key, NEXT_PUBLIC_FREE_GENERATION_DAILY_LIMIT,
 NEXT_PUBLIC_STUDIO_WORKER=1 and NEXT_PUBLIC_STORY_IMAGE_CONCURRENCY=4.
-Leave NEXT_PUBLIC_READING_ONLY unset. Configure NEXT_PUBLIC_APP_URL and NEXT_PUBLIC_LIBRARY_ASSET_BASE_URL with your HTTPS origins during build and deployment. Replace example.org values in each Worker configuration.
-Run the normal Next build followed by:
+Set NEXT_PUBLIC_LIBRARY_ASSET_BASE_URL to your own media origin, for example
+https://media.example.org. Supply both HTTPS origins without trailing slashes
+at build, packaging and deployment. Store only relative keys in the audio
+manifest. The /library-audio/ recordings and /library/ artwork use this origin. Allow GET and HEAD for the
+site origin on the public R2 bucket so album rendering and image exports work.
+Keep bundled /library/ audio, legacy same-origin links, private images, HTML and API requests on
+the Worker. Only allowlisted static directories use assets-first routing. Keep
+the _headers rules for fingerprinted chunks and do not expose __reading files.
 
 ```sh
+pnpm build
 node cloudflare/studio/package.mjs
 npx tsc --noEmit
 npx tsc -p cloudflare/studio/tsconfig.json
-npx wrangler deploy --dry-run -c cloudflare/studio/production.jsonc
+npx wrangler deploy --dry-run -c cloudflare/studio/production.jsonc \
+  --var "NEXT_PUBLIC_APP_URL:$NEXT_PUBLIC_APP_URL" \
+  --var "NEXT_PUBLIC_LIBRARY_ASSET_BASE_URL:$NEXT_PUBLIC_LIBRARY_ASSET_BASE_URL"
 ```
 
-The preview config uses a separate Worker and queue. Use an isolated Redis
-database or namespace for previews, an explicit temporary hostname allowed by
-the preview gate and a random 64-hex preview key delivered only as a secure
-host-only cookie. Never use Turnstile test settings on the live site.
-Temporary queues and domains are not kept after validation.
+The packager requires a fresh dist directory, filters the sitemap, checks the
+published catalog and generates agent-index.generated.js for the Wrangler alias.
+The Book Finder uses LIBRARY_AGENT_PROVIDER=magpie and LIBRARY_AGENT_MODEL.
+The chat endpoint uses the origin of MAGPIE_IMAGE_MCP_URL with the existing
+server-side gateway credential. Story generation uses STORY_TEXT_PROVIDER.
 
-Use encrypted Worker secrets for Redis credentials, the private asset signer,
-Supabase admin credentials, provider keys and Turnstile. Never copy them into
-dist, public variables or shell arguments. Verify the production Turnstile
-hostname, isolation of private images, a four-page job, account synchronization
-and a fresh login before release. Verify the public library, both reader modes,
-audio playback and static chunk availability before and after any route change.
+Use plain Text variables on the production Worker for provider order, model
+names, timeouts, retry limits, quota settings, storage backend and bucket name,
+and URLs that contain no credentials. Keep API keys, tokens, signing secrets,
+the Supabase admin key, Turnstile secret and credential-bearing URLs in Secrets.
+Production uses `keep_vars` to preserve dashboard variables across deployments.
+Values in `production.jsonc` or passed with `--var` take precedence. Keep public
+build settings in GitHub Actions aligned with their runtime values.
+Preview requests are denied until PREVIEW_HOST is supplied. Pass the preview
+hostname via --var PREVIEW_HOST:$PREVIEW_HOST and provide the matching HTTPS
+NEXT_PUBLIC_APP_URL and media origin at build and upload time. Use the separate
+storybloom-check-jobs queue and private storybloom-check-private-illustrations
+bucket. Provision them before any preview deployment. Production runs only on
+main after verification. Manual dry runs build without publishing. Use a separate
+Redis database or isolate all job, payload and quota keys before connecting a
+preview queue. Set a random 64-hex preview secret and the matching secure,
+host-only __Host-sb-stage cookie. Use Turnstile test keys only for preview.
+Do not expose private settings in public variables or static assets.
 
-## Book Finder
+Verify password login, cloud sync, private images, a generation job, both
+languages, reader modes, mobile controls, playback, Book Finder, static
+resources and the sitemap before release. On production use the production
+Turnstile pair, confirm the domain and queue bindings, and verify the live
+version after deployment. Roll back to a known good unified Worker version
+if required. Do not switch the queue or Redis during a routine rollback.
 
-The studio handles POST /api/library/agent for both deployments. The studio
-packager generates agent-index.generated.js from published book metadata and
-checks IDs against the public catalog. The Wrangler alias uses this generated
-index at runtime. Run the packager before bundling or deploying. Deploy the
-reading and studio builds from the same source so client navigation and direct
-library loads have the same navigation, localized reader and narration defaults.
-Keep the library catalog routes on the reading Worker. No provider key belongs
-in the reading build. Test both a real grounded answer and a catalog fallback.
+With STORY_TEXT_PROVIDER=agnes, STORY_TEXT_MAGPIE_PRIMARY_MODEL selects the
+primary Magpie model for full manuscripts only. On a transient failure, switch
+once to Agnes and keep repairs on that endpoint. The primary setting takes
+precedence over the legacy STORY_TEXT_MAGPIE_FALLBACK_MODEL variable.
+Keep authenticated provider requests on manual redirect mode to prevent
+forwarding credentials to another host.
 
-The Book Finder route uses LIBRARY_AGENT_PROVIDER=magpie with the text model
-selected by LIBRARY_AGENT_MODEL. It calls the OpenAI-compatible chat endpoint
-at the origin of MAGPIE_IMAGE_MCP_URL using the existing server-side gateway
-key. Never put this credential in a public variable. The story text provider
-is configured separately. Missing credentials, invalid responses or upstream
-throttling fall back to grounded catalog search.
+## Public media hotlink controls
+
+Use a zone-level Cloudflare custom rule with the Block action. Print the
+expression from the same two HTTPS origins used for the build.
+
+```sh
+node scripts/library-media-rule.mjs
+```
+
+Test with temporary origins first. Match only the library media paths on
+both hosts. Check image decoding, audio ranges, seeking and playback with
+no referrer, the site origin and the WeChat mini program. Check that
+unrelated origins and lookalike hostnames get 403. Repeat on production,
+and disable just this rule to roll back. Do not enable zone-wide image
+blocking. Keep r2.dev disabled and use a separate CORS allowlist for canvas.
+This policy allows requests without origin or referrer for native players,
+and verified bots. It cannot prevent proxies or copied files.
 
 ## Private generation illustrations
 

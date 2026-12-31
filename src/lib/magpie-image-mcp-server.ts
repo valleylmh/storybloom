@@ -1,6 +1,6 @@
 import "server-only";
 
-import { readImageResponse, imageResponseError, ImageResponseError, withImageCircuit } from "@/lib/image-circuit";
+import { readImageResponse, imageResponseError, ImageResponseError, isVerificationResponse, withImageCircuit } from "@/lib/image-circuit";
 import { spawn } from "node:child_process";
 import fs from "node:fs/promises";
 import os from "node:os";
@@ -220,6 +220,7 @@ async function callMagpieHttpSingleModel(input: {
   arguments: Record<string, unknown>;
   deadline: number;
 }): Promise<string> {
+  const mengmaai = String(input.arguments.model).startsWith("mengmaai/");
   const baseHeaders: Record<string, string> = {
     "User-Agent": "StoryBloom/1.0",
     ...(input.token ? { Authorization: `Bearer ${input.token}` } : {}),
@@ -242,6 +243,10 @@ async function callMagpieHttpSingleModel(input: {
       throw imageResponseError(response, await readImageResponse(response));
     }
     const parsed = await parseHttpMcpResponse(response);
+    if (mengmaai && (parsed.error?.code === 428 || isVerificationResponse(parsed.error?.message || "") ||
+        isVerificationResponse(extractTextFromResult(parsed.result)))) {
+      throw new ImageResponseError(428, undefined, "verification_required");
+    }
     if (parsed.error) {
       throw new GenerationProviderError(parsed.error.code === -32602 ? "upstream_4xx" : "upstream_5xx", parsed.error.message);
     }
@@ -318,6 +323,8 @@ async function callMagpieHttpSingleModel(input: {
         name: "generation_result", arguments: { id: pendingId },
       });
     } catch (error) {
+      if (mengmaai && error instanceof ImageResponseError &&
+          (error.httpStatus === 428 || error.reason === "verification_required")) throw error;
       const kind = classifyGenerationError(error);
       if (isContentPolicyMessage(error instanceof Error ? error.message : "")) throw error;
       if (!["network", "timeout", "rate_limit", "upstream_5xx"].includes(kind)) throw unresolvedJob();
@@ -448,6 +455,10 @@ async function callMagpieStdioSingleModel(input: {
     });
 
     for (;;) {
+      if (String(input.arguments.model).startsWith("mengmaai/") &&
+          (callRes.error?.code === 428 || isVerificationResponse(callRes.error?.message || extractTextFromResult(callRes.result)))) {
+        throw new ImageResponseError(428, undefined, "verification_required");
+      }
       if (callRes.error || callRes.result?.isError) {
         const message = callRes.error?.message || extractTextFromResult(callRes.result);
         throw new GenerationProviderError(callRes.error?.code === -32602 ? "upstream_4xx" : "upstream_5xx", message);
@@ -530,7 +541,8 @@ export async function requestMagpieMcpImage(input: {
         : {};
     try {
       const model = modelArg.model || "magpie-mcp";
-      return await withImageCircuit(route, model, async () => {
+      const circuitRoute = model.startsWith("mengmaai/") ? "mengmaai" : route;
+      return await withImageCircuit(circuitRoute, model, async () => {
         if (cfg.url) {
           const args: Record<string, unknown> = {
             prompt: input.prompt,

@@ -45,13 +45,13 @@ describe("library series card product boundary", () => {
     expect(catalogSource).toContain("renderCard(book, true, true)");
     expect(cardSource).toContain("library-catalog-card-minimal");
     expect(cardSource).toContain("library-catalog-minimal-subtitle");
-    expect(cardSource).toContain("第 ${book.episodeNumber} 回 · ${book.title}");
+    expect(cardSource).toContain("第 ${book.episodeNumber} 回 · ${displayTitle}");
     expect(cardSource).not.toContain("<em>第 {book.episodeNumber} 回</em>");
-    expect(cardSource).toContain("!minimal ?");
+    expect(cardSource).toContain("!minimal || metadata.tags.some");
   });
 
   it("shows read and current progress directly on series cards", () => {
-    expect(cardSource).toContain('progress?.completedAt\n    ? "已读"');
+    expect(cardSource).toContain('progress?.completedAt\n    ? t("已读", "Read")');
     expect(cardSource).toContain("当前 · 第 ${progress.pageIndex + 1} 页");
     expect(cardSource).toContain("library-catalog-minimal-progress");
   });
@@ -60,8 +60,8 @@ describe("library series card product boundary", () => {
     expect(catalogSource).toContain("const previewCount = 4");
     expect(catalogSource).toContain("expanded ? allSeriesBooks : allSeriesBooks.slice(0, previewCount)");
     expect(catalogSource).toContain("allSeriesBooks.slice(previewCount, previewCount + 4)");
-    expect(catalogSource).toContain("aria-expanded={expanded} aria-controls={shelfId}");
-    expect(catalogSource).toContain("展开全部 {item.bookCount} 本");
+    expect(catalogSource).toMatch(/aria-expanded=\{expanded\}\s+aria-controls=\{shelfId\}/);
+    expect(catalogSource).toContain("展开全部 ${item.bookCount} 本");
     expect(catalogSource).toContain("收起系列");
     expect(catalogSource).toContain('href={`/library/${item.id}`}');
   });
@@ -79,8 +79,10 @@ describe("library series card product boundary", () => {
   });
 
   it("uses the same minimal cards across every series detail page", () => {
-    expect(seriesSource).toContain('className="library-home-row"');
-    expect(seriesSource).toContain("publishedBooks.map((book)");
+    expect(seriesSource).toContain("<LibraryBookGroups");
+    expect(seriesSource).toContain("books={publishedBooks}");
+    expect(seriesSource).toContain("renderBook={(book) =>");
+    expect(seriesSource).toContain("<LibraryCatalogCard");
     expect(seriesSource).toContain("compact");
     expect(seriesSource).toContain("minimal");
     expect(seriesSource).not.toContain("visibleCount");

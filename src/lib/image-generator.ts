@@ -480,8 +480,8 @@ export function getImageToImageProviderForPage(pageNumber: number, pageCount = M
   return plan[Math.max(0, pageNumber - 1) % plan.length];
 }
 
-export async function getSlowReferenceProvider() {
-  const pool = getConfiguredImageToImageProviders();
+export async function getSlowIllustrationProvider(reference: boolean) {
+  const pool = reference ? getConfiguredImageToImageProviders() : getConfiguredImageProviders();
   if (!isDynamicPool(new Set(pool))) return undefined;
   return slowIllustrationProvider(pool, p => getImageProviderModel(p) ?? p);
 }
@@ -1651,7 +1651,8 @@ export async function requestBookImage(
       // Never resend a possibly charged request or an untrusted image response.
       const kind = classifyGenerationError(error);
       if (Date.now() >= deadline || provider === providers.at(-1) ||
-          !(error instanceof ImageCircuitOpen || kind === "rate_limit" || kind === "configuration")) {
+          !(error instanceof ImageCircuitOpen || kind === "rate_limit" || kind === "configuration" ||
+            (error instanceof ImageResponseError && error.reason === "verification_required"))) {
         throw error;
       }
     }
@@ -1897,6 +1898,7 @@ export async function generateIllustration(
         options?.preferredProvider || getImageToImageProviderForPage(options?.pageNumber || 1),
       )
     : getProviderFallbackOrder(options?.preferredProvider, options?.fallbackProviders);
+  const measureSpeed = !options?.fallbackProviders?.length && isDynamicPool(new Set(providers));
   if (usesReferences && providers.length === 0) {
     throw new GenerationProviderError("configuration");
   }
@@ -1936,7 +1938,7 @@ export async function generateIllustration(
         }
         const completedAt = new Date().toISOString();
         const durationMs = Date.now() - startedMs;
-        if (usesReferences && process.env.NEXT_PUBLIC_STORY_IMAGE_CONCURRENCY === "4") {
+        if (measureSpeed) {
           await recordIllustrationTime(provider, model ?? provider, durationMs);
         }
         attempts.push({
@@ -1994,7 +1996,7 @@ export async function generateIllustration(
         lastErrorClass = classifyGenerationError(error);
         const completedAt = new Date().toISOString();
         const durationMs = Date.now() - startedMs;
-        if (usesReferences && process.env.NEXT_PUBLIC_STORY_IMAGE_CONCURRENCY === "4" &&
+        if (measureSpeed &&
             (lastErrorClass === "timeout" || lastErrorClass === "pending_result")) {
           await recordIllustrationTime(provider, model ?? provider, durationMs, true);
         }
@@ -2222,6 +2224,12 @@ export async function regeneratePage(
     (character) =>
       castIds.has(character.id) && hasFamilyCharacterReference(character),
   );
+  // A dynamic reservation may differ from the original weighted page plan.
+  const reservedTextProvider = !usesFamilyPhoto && !customCharacterReferenceToken &&
+    page.imageAttemptId && page.imagePlannedProvider &&
+    isDynamicPool(new Set(getConfiguredImageProviders())) &&
+    getConfiguredImageProviders().includes(page.imagePlannedProvider)
+      ? page.imagePlannedProvider : undefined;
   const referenceProvider = usesFamilyPhoto || customCharacterReferenceToken
     ? (process.env.NEXT_PUBLIC_STORY_IMAGE_CONCURRENCY === "4" && page.imageAttemptId && page.imagePlannedProvider
         ? page.imagePlannedProvider : getImageToImageProviderForPage(page.page))
@@ -2243,7 +2251,7 @@ export async function regeneratePage(
       ? referenceProvider
       : fallbackProviders?.length
         ? undefined
-        : getProviderForPage(page.page),
+        : reservedTextProvider ?? getProviderForPage(page.page),
     fallbackProviders:
       usesFamilyPhoto || customCharacterReferenceToken
         ? undefined

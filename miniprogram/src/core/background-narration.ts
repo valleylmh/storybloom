@@ -30,11 +30,18 @@ export class BackgroundNarration {
     const manager = wx.getBackgroundAudioManager();
     this.manager = manager;
     manager.onPlay(() => { if (this.current()) { this.emit("playing"); this.syncPosition(); } });
-    manager.onPause(() => { if (this.current()) { this.syncPosition(); this.emit("paused"); } });
-    manager.onStop(() => { if (this.current()) { this.url = ""; this.emit("idle"); } });
+    manager.onPause(() => { if (this.current() && manager.paused !== false) { this.syncPosition(); this.emit("paused"); } });
+    manager.onStop(() => {
+      // A late stop for the previous source may arrive after the new one starts.
+      if (!this.current() || manager.paused === false) return;
+      this.url = ""; this.seeking = undefined; this.emit("idle");
+    });
     manager.onWaiting(() => { if (this.current() && this.state.status !== "paused") this.emit("buffering"); });
-    manager.onTimeUpdate(() => this.syncPosition());
-    manager.onSeeked(() => { if (this.current()) { this.seeking = undefined; this.syncPosition(); } });
+    manager.onTimeUpdate(() => {
+      if (this.current() && this.state.status === "buffering" && manager.paused === false) this.emit("playing");
+      this.syncPosition();
+    });
+    manager.onSeeked(() => this.syncPosition());
     manager.onEnded(() => {
       if (!this.current()) return;
       this.seeking = undefined;
@@ -81,13 +88,30 @@ export class BackgroundNarration {
       return true;
     } catch { this.fail("跳转音频失败，请点击播放重试"); return false; }
   }
+  restart(book: Book, summary: BookSummary) {
+    if (this.state.bookId !== book.id || !this.current()) {
+      this.start(book, summary, 0);
+      return;
+    }
+    // Seek even if the reader is already on page one. Keep the current source:
+    // stop() followed by setting src can deliver onStop after the new onPlay.
+    if (!this.selectPage(0)) return;
+    saveProgress(catalog.books, book.id, 0);
+    try {
+      if (this.state.status !== "playing" || this.manager!.paused) {
+        this.emit("buffering");
+        this.manager!.play();
+      }
+    } catch { this.fail("无法重新朗读，请重试"); }
+  }
   start(book: Book, summary: BookSummary, pageIndex: number) {
     if (this.state.bookId === book.id && this.current()) {
       if (pageIndex !== this.state.pageIndex && !this.selectPage(pageIndex)) return;
       try { this.manager!.play(); } catch { this.fail("无法恢复朗读，请重试"); }
       return;
     }
-    this.stop();
+    // Setting src starts the new track and replaces the previous one.
+    this.url = ""; this.audio = undefined; this.seeking = undefined;
     this.state = { bookId: book.id, pageIndex, status: "buffering", error: "" };
     try {
       if (!validBookAudio(book.chineseAudio, book.pages.length)) throw new Error("这本书的中文音频尚未准备好");

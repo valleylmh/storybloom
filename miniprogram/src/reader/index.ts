@@ -23,6 +23,7 @@ Page({
   _unsubscribeBackground: undefined as (() => void) | undefined,
   _visible: true,
   _loadedImage: "",
+  _restartPending: false,
   _touch: undefined as { x: number; y: number } | undefined,
 
   onLoad(options: Record<string, string | undefined>) {
@@ -38,6 +39,7 @@ Page({
     if (!summary || !book?.pages.length) { this.setData({ missing: true }); return; }
     this._audio?.destroy(); this._audio = undefined;
     this._loadedImage = "";
+    this._restartPending = false;
     this._book = book;
     const state = readShelf(catalog.books);
     const pageIndex = state.progress[id]?.pageIndex ?? 0;
@@ -48,7 +50,7 @@ Page({
     this.setData({ audioEnabled, backgroundEnabled: Boolean(book.chineseAudio) });
     if (audioEnabled && !this.data.backgroundEnabled) this._audio = new NarrationController(book.pages, () => wx.createInnerAudioContext(), state => this.syncAudio(state), pageIndex);
   },
-  onHide() { this._visible = false; this.setData({ imageLookahead: [], waitingForImage: false }); this._audio?.pause(); this._unsubscribeBackground?.(); this._unsubscribeBackground = undefined; },
+  onHide() { this._visible = false; this._restartPending = false; this.setData({ imageLookahead: [], waitingForImage: false }); this._audio?.pause(); this._unsubscribeBackground?.(); this._unsubscribeBackground = undefined; },
   onUnload() { this.onHide(); this._audio?.destroy(); },
   onShow() {
     this._visible = true;
@@ -62,7 +64,11 @@ Page({
     this._loadedImage = event.detail.src;
     this.preloadImages();
     if (this.data.waitingForImage && this._visible) {
-      this.setData({ waitingForImage: false }); this.toggleAudio();
+      this.setData({ waitingForImage: false });
+      if (this._restartPending && this._book && this.data.summary) {
+        this._restartPending = false;
+        backgroundNarration.restart(this._book, this.data.summary);
+      } else this.toggleAudio();
     }
   },
   preloadImages() {
@@ -70,7 +76,7 @@ Page({
     this.setData({ imageLookahead: readerImageLookahead(this._book.pages, this.data.pageIndex) });
   },
   syncBackground(state: BackgroundState) {
-    if (!this.data.backgroundEnabled) return;
+    if (!this.data.backgroundEnabled || this._restartPending) return;
     if (state.bookId !== this._book?.id) {
       this.setData({ active: false, status: "idle", highlight: "", audioError: "" }); return;
     }
@@ -97,7 +103,7 @@ Page({
   },
   toggleAudio() {
     if (!this._book || !this.data.summary) return;
-    if (this.data.waitingForImage) { this.setData({ waitingForImage: false }); return; }
+    if (this.data.waitingForImage) { this._restartPending = false; this.setData({ waitingForImage: false }); return; }
     if (!this.data.active && this._loadedImage !== this.data.current.image) {
       this.setData({ waitingForImage: true }); return;
     }
@@ -111,6 +117,7 @@ Page({
   },
   selectPage(pageIndex: number) {
     if (!this._book || pageIndex < 0 || pageIndex >= this._book.pages.length || pageIndex === this.data.pageIndex) return;
+    this._restartPending = false;
     this.setData({ waitingForImage: false });
     if (this._audio) { this._audio.selectPage(pageIndex); return; }
     if (backgroundNarration.state.bookId === this._book.id && backgroundNarration.selectPage(pageIndex)) return;
@@ -122,8 +129,27 @@ Page({
     if (active) this.toggleAudio();
   },
   restart() {
+    if (this.data.backgroundEnabled && this._book && this.data.summary) {
+      const first = this._book.pages[0];
+      if (this._loadedImage === first.image) {
+        this._restartPending = false;
+        this.setData({ waitingForImage: false });
+        backgroundNarration.restart(this._book, this.data.summary);
+        return;
+      }
+      // Hold playback while the cover illustration is loading. Keep the old
+      // callbacks from moving the page back to its previous position.
+      this._restartPending = true;
+      if (backgroundNarration.state.status === "playing" || backgroundNarration.state.status === "buffering") {
+        backgroundNarration.pause();
+      }
+      this.setData({ pageIndex: 0, current: first, waitingForImage: true, active: false,
+        status: "idle", highlight: "", audioError: "", imageLookahead: [] });
+      saveProgress(catalog.books, this._book.id, 0);
+      wx.pageScrollTo({ scrollTop: 0, duration: 0 });
+      return;
+    }
     this.pauseNarration();
-    if (this.data.backgroundEnabled) backgroundNarration.stop();
     this.selectPage(0);
     if (this._audio && this._book) {
       this._audio.destroy();

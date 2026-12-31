@@ -317,3 +317,24 @@ it("restarts a completed book without advancing to another and keeps sharing", (
   expect(invoke(reader, "onShareAppMessage")).toMatchObject({ title: first.title });
   invoke(reader, "onUnload");
 });
+
+it("keeps the first page visible during restart until its own image is ready", () => {
+  const { open, fixture, tracks } = runtime(true, true);
+  const reader = open("reader/index");
+  const book = fixture.books[fixture.catalog.books[0].id];
+  const loaded = (page: number) => invoke(reader, "imageLoaded", { detail: { src: book.pages[page].image } });
+  invoke(reader, "onLoad", { id: book.id });
+  loaded(0); invoke(reader, "toggleAudio");
+  const manager = tracks[0] as typeof tracks[0] & { currentTime: number; seek: ReturnType<typeof vi.fn> };
+  manager.events.play(); manager.currentTime = 12; manager.events.time(); loaded(1);
+  invoke(reader, "restart"); loaded(1); manager.events.pause();
+  expect(reader.data).toMatchObject({ pageIndex: 0, active: false, waitingForImage: true });
+  expect(manager.play).not.toHaveBeenCalled();
+  loaded(0);
+  expect(manager.seek).toHaveBeenCalledWith(0);
+  expect(manager.play).toHaveBeenCalledOnce();
+  manager.currentTime = 0; manager.events.play();
+  manager.currentTime = 10.2; manager.events.time();
+  expect(reader.data).toMatchObject({ pageIndex: 1, active: true, highlight: "zh" });
+  invoke(reader, "onUnload");
+});

@@ -88,6 +88,8 @@ const ALL_CHENGYU_BOOK_IDS = [
   "ju-yi-fan-san", "you-bei-wu-huan", "xun-xu-jian-jin", "jing-yi-qiu-jing", "shi-jin-bu-mei",
   "wen-gu-zhi-xin", "bu-chi-xia-wen", "ji-si-guang-yi", "jian-ting-ze-ming", "shi-shi-qiu-shi",
   "liang-li-er-xing", "chi-zhi-yi-heng", "jian-xian-si-qi", "li-shang-wang-lai", "kai-cheng-bu-gong",
+  "zhuang-zhou-meng-die", "yi-ming-jing-ren", "jing-gong-zhi-niao", "hua-bing-chong-ji", "jin-shang-tian-hua",
+  "yi-ye-zhi-qiu", "ru-yu-de-shui", "he-li-ji-qun", "cheng-feng-po-lang", "shui-luo-shi-chu",
 ];
 const XIYOUJI_BOOK_IDS = [
   "shi-hou-chu-shi",

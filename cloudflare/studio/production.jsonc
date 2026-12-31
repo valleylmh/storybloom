@@ -64,6 +64,7 @@
       }
     ]
   },
+  "keep_vars": true,
   "vars": {
     "STORY_TEXT_MAGPIE_PRIMARY_MODEL": "codex/gpt-6-luna",
     "LIBRARY_AGENT_PROVIDER": "magpie",

@@ -173,9 +173,10 @@ async function markPagePending(
         ? getImageToImageProviderForPage(pageNumber, pageCount)
         : getProviderForPage(pageNumber, pageCount);
       // Recompute inside the story CAS so simultaneous tabs see reserved lanes.
-      if (reference && !regenerate && !latestStory.candidateFor &&
+      if (!regenerate && !latestStory.candidateFor &&
           process.env.NEXT_PUBLIC_STORY_IMAGE_CONCURRENCY === "4") {
-        const routes = new Set(latestStory.pages.map(p => getImageToImageProviderForPage(p.page, pageCount)));
+        const providerForPage = reference ? getImageToImageProviderForPage : getProviderForPage;
+        const routes = new Set(latestStory.pages.map(p => providerForPage(p.page, pageCount)));
         plannedProvider = chooseIdleProvider(routes, latestStory.pages, plannedProvider);
       }
       const requestAttempt = (targetPage.imageRequestCount || 0) + 1;

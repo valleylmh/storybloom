@@ -1,5 +1,6 @@
 "use client";
 
+import { libraryAssetCrossOrigin } from "@/lib/library-assets";
 import { useLocale } from "@/components/i18n/LocaleProvider";
 
 import { useCallback, useEffect, useRef, useState } from "react";
@@ -406,6 +407,7 @@ export default function LibraryBookReader({
                     title={t("点击放大查看", "Tap to zoom")}
                   >
                     <img
+                      crossOrigin={libraryAssetCrossOrigin(page.imageUrl)}
                       src={page.imageUrl}
                       alt={t(`${title} 第 ${page.page} 页插图`, `${title}, page ${page.page}`)}
                       fetchPriority={optimizeShelfLoad ? "high" : undefined}
@@ -482,6 +484,7 @@ export default function LibraryBookReader({
                 {item.imageUrl && item.imageStatus === "complete" ? (
                   <img
                     key={item.imageUrl}
+                    crossOrigin={libraryAssetCrossOrigin(item.imageUrl)}
                     src={optimizeShelfLoad ? undefined : item.imageUrl}
                     data-thumb={optimizeShelfLoad ? item.imageUrl : undefined}
                     alt=""
@@ -555,6 +558,7 @@ export default function LibraryBookReader({
                   {lightboxPage.imageUrl &&
                   lightboxPage.imageStatus === "complete" ? (
                     <img
+                      crossOrigin={libraryAssetCrossOrigin(lightboxPage.imageUrl)}
                       src={lightboxPage.imageUrl}
                       alt={t(`${title} 第 ${lightboxPage.page} 页插图`, `${title}, page ${lightboxPage.page}`)}
                     />

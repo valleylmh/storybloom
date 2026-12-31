@@ -221,7 +221,7 @@ describe("illustration route request control", () => {
     vi.unstubAllEnvs();
   });
 
-  it("reserves different free lanes for two simultaneous follow-up pages", async () => {
+  it.each([true, false])("reserves different idle lanes atomically (reference=%s)", async reference => {
     vi.stubEnv("NEXT_PUBLIC_STORY_IMAGE_CONCURRENCY", "4");
     const pool = ["magpie", "orbitix", "mengmaai", "lupi"] as const;
     const pages = Array.from({ length: 8 }, (_, i) => createPage({
@@ -231,9 +231,10 @@ describe("illustration route request control", () => {
       imageStartedAt: i < 2 ? new Date().toISOString() : undefined,
     }));
     const story = createMultiPageStory(pages);
-    story.input.customCharacterReferenceToken = "ref";
+    if (reference) story.input.customCharacterReferenceToken = "ref";
     const store = installAtomicStoryStore(story);
-    mocks.getImageToImageProviderForPage.mockImplementation((n: number) => pool[(n - 1) % 4]);
+    const planner = reference ? mocks.getImageToImageProviderForPage : mocks.getProviderForPage;
+    planner.mockImplementation((n: number) => pool[(n - 1) % 4]);
     mocks.after.mockImplementation(() => undefined);
     try {
       const responses = await Promise.all([5, 6].map(n => POST(createPageRequest(n))));
@@ -241,7 +242,7 @@ describe("illustration route request control", () => {
       const assigned = store.latestStory.pages.slice(4, 6).map(p => p.imagePlannedProvider);
       expect(new Set(assigned)).toEqual(new Set(["mengmaai", "lupi"]));
     } finally {
-      mocks.getImageToImageProviderForPage.mockReset();
+      planner.mockReset();
     }
   });
 

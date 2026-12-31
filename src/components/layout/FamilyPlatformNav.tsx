@@ -31,10 +31,6 @@ export default function FamilyPlatformNav() {
 
   const inLibrary = /^\/(?:en\/)?library(?:\/|$)/.test(pathname);
 
-  if (process.env.NEXT_PUBLIC_READING_ONLY === "1") {
-    return inLibrary ? <LibraryBookAgent key={pathname} floatingTrigger /> : null;
-  }
-
   const libraryHref = isEn ? "/en/library" : "/library";
   const createHref = isEn ? "/en#story-creation" : "/#story-creation";
 

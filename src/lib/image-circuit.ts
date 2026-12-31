@@ -34,6 +34,7 @@ type State = {
   failures: number;
   level: number;
   until: number;
+  verificationRequired?: boolean;
 };
 const initial: State = { epoch: "", failures: 0, level: 0, until: 0 };
 type Transition = (current: State) => State;
@@ -108,6 +109,12 @@ export class ImageResponseError extends GenerationProviderError {
   }
 }
 
+// Check only error envelopes. A number in a prompt, identifier or image size
+// must never trip the account verification circuit.
+export function isVerificationResponse(message: string) {
+  return /\b428\s+Precondition Required\b|(?:mengmaai(?:\.pro)?\s*[:：]|HTTP(?:\/\d(?:\.\d)?)?|status(?:_code)?\s*[:=])\s*428\b|使用前需要完成随机验证/i.test(message.slice(0, 4096));
+}
+
 function detectReason(message: string) {
   if (/content[_ -]?policy|safety|moderation|nsfw|prohibited|content[_ -]?filter|审核|违规|安全策略|敏感内容|违反.{0,6}政策/i.test(message)) return "content_policy";
   if (/(?:无法|不能|不支持|没有能力).{0,24}(?:生成|编辑|绘制)(?:或编辑)?(?:图片|图像)|(?:can['’]t|cannot|unable to) (?:directly )?(?:generate|create|edit)(?: or edit)? (?:(?:an?|the) )?images? in this (?:chat|conversation)/i.test(message)) return "image_unavailable";
@@ -131,7 +138,7 @@ export function imageResponseError(response: Response, body: unknown) {
     data?.choices?.[0]?.message?.content].filter(x => typeof x === "string").join(" ").slice(0, 4096);
   const id = response.headers.get("x-request-id") || response.headers.get("x-oneapi-request-id")
     || data?.request_id || data?.requestId || message.match(/request id:\s*([\w-]+)/i)?.[1];
-  const reason = detectReason(message) ?? (response.status === 400 || response.status === 422
+  const reason = isVerificationResponse(message) ? "verification_required" : detectReason(message) ?? (response.status === 400 || response.status === 422
     ? "bad_request" : response.ok ? "missing_image" : "http_error");
   return new ImageResponseError(response.status, id, reason);
 }
@@ -162,11 +169,17 @@ export async function withImageCircuit<T>(
   }
   if (probe) logGenerationEvent({ ...tags, status: "probe" });
 
-  async function settle(outcome: "success" | "failure" | "ignore") {
+  async function settle(outcome: "success" | "failure" | "ignore" | "verification") {
     if (outcome === "ignore" && !probe) return;
     const { before, after } = await update(key, state => {
       // Late completions from before an opening or an expired probe are inert.
       if (state.epoch !== ticket.epoch) return state;
+      if (outcome === "verification") {
+        // One real request after cooldown owns the existing shared probe lease.
+        // Repeated 428s keep a fixed delay and do not create another alert.
+        return { epoch: randomUUID(), level: 1, failures: state.failures + 1,
+          verificationRequired: true, until: Date.now() + cooldownMinutes()[0] * MINUTE };
+      }
       if (outcome === "ignore") return { ...state, until: 0 };
       if (outcome === "success") return state.level || state.failures ? { ...initial, epoch: state.epoch } : state;
       const failures = state.failures + 1;
@@ -175,10 +188,12 @@ export async function withImageCircuit<T>(
       const level = Math.min(state.level + 1, cooldowns.length);
       return { failures, level, epoch: randomUUID(), until: Date.now() + cooldowns[level - 1] * MINUTE };
     });
-    if (after.level && outcome === "failure") onOpen?.();
+    if (after.level && (outcome === "failure" || outcome === "verification")) onOpen?.();
     if (before === after) return;
     logGenerationEvent({
-      ...tags, status: outcome === "ignore" ? "probe_inconclusive"
+      ...tags, status: outcome === "verification"
+        ? before.verificationRequired ? "verification_pending" : "verification_required"
+        : outcome === "ignore" ? "probe_inconclusive"
         : after.level ? "opened" : after.failures ? "failure" : "reset",
       failureCount: after.failures, cooldownMs: Math.max(0, after.until - Date.now()),
     }, after.level ? "warn" : "info");
@@ -190,14 +205,23 @@ export async function withImageCircuit<T>(
   } catch (error) {
     const errorClass = classifyGenerationError(error);
     const http = error instanceof ImageResponseError ? error : undefined;
-    const reason = http?.reason ?? detectReason(error instanceof Error ? error.message : "");
+    const message = error instanceof Error ? error.message : "";
+    const verification = provider === "mengmaai" &&
+      (http?.httpStatus === 428 || http?.reason === "verification_required" || isVerificationResponse(message));
+    const reason = verification ? "verification_required" : http?.reason ?? detectReason(message);
     const count = !["pending_result", "authentication", "configuration", "storage_unavailable"].includes(errorClass)
       && reason !== "content_policy" && (reason === "image_unavailable" ||
         ["timeout", "network", "rate_limit", "upstream_5xx", "invalid_response"].includes(errorClass));
     logGenerationEvent({
       ...tags, operation: "illustration.channel_error", status: reason ?? errorClass,
-      httpStatus: http?.httpStatus, upstreamRequestId: http?.upstreamRequestId, errorClass,
+      httpStatus: verification ? 428 : http?.httpStatus,
+      upstreamRequestId: verification ? undefined : http?.upstreamRequestId,
+      errorClass: verification ? "upstream_4xx" : errorClass,
     }, "warn");
+    if (verification) {
+      await settle("verification");
+      throw new ImageResponseError(428, undefined, "verification_required");
+    }
     await settle(count ? "failure" : "ignore");
     throw error;
   }

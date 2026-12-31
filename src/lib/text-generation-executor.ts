@@ -1,7 +1,7 @@
 import "server-only";
 
 import { isDynamicPool } from "./illustration-dispatch";
-import { createDemoPages, getSlowReferenceProvider, getImageToImageProviderForPage, preloadStoryReferences } from "@/lib/image-generator";
+import { createDemoPages, getSlowIllustrationProvider, getImageToImageProviderForPage, preloadStoryReferences } from "@/lib/image-generator";
 import {
   attachStoryReferenceToken,
   createPublicStoryInput,
@@ -128,7 +128,18 @@ export async function computeTextGeneration(input: {
       hasFamilyCharacterReference(input.protagonistCharacter)) {
     void preloadStoryReferences(input.storyId, [input.protagonistCharacter]).catch(() => undefined);
   }
+  // A streamed draft costs a Redis read and CAS. Reserve subrequests for
+  // validation, publication and cleanup, even if the model revises the story.
+  const limitedDrafts = process.env.STORYBLOOM_WORKER_ASSETS === "1";
+  let remainingDrafts = 5;
   const { pages, coverTitle, magpieModel } = taskId && !input.reviewBeforeIllustrations ? await generateStoryText(storyInput, async draft => {
+    if (limitedDrafts) {
+      const count = draft.pages.length;
+      const stride = Math.ceil((draft.totalPages || 8) / 4);
+      if (!remainingDrafts || (!draft.revising &&
+          (remainingDrafts === 1 || !count || (count - 1) % stride !== 0))) return;
+      remainingDrafts--;
+    }
     await mutateCachedTextGenerationTask(taskId, current => {
       if (current.storyId !== input.storyId || current.status !== "generating_text" ||
           current.durableJobId !== input.publishIdentity?.durableJobId ||
@@ -205,9 +216,10 @@ export async function computeTextGeneration(input: {
         }
       : page,
   );
-  if (isDynamicPool(new Set(previewPages.map(page => page.imagePlannedProvider))) &&
-      previewPages.every(p => storyInput.customCharacterReferenceToken || pageUsesFamilyPhoto(p, input.familyCharacters))) {
-    const deferredProvider = await getSlowReferenceProvider();
+  const referenceModes = new Set(previewPages.map(p =>
+    Boolean(storyInput.customCharacterReferenceToken || pageUsesFamilyPhoto(p, input.familyCharacters))));
+  if (referenceModes.size === 1 && isDynamicPool(new Set(previewPages.map(page => page.imagePlannedProvider)))) {
+    const deferredProvider = await getSlowIllustrationProvider(referenceModes.has(true));
     if (deferredProvider) {
       for (const page of previewPages) page.imageDeferredProvider = deferredProvider;
     }
@@ -378,7 +390,7 @@ export async function executeTextGeneration(input: ExecuteTextGenerationInput) {
         operation: "text.task",
         task: input.task.taskId,
         story: input.task.storyId,
-        // Per-attempt events identify the actual provider and model.
+        // Provider failures are logged at the individual attempt, before any fallback.
         status: error instanceof StaleTextGenerationLeaseError
           ? "stale_ignored"
           : "failed",

@@ -43,9 +43,6 @@ export default function RootLayout({
   return (
     <DocumentLanguage>
       <head>
-        {process.env.NEXT_PUBLIC_READING_ONLY === "1" && <style>{`
-          .library-cta,.library-reader-personalize,a[href*="#story-creation"]:not([data-agent-create]),a[href^="/me"],a[href="/login"],a[href="/custom"],a[href="/inspiration"],a[href="/en/inspiration"]{display:none!important}
-        `}</style>}
         {process.env.NEXT_PUBLIC_STUDIO_WORKER === "1" && <style>{`
           a[href="/custom"],a[href="/inspiration"],a[href="/en/inspiration"]{display:none!important}
         `}</style>}
