@@ -1,0 +1,96 @@
+{
+  "book": {
+    "id": "wei-shen-me-shui-zhao-le-hai-hui-zuo-meng",
+    "seriesId": "haoqi",
+    "title": "为什么睡着了还会做梦",
+    "subtitle": "脑袋里的奇妙电影院",
+    "question": "为什么睡着了还会做梦？",
+    "moral": {
+      "zh": "睡眠时大脑仍然活跃，多个睡眠阶段都可能做梦，梦的作用还没有完全弄清楚。",
+      "en": "The sleeping brain stays active. Dreams can occur in several sleep stages, and their purpose is still being studied."
+    },
+    "pages": [
+      {
+        "page": 1,
+        "zhText": "噗，噗，噗。蓝色小象每走一步，脚底下的云朵就陷进去一个小圆坑。小树坐在象背上，回头数脚印。",
+        "enText": "Poof, poof, poof. Each step the blue elephant took left a round dent in the clouds. Xiao Shu rode on its back, counting footprints.",
+        "illustrationPrompt": "Xiao Shu in dream riding gentle sky-blue baby elephant across puffy clouds under lavender crescent moon. No text in image."
+      },
+      {
+        "page": 2,
+        "zhText": "数到第八个，脚印忽然没了。两只白翅膀从小象背上展开来。呼啦！他们飞过了云朵城堡。",
+        "enText": "At eight, the footprints stopped. Two white wings unfolded from the elephant’s back. Whoosh! Over the cloud castle they flew.",
+        "illustrationPrompt": "Sky blue elephant with two white feathered wings carrying laughing Xiao Shu high above candy colored cloud towers. No text in image."
+      },
+      {
+        "page": 3,
+        "zhText": "嘀嘀！一辆黄色小汽车甩着两只脚蹼，从星星中间游过来。“快跟上，月亮上的西瓜切好啦！”",
+        "enText": "Beep, beep! A yellow car paddled through the stars on two flippers. “Follow me! The watermelon on the moon is ready!”",
+        "illustrationPrompt": "A whimsical yellow toy car with swimming flippers floats in starry sky beside Xiao Shu riding blue flying elephant. No text in image."
+      },
+      {
+        "page": 4,
+        "zhText": "小树挑了最大的一块，张大嘴巴，刚想咬一口，西瓜忽然响了起来。叮铃铃，叮铃铃！",
+        "enText": "Xiao Shu picked the biggest slice and opened wide. Just as he was about to bite, the watermelon began to ring. Brrring!",
+        "illustrationPrompt": "On lavender moon surface Xiao Shu and blue elephant having picnic with watermelon slices and yellow toy car. No text in image."
+      },
+      {
+        "page": 5,
+        "zhText": "小树睁开眼。响的是床头的小闹钟。月亮不见了，西瓜也不见了。他的脚还好好地裹在被子里。",
+        "enText": "His eyes opened. It was the bedside clock. No moon. No melon. His feet were still tucked under the quilt.",
+        "illustrationPrompt": "Sunlit bedroom Xiao Shu waking up in bed beside smiling mother in coral sweater and ringing mint alarm clock. No text in image."
+      },
+      {
+        "page": 6,
+        "zhText": "“妈妈，我明明没下床，怎么跑了那么远？”妈妈坐到床边：“你做了个好长的梦呀。快讲给我听听。”",
+        "enText": "“Mama, how did I get so far without leaving bed?” Mama sat down beside him. “What a long dream! Tell me all about it.”",
+        "illustrationPrompt": "Boy telling mother about dream with arms spread, quilt in foreground, elephant picture book on nightstand. No text in image."
+      },
+      {
+        "page": 7,
+        "zhText": "睡着的时候，大脑还在忙。即使闭着眼睛，我们也可能在梦里看见颜色，听见声音，觉得开心，或者有点紧张。",
+        "enText": "Even in sleep, the brain stays busy. With our eyes closed, we can see colors in dreams, hear sounds and feel excited or a little nervous.",
+        "illustrationPrompt": "Peaceful sleeping Xiao Shu in bed under night sky, soft glowing star-like connections in a floating translucent brain shape above pillow. No text in image."
+      },
+      {
+        "page": 8,
+        "zhText": "小树想起昨天的事。读了一本蓝色小象的书，玩了黄色小汽车，晚饭后还吃了一块冰凉的西瓜。",
+        "enText": "Xiao Shu remembered yesterday. A book about a blue elephant, a yellow toy car and a cool slice of watermelon after dinner.",
+        "illustrationPrompt": "Daytime flashback boy at kitchen table with open blue elephant picture book, yellow toy car and a slice of watermelon. No text in image."
+      },
+      {
+        "page": 9,
+        "zhText": "“可我的小汽车没有脚蹼呀！”梦有时候会把记忆里的小碎片拼在一起，还会添上白天根本没发生过的事。",
+        "enText": "“But my car doesn’t have flippers!” Dreams sometimes mix bits of memory together and add things that never happened at all.",
+        "illustrationPrompt": "Surreal dream a giant yellow car with swimming fins navigating sea of watermelon slices with blue elephant captain. No text in image."
+      },
+      {
+        "page": 10,
+        "zhText": "有一段睡眠叫快速眼动睡眠。眼皮合着，眼球却会在里面快速转动。这时候的梦常常特别生动，像真的一样。",
+        "enText": "One stage of sleep is called rapid eye movement sleep. Our eyes dart about under closed lids. Dreams then can feel especially vivid and real.",
+        "illustrationPrompt": "Close view child sleeping peacefully with closed eyelids moonlight across his cheek, faint cloud and elephant dream overhead. No text in image."
+      },
+      {
+        "page": 11,
+        "zhText": "“那我前天怎么没做梦？”别的睡眠阶段也可能做梦。有些梦一醒就忘了。至于人为什么要做梦，科学家还在找答案。",
+        "enText": "“How come I didn’t dream the night before?” We can dream in other stages too. Some dreams slip away when we wake. Scientists are still exploring why we dream.",
+        "illustrationPrompt": "Boy awake in morning watching last wisps of blue elephant-shaped cloud float away through open window. No text in image."
+      },
+      {
+        "page": 12,
+        "zhText": "小树画下了那辆会游泳的汽车。和家人各说一件今天见过的东西，把它们画进同一个梦里。会发生什么趣事呢？",
+        "enText": "Xiao Shu drew the swimming car. Take turns naming things you saw today. Draw them together in one dream. What funny thing might happen?",
+        "illustrationPrompt": "Boy and mother drawing fanciful blue elephant and yellow car with crayons at table, no letters. No text in image."
+      }
+    ],
+    "ageLabel": "4-8 岁",
+    "publishedAt": "2027-01-01",
+    "order": 56,
+    "comingSoon": false
+  },
+  "imagePromptKit": {
+    "globalStyle": "Square full bleed premium 3D clay children's science picture book, tactile handcrafted detail, soft golden lighting, rich teal shadows, warm whimsical compositions. If present Xiao Shu is a 5 year old Chinese boy short black hair yellow hoodie teal overalls white sneakers. Natural anatomy. No lettering, labels, numbers, symbols, watermark, borders or collage. ",
+    "characterConsistency": "Xiao Shu, five-year-old Chinese boy, short black hair, yellow hoodie, teal overalls, white sneakers.",
+    "negative": "text, labels, logos, extra limbs, incorrect anatomy"
+  }
+}

@@ -1,0 +1,96 @@
+{
+  "book": {
+    "id": "bi-hu-wei-shen-me-neng-zai-qiang-shang-pa",
+    "seriesId": "haoqi",
+    "title": "壁虎为什么能在墙上爬",
+    "subtitle": "脚趾上的百万个小秘密",
+    "question": "壁虎为什么能在墙上爬？",
+    "moral": {
+      "zh": "许多壁虎的趾垫上有大量细小刚毛，末端紧贴表面时，微弱的分子间吸引力合在一起就能帮助它们附着。",
+      "en": "In many geckos, tiny branching hairs on the toe pads make close contact with surfaces. Weak molecular attractions add up to help them cling."
+    },
+    "pages": [
+      {
+        "page": 1,
+        "zhText": "夏夜，小树正读到绘本里最安静的一页，墙上忽然多了一条弯弯的小尾巴。",
+        "enText": "On a summer night, just as Xiao Shu reached the quietest page of his book, a curly little tail appeared on the wall.",
+        "illustrationPrompt": "Summer night, Xiao Shu reading on a rug under amber lamp, tiny tan spotted house gecko on mint wall above. No text in image."
+      },
+      {
+        "page": 2,
+        "zhText": "小尾巴往上一甩，四只小脚倒腾得飞快。“妈妈，是只壁虎！它要追灯边的飞蛾吗？”",
+        "enText": "The tail flicked up. Four little feet scrambled after it. “Mama, a gecko! Is it after that moth by the lamp?”",
+        "illustrationPrompt": "Side view small tan spotted gecko climbing vertical bedroom wall beside window toward a moth, boy gazes up. No text in image."
+      },
+      {
+        "page": 3,
+        "zhText": "到了墙顶，小树以为它会停下来。谁知它拐了个弯，肚皮朝下，倒挂在天花板上！",
+        "enText": "At the top of the wall, Xiao Shu thought it would stop. Instead, it turned the corner and hung upside down from the ceiling!",
+        "illustrationPrompt": "Low angle from below tan house gecko belly clinging upside down to flat mint ceiling, delighted boy looks straight up. No text in image."
+      },
+      {
+        "page": 4,
+        "zhText": "“它的脚有胶水吗？那下一步怎么走呀？”小树把两只手掌贴在一起，又啪地分开。",
+        "enText": "“Are its feet covered in glue? How could it take another step?” Xiao Shu pressed his palms together and popped them apart.",
+        "illustrationPrompt": "Boy and mother in coral sweater examining their open palms, little gecko on wall high above them. No text in image."
+      },
+      {
+        "page": 5,
+        "zhText": "妈妈说：“咱们想象一下，从玻璃底下看它的脚。”五根脚趾张开来，趾头扁扁宽宽的，像一朵小花。",
+        "enText": "“Imagine looking up at its foot through glass,” Mama said. Five broad, flat toes spread out like petals.",
+        "illustrationPrompt": "Macro underside of a single house gecko foot pressed on glass, five splayed broad padded toes with rows of parallel ridges. No text in image."
+      },
+      {
+        "page": 6,
+        "zhText": "把一根脚趾再放大，底下有一排排细细的褶子，像小树刚刚翻过的一页页书。",
+        "enText": "Zoom in on one toe. Underneath are rows of ridges, like the edges of the pages Xiao Shu had just turned.",
+        "illustrationPrompt": "Scientific extreme macro of the underside of one single gecko toe, rows of closely packed transverse ridges like tiny pleats. No text in image."
+      },
+      {
+        "page": 7,
+        "zhText": "再放大好多好多倍，褶子上竟然长着一片小树林！每一棵“树”，都是一根极细的刚毛。",
+        "enText": "Zoom in much, much closer. There’s a whole forest on those ridges! Each little tree is a tiny stiff hair.",
+        "illustrationPrompt": "Microscopic illustration forest of fine slanted hairlike gecko setae rising from a single ridge, each branches at tip into fine bristles. No text in image."
+      },
+      {
+        "page": 8,
+        "zhText": "一根刚毛又分出许多小枝，末端扁扁的。这么多小扁头，能顺着墙面上细小的起伏，贴得很近很近。",
+        "enText": "Each hair splits into many branches with flat tips. The tips fit closely against tiny bumps and dips in the wall.",
+        "illustrationPrompt": "Scientific extreme close-up one branching gecko hair ending in multiple flat spatula-shaped tips just touching smooth turquoise glass plane, no glue. No text in image."
+      },
+      {
+        "page": 9,
+        "zhText": "贴得这么近，刚毛和墙面上的分子就能互相吸引。每一处只拉那么一点点，合起来，就能拉住整只壁虎！",
+        "enText": "Up close, molecules in the tips and the wall attract each other. Each tug is tiny. Together, the tugs can hold up a whole gecko!",
+        "illustrationPrompt": "Cutaway microscopic side view a whole field of delicate branched hairs tips in close contact with a smooth surface. No text in image."
+      },
+      {
+        "page": 10,
+        "zhText": "“快看，它又走了！”壁虎把脚趾往上卷，小扁头一个接一个离开墙面。这只脚就能迈出去啦。",
+        "enText": "“Look, it’s moving!” The gecko curled its toes back. The tips peeled away a few at a time, freeing the foot for its next step.",
+        "illustrationPrompt": "Macro gecko on vertical glass lifting a single foot peeling back its padded toes, other feet still attached. No text in image."
+      },
+      {
+        "page": 11,
+        "zhText": "小树也卷了卷脚趾。再抬头，小尾巴已经溜到了窗边。“这么小的脚，竟然带着一整片森林！”",
+        "enText": "Xiao Shu curled his toes too. The little tail had reached the window. “Such tiny feet, and a whole forest underneath!”",
+        "illustrationPrompt": "Xiao Shu seated on rug counting his own bare toes, tiny gecko disappearing by moonlit window. No text in image."
+      },
+      {
+        "page": 12,
+        "zhText": "和家人找一片落叶。先用眼睛看，再用放大镜看。那些粗粗的叶脉旁边，你还能找到多少条小分枝？",
+        "enText": "Find a fallen leaf together. Look at it first with your eyes, then with a magnifier. How many little branches can you find along the big veins?",
+        "illustrationPrompt": "Xiao Shu with mother looking at the ribs of a leaf through a magnifying glass at table. No text in image."
+      }
+    ],
+    "ageLabel": "4-8 岁",
+    "publishedAt": "2027-01-01",
+    "order": 54,
+    "comingSoon": false
+  },
+  "imagePromptKit": {
+    "globalStyle": "Square full bleed premium 3D clay children's science picture book, tactile handcrafted detail, soft golden lighting, rich teal shadows, warm whimsical compositions. If present Xiao Shu is a 5 year old Chinese boy short black hair yellow hoodie teal overalls white sneakers. Natural anatomy. No lettering, labels, numbers, symbols, watermark, borders or collage. ",
+    "characterConsistency": "Xiao Shu, five-year-old Chinese boy, short black hair, yellow hoodie, teal overalls, white sneakers.",
+    "negative": "text, labels, logos, extra limbs, incorrect anatomy"
+  }
+}

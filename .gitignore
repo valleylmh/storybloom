@@ -14,6 +14,14 @@ public/library/
 /content-drafts/*
 !/content-drafts/haoqi/
 /content-drafts/haoqi/*
+!/content-drafts/haoqi/batch-54-58/
+/content-drafts/haoqi/batch-54-58/*
+!/content-drafts/haoqi/batch-54-58/plan.json
+!/content-drafts/haoqi/bi-hu-wei-shen-me-neng-zai-qiang-shang-pa.json
+!/content-drafts/haoqi/fei-ji-na-me-zhong-wei-shen-me-neng-fei-shang-tian.json
+!/content-drafts/haoqi/wei-shen-me-shui-zhao-le-hai-hui-zuo-meng.json
+!/content-drafts/haoqi/ci-tie-wei-shen-me-neng-ge-kong-xi-dong-xi.json
+!/content-drafts/haoqi/xi-gua-wei-shen-me-zhang-zai-di-shang-ping-guo-que-zhang-zai-shu-shang.json
 !/content-drafts/haoqi/batch-49-53/
 /content-drafts/haoqi/batch-49-53/*
 !/content-drafts/haoqi/batch-49-53/plan.json

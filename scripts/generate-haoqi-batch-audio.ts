@@ -12,7 +12,9 @@ const require = createRequire(import.meta.url);
 createRequire(require.resolve("next/package.json"))("@next/env").loadEnvConfig(process.cwd(), true, { info() {}, error() {} });
 process.env.BAILIAN_TOKEN_KEY ||= process.env.DASHSCOPE_TOKEN_KEY;
 process.env.TOKEN_PLAN_TTS_TIMEOUT_MS ||= "60000";
-const newBatch = process.argv.includes("--batch=49-53");
+const batchId = process.argv.find(arg => arg.startsWith("--batch="))?.slice(8) ?? "31-48";
+if (!["31-48", "49-53", "54-58"].includes(batchId)) throw new Error("Unknown haoqi batch");
+const newBatch = batchId !== "31-48";
 const model = newBatch ? MIMO_TTS_MODEL : "qwen-audio-3.0-tts-plus", voice = newBatch ? (process.env.MIMO_TTS_VOICE_ZH || DEFAULT_MIMO_TTS_VOICE_ZH) : "longanlingxin";
 const root = path.resolve(".storybloom-cache/haoqi-audio");
 const manifestPath = path.resolve("content-drafts/haoqi/local-audio.json");
@@ -47,7 +49,7 @@ async function pagePcm(text: string): Promise<Buffer> {
 
 async function main() {
   await mkdir(root, { recursive: true });
-  const batch = newBatch ? "batch-49-53" : "batch-31-48";
+  const batch = "batch-" + batchId;
   const plan: Array<[string, string, number, string]> = JSON.parse(await readFile(path.resolve("content-drafts/haoqi", batch, "plan.json"), "utf8"));
   const books: Draft[] = await Promise.all(plan.map(async ([id]) => {
     const { book } = JSON.parse(await readFile(path.resolve("content-drafts/haoqi", `${id}.json`), "utf8"));

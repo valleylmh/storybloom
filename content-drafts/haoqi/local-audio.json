@@ -563,5 +563,100 @@
       146.02
     ],
     "duration": 160.26
+  },
+  "haoqi/bi-hu-wei-shen-me-neng-zai-qiang-shang-pa": {
+    "url": "/library/haoqi/bi-hu-wei-shen-me-neng-zai-qiang-shang-pa/zh-86b478ef07df423a.mp3",
+    "contentHash": "86b478ef07df423a6a6c19dc3460947726073e2f17eef121ff50c63b65cde21b",
+    "pageStarts": [
+      0,
+      11.66,
+      22.84,
+      33.86,
+      45.04,
+      59.42,
+      70.6,
+      83.22,
+      97.12,
+      110.22,
+      123,
+      135.62
+    ],
+    "duration": 149.54
+  },
+  "haoqi/fei-ji-na-me-zhong-wei-shen-me-neng-fei-shang-tian": {
+    "url": "/library/haoqi/fei-ji-na-me-zhong-wei-shen-me-neng-fei-shang-tian/zh-e40b95d9295dfac4.mp3",
+    "contentHash": "e40b95d9295dfac49f58e6abc8fb8dbd9bfaeeb79ee998bee3bb56613a7f4def",
+    "pageStarts": [
+      0,
+      13.1,
+      24.92,
+      36.9,
+      50.16,
+      66.62,
+      78.76,
+      91.38,
+      103.04,
+      117.9,
+      131.96,
+      144.1
+    ],
+    "duration": 160.1
+  },
+  "haoqi/wei-shen-me-shui-zhao-le-hai-hui-zuo-meng": {
+    "url": "/library/haoqi/wei-shen-me-shui-zhao-le-hai-hui-zuo-meng/zh-2fd8557712ba9d60.mp3",
+    "contentHash": "2fd8557712ba9d6058cc3a6baaf3c7c2c69f908e6cfd2149e4aecba3a9e0eba5",
+    "pageStarts": [
+      0,
+      14.54,
+      27.32,
+      39.62,
+      51.12,
+      67.42,
+      79.24,
+      94.74,
+      107.36,
+      120.78,
+      136.76,
+      152.9
+    ],
+    "duration": 166.82
+  },
+  "haoqi/ci-tie-wei-shen-me-neng-ge-kong-xi-dong-xi": {
+    "url": "/library/haoqi/ci-tie-wei-shen-me-neng-ge-kong-xi-dong-xi/zh-f1da24ddc5575772.mp3",
+    "contentHash": "f1da24ddc55757723cef158968e96de7c7573a84567f60ef0dea27164d4d2145",
+    "pageStarts": [
+      0,
+      16.3,
+      29.56,
+      41.54,
+      58.16,
+      72.54,
+      85.48,
+      99.38,
+      114.88,
+      132.3,
+      147,
+      162.98
+    ],
+    "duration": 179.78
+  },
+  "haoqi/xi-gua-wei-shen-me-zhang-zai-di-shang-ping-guo-que-zhang-zai-shu-shang": {
+    "url": "/library/haoqi/xi-gua-wei-shen-me-zhang-zai-di-shang-ping-guo-que-zhang-zai-shu-shang/zh-d254af9c3054cfb0.mp3",
+    "contentHash": "d254af9c3054cfb0c7d990826083ca88d8cf4924500379c41cc0002129d33fa5",
+    "pageStarts": [
+      0,
+      12.14,
+      22.68,
+      34.18,
+      52.56,
+      66.78,
+      80.52,
+      96.82,
+      109.76,
+      125.1,
+      137.08,
+      153.06
+    ],
+    "duration": 168.1
   }
 }

@@ -1,0 +1,96 @@
+{
+  "book": {
+    "id": "xi-gua-wei-shen-me-zhang-zai-di-shang-ping-guo-que-zhang-zai-shu-shang",
+    "seriesId": "haoqi",
+    "title": "西瓜为什么长在地上，苹果却长在树上",
+    "subtitle": "植物有自己的长大方式",
+    "question": "西瓜为什么长在地上，苹果却长在树上？",
+    "moral": {
+      "zh": "苹果树的木质枝干能支撑果实。西瓜藤通常沿地面伸展，也可以借助支架向上生长。",
+      "en": "Apple trees support fruit on woody branches. Watermelon vines usually trail along the ground but can grow up a trellis."
+    },
+    "pages": [
+      {
+        "page": 1,
+        "zhText": "爷爷带小树去果园。小树踮起脚尖，头顶还有一只红苹果，躲在叶子后面，怎么也够不着。",
+        "enText": "Grandpa took Xiao Shu to the orchard. Even on tiptoe, he couldn’t reach a red apple hiding among the leaves overhead.",
+        "illustrationPrompt": "Xiao Shu and grandpa silver hair blue shirt brown pants at sunny apple orchard, red apples hanging overhead. No text in image."
+      },
+      {
+        "page": 2,
+        "zhText": "拐过小路，爷爷说：“当心脚下！”一只圆滚滚的花皮西瓜，正躺在小树的鞋尖前面。",
+        "enText": "Around the bend, Grandpa called, “Watch your step!” A round striped watermelon lay right in front of Xiao Shu’s shoes.",
+        "illustrationPrompt": "Boy kneeling by large striped green watermelon resting on soil attached to sprawling vines. No text in image."
+      },
+      {
+        "page": 3,
+        "zhText": "“一个要抬头找，一个得低头找。爷爷，我知道了！西瓜太重，树枝挂不住它，对不对？”",
+        "enText": "“I look up for one and down for the other. I know why! A watermelon’s too heavy to hang from a branch. Right, Grandpa?”",
+        "illustrationPrompt": "Wide farm scene red apple tree beside watermelon patch, boy comparing fruits with arms spread. No text in image."
+      },
+      {
+        "page": 4,
+        "zhText": "爷爷带他走进葡萄架。头顶一串串紫葡萄挤在一起。“这么多葡萄也挺沉呀。咱们顺着果子找找，谁在撑着它们？”",
+        "enText": "Grandpa led him under an arbor heavy with purple grapes. “That’s quite a weight too. Let’s follow each fruit back to what holds it up.”",
+        "illustrationPrompt": "Grandpa and boy beneath grape arbor with heavy purple grape bunches hanging from twisting vines. No text in image."
+      },
+      {
+        "page": 5,
+        "zhText": "他们走回苹果树下。小树抱了抱粗粗的树干。硬硬的树干上伸出大树枝，大树枝上又伸出小树枝。",
+        "enText": "Back at the apple tree, Xiao Shu hugged the sturdy trunk. Big branches reached out from it, and little branches reached out from those.",
+        "illustrationPrompt": "Low view up apple tree from textured thick trunk to spreading woody branches laden with red fruit. No text in image."
+      },
+      {
+        "page": 6,
+        "zhText": "一根短短的果柄，把苹果连在枝条上。苹果树的枝干里有坚硬的木头，能把叶子和苹果一起举到高处。",
+        "enText": "A short stem joined the apple to a twig. Strong wood inside the trunk and branches held both leaves and apples high.",
+        "illustrationPrompt": "Close up woody twig with a tiny red apple hanging from short stem, child's finger pointing. No text in image."
+      },
+      {
+        "page": 7,
+        "zhText": "西瓜的茎却是一条长长的软藤。小树顺着藤走了好几步。它贴着地面，绕过土块，一直伸到另一片叶子底下。",
+        "enText": "The watermelon had a long, flexible stem. Xiao Shu followed it for several steps. The vine ran over the ground, around a clod of soil and under another leaf.",
+        "illustrationPrompt": "Ground level view long soft green watermelon vine winding over soil with lobed leaves and curly tendrils. No text in image."
+      },
+      {
+        "page": 8,
+        "zhText": "叶子底下开着一朵小黄花。小树蹲下来：“爷爷，花底下怎么有个迷你西瓜？”那是雌花的子房。",
+        "enText": "A yellow flower was hiding there. “Grandpa, why is there a tiny melon under the flower?” That little swelling was the ovary of a female flower.",
+        "illustrationPrompt": "Macro of yellow female watermelon blossom attached to tiny striped oval ovary immediately below petals on vine, bee hovering. No text in image."
+      },
+      {
+        "page": 9,
+        "zhText": "爷爷说：“咱家种的西瓜，授粉、受精以后，子房就能慢慢长成果实。藤铺在地上，瓜自然也就躺在地上喽。”",
+        "enText": "“In the melons we grow, the ovary can develop into fruit after pollination and fertilization,” said Grandpa. “The vine trails on the ground, so the melon rests there too.”",
+        "illustrationPrompt": "Low close up striped growing watermelon with wilted blossom remnant on far end attached to leafy vine on earth. No text in image."
+      },
+      {
+        "page": 10,
+        "zhText": "“要是让藤爬上去呢？”爷爷掀开大棚的帘子。小树一进门，照旧低头找瓜。咦，怎么一个也没有？",
+        "enText": "“What if the vine climbs up?” Grandpa opened the greenhouse curtain. Xiao Shu looked down out of habit. Where had all the melons gone?",
+        "illustrationPrompt": "Grandpa pulls back greenhouse curtain revealing rows of tall trellised watermelon vines, boy astonished. No text in image."
+      },
+      {
+        "page": 11,
+        "zhText": "“往上看！”绿藤顺着架子往上爬，网兜托住了一只只西瓜。小树乐了：“原来西瓜也能住楼上，还睡着小吊床！”",
+        "enText": "“Look up!” Vines climbed the trellis. A sling cradled each melon. “Watermelons can live upstairs too,” laughed Xiao Shu. “And they get hammocks!”",
+        "illustrationPrompt": "Striped watermelons each individually supported in mesh slings hanging securely from overhead greenhouse trellis among lobed leaves, boy and grandpa beneath. No text in image."
+      },
+      {
+        "page": 12,
+        "zhText": "和家人散步时，选一棵树和一条藤，沿着它们的茎往上找。谁能自己站得高高的？谁借了围栏或架子的力？",
+        "enText": "On a family walk, find a tree and a vine. Follow their stems with your eyes. Which stands tall on its own? Which gets help from a fence or frame?",
+        "illustrationPrompt": "Boy and grandpa compare sturdy apple trunk and soft trailing green vine beside orchard path at sunset. No text in image."
+      }
+    ],
+    "ageLabel": "4-8 岁",
+    "publishedAt": "2027-01-01",
+    "order": 58,
+    "comingSoon": false
+  },
+  "imagePromptKit": {
+    "globalStyle": "Square full bleed premium 3D clay children's science picture book, tactile handcrafted detail, soft golden lighting, rich teal shadows, warm whimsical compositions. If present Xiao Shu is a 5 year old Chinese boy short black hair yellow hoodie teal overalls white sneakers. Natural anatomy. No lettering, labels, numbers, symbols, watermark, borders or collage. ",
+    "characterConsistency": "Xiao Shu, five-year-old Chinese boy, short black hair, yellow hoodie, teal overalls, white sneakers.",
+    "negative": "text, labels, logos, extra limbs, incorrect anatomy"
+  }
+}

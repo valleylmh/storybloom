@@ -1,3 +1,4 @@
+import haoqiPlan54 from "../content-drafts/haoqi/batch-54-58/plan.json";
 import { createHash } from "node:crypto";
 import { readFileSync, statSync } from "node:fs";
 import path from "node:path";
@@ -9,9 +10,9 @@ import audio from "../content-drafts/haoqi/local-audio.json";
 import { validBookAudio } from "../miniprogram/src/core/book-audio";
 import type { BookAudio } from "../miniprogram/src/core/types";
 
-describe("approved curiosity books 31–53", () => {
-  it("delivers 404 consecutive bilingual illustrated pages with matching prepared narration", () => {
-    const plan = [...previousPlan, ...nextPlan];
+describe("approved curiosity books 31–58", () => {
+  it("delivers 464 consecutive bilingual illustrated pages with matching prepared narration", () => {
+    const plan = [...previousPlan, ...nextPlan, ...haoqiPlan54];
     let pages = 0;
     for (const [index, [id, title, count]] of plan.entries()) {
       const book = getBook("haoqi", String(id));
@@ -37,6 +38,6 @@ describe("approved curiosity books 31–53", () => {
       expect(validBookAudio({ ...narration, url: `https://local.invalid${narration.url}` }, book.pages.length)).toBe(true);
       expect(statSync(path.resolve(`public${narration.url}`)).size).toBeGreaterThan(1000);
     }
-    expect(pages).toBe(404);
+    expect(pages).toBe(464);
   });
 });

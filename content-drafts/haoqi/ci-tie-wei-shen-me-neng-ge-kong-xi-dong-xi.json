@@ -1,0 +1,96 @@
+{
+  "book": {
+    "id": "ci-tie-wei-shen-me-neng-ge-kong-xi-dong-xi",
+    "seriesId": "haoqi",
+    "title": "磁铁为什么能隔空吸东西",
+    "subtitle": "看不见的神奇力量",
+    "question": "磁铁为什么能隔空吸东西？",
+    "moral": {
+      "zh": "磁铁周围有磁场，能吸引铁等材料。磁铁同极相斥，异极相吸。",
+      "en": "A magnet’s field attracts materials such as iron. Like poles repel and opposite poles attract."
+    },
+    "pages": [
+      {
+        "page": 1,
+        "zhText": "爸爸拿来一块大大的马蹄形磁铁。“小树，咱们来玩钓鱼吧。”桌子上只有一枚回形针。鱼在哪儿呢？",
+        "enText": "Dad brought out a big horseshoe magnet. “Let’s go fishing!” There was only a paper clip on the table. Where was the fish?",
+        "illustrationPrompt": "Dad green sweater holds a large chunky red horseshoe magnet with silver tips above table, boy watches. No text in image."
+      },
+      {
+        "page": 2,
+        "zhText": "磁铁慢慢靠近。还隔着一点儿空隙，啪！钢丝做的回形针跳起来，贴到了磁铁上。“钓到啦！”",
+        "enText": "The magnet came closer. A little gap still remained when, snap! The steel paper clip jumped up and stuck. “Caught one!”",
+        "illustrationPrompt": "Close-up large steel paper clip leaping across small gap toward red horseshoe magnet poles held by adult. No text in image."
+      },
+      {
+        "page": 3,
+        "zhText": "“那这一桌子的东西，都能钓起来吗？”小树排好木头积木、纸片、塑料玩具车，又找来一把小铁勺。",
+        "enText": "“Can we catch everything on the table?” Xiao Shu lined up a wooden block, some paper, a plastic toy car and a little iron spoon.",
+        "illustrationPrompt": "Xiao Shu arranges wooden block, unprinted paper, plastic toy car and iron spoon on table with father. No text in image."
+      },
+      {
+        "page": 4,
+        "zhText": "爸爸用磁铁钓起了小铁勺。积木和纸片却一动不动。原来，磁铁能吸引铁和许多种钢，却吸不起木头和纸。",
+        "enText": "Dad fished up the spoon. The block and paper stayed put. A magnet can attract iron and many kinds of steel, but it won’t pick up wood or paper.",
+        "illustrationPrompt": "Dad holds large red horseshoe magnet with small iron spoon dangling from it, paper and wooden block unmoved. No text in image."
+      },
+      {
+        "page": 5,
+        "zhText": "爸爸又拿来两块大条形磁铁，每块都涂了一头红、一头蓝。红头靠近蓝头，嗒！两块磁铁碰到了一起。",
+        "enText": "Dad brought out two big bar magnets, each with one red end and one blue end. Red came near blue. Click! They snapped together.",
+        "illustrationPrompt": "Father demonstrating two large horizontal bar magnets with red and blue ends meeting opposite colors red touching blue at center, no markings. No text in image."
+      },
+      {
+        "page": 6,
+        "zhText": "爸爸把其中一块掉了个头，让红头对着红头。这回，越靠近，爸爸的手就越能感觉到一股往外推的力。",
+        "enText": "Dad turned one around so the red ends faced each other. The closer he brought them, the harder he felt them push apart.",
+        "illustrationPrompt": "Two big bar magnets held apart by adult hands, red ends facing each other across gap blue outer ends, no markings. No text in image."
+      },
+      {
+        "page": 7,
+        "zhText": "小树歪着头，往两块磁铁中间瞧。“这里空空的呀。刚才能拉，现在又能推，这股力是从哪儿来的？”",
+        "enText": "Xiao Shu peered into the gap. “There’s nothing in there! First a pull, now a push. Where does the force come from?”",
+        "illustrationPrompt": "Father in glasses and green sweater holds two large bar magnets with red tips facing across a small gap. Boy looks into the gap from behind the table. No text in image."
+      },
+      {
+        "page": 8,
+        "zhText": "磁铁周围有看不见的磁场。放在磁场里的铁和另一块磁铁，隔着一段距离也能受到力。画上弯弯的线，就能帮我们想象磁场的样子。",
+        "enText": "An invisible magnetic field surrounds a magnet. Iron or another magnet can feel a force in that field, even across a gap. Curved lines help us picture the field.",
+        "illustrationPrompt": "Science visualization single horizontal red-blue bar magnet in teal space with fine symmetrical curved gold magnetic field lines linking two ends, no arrows or letters. No text in image."
+      },
+      {
+        "page": 9,
+        "zhText": "这两块磁铁的红头标着北极，蓝头标着南极。不同的磁极互相吸引，相同的磁极互相排斥。“要是蓝头对蓝头呢？”",
+        "enText": "On these magnets, red marks the north pole and blue marks the south. Opposite poles attract. Like poles repel. “What if blue faces blue?”",
+        "illustrationPrompt": "Close overhead two large bar magnets lying parallel side by side on wooden table each half red half blue no markings, father pointing at ends. No text in image."
+      },
+      {
+        "page": 10,
+        "zhText": "“也会推开！”小树猜对了。爸爸把回形针放在薄纸板上，再把马蹄形磁铁贴近纸板底下。隔着纸板，还能钓鱼吗？",
+        "enText": "“They push apart too!” Right! Dad put the clip on thin cardboard and held the horseshoe magnet just underneath. Could they still go fishing?",
+        "illustrationPrompt": "Side view adult hand holding large red horseshoe magnet immediately below thin horizontal cardboard, steel paper clip above it on top face. No text in image."
+      },
+      {
+        "page": 11,
+        "zhText": "磁铁往左，回形针往左。磁铁拐个弯，回形针也跟着拐个弯。小树摆上两片纸荷叶。“小鱼，游到这边来！”",
+        "enText": "Left went the magnet. Left went the clip. Round a bend went the magnet, and the clip followed. Xiao Shu added paper lily pads. “Swim this way, little fish!”",
+        "illustrationPrompt": "Boy delighted watching silver clip on top of paper pond with cutout water lilies as dad holds large magnet under cardboard. No text in image."
+      },
+      {
+        "page": 12,
+        "zhText": "请大人拿一块封装完好的大磁铁，试试木勺和铁勺。先猜猜谁会上钩，再看看猜对了没有。玩好请大人收起磁铁。",
+        "enText": "Have a grown-up hold a large, securely encased magnet near a wooden spoon and an iron spoon. Guess which will take the bait. Ask the grown-up to put the magnet away afterward.",
+        "illustrationPrompt": "Father in green sweater holding large red magnet near wooden spoon and steel spoon on tray, boy observing from opposite side. No text in image."
+      }
+    ],
+    "ageLabel": "4-8 岁",
+    "publishedAt": "2027-01-01",
+    "order": 57,
+    "comingSoon": false
+  },
+  "imagePromptKit": {
+    "globalStyle": "Square full bleed premium 3D clay children's science picture book, tactile handcrafted detail, soft golden lighting, rich teal shadows, warm whimsical compositions. If present Xiao Shu is a 5 year old Chinese boy short black hair yellow hoodie teal overalls white sneakers. Natural anatomy. No lettering, labels, numbers, symbols, watermark, borders or collage. ",
+    "characterConsistency": "Xiao Shu, five-year-old Chinese boy, short black hair, yellow hoodie, teal overalls, white sneakers.",
+    "negative": "text, labels, logos, extra limbs, incorrect anatomy"
+  }
+}

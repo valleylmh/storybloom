@@ -1,0 +1,96 @@
+{
+  "book": {
+    "id": "fei-ji-na-me-zhong-wei-shen-me-neng-fei-shang-tian",
+    "seriesId": "haoqi",
+    "title": "飞机那么重，为什么能飞上天",
+    "subtitle": "翅膀托起的大块头",
+    "question": "飞机那么重，为什么能飞上天？",
+    "moral": {
+      "zh": "发动机提供推力。机翼使空气向下偏转，机翼表面的气压分布产生升力。",
+      "en": "Engines provide thrust. The wings turn air downward, and the distribution of pressure over the wings produces lift."
+    },
+    "pages": [
+      {
+        "page": 1,
+        "zhText": "第一次来机场，小树把鼻尖贴在玻璃上。好大一架飞机！从机头看到机尾，他得把脑袋转个大弯。",
+        "enText": "On his first visit to the airport, Xiao Shu pressed his nose to the glass. He had to turn his head a long way to see the plane from nose to tail.",
+        "illustrationPrompt": "Xiao Shu awestruck at airport terminal window enormous white passenger jet with teal tail parked outside. No text in image."
+      },
+      {
+        "page": 2,
+        "zhText": "一辆行李车来了，又来了一辆。“爸爸，装了这么多人，还要装这么多箱子。它怎么飞得动呀？”",
+        "enText": "One baggage cart rolled up, then another. “Dad, all those people and all those suitcases! How can it fly?”",
+        "illustrationPrompt": "Baggage carts beside a large airplane wheel, workers loading luggage into cargo hold. No children in the loading zone. No text in image."
+      },
+      {
+        "page": 3,
+        "zhText": "“盯住那架正要起飞的飞机。”跑道上，飞机越跑越快。小树的手指隔着玻璃，差点儿跟不上了。",
+        "enText": "“Watch the one on the runway.” It rolled faster and faster. Xiao Shu’s finger could barely keep up on the glass.",
+        "illustrationPrompt": "White airliner teal tail accelerating on long runway wheels on ground seen through terminal glass. No text in image."
+      },
+      {
+        "page": 4,
+        "zhText": "机头抬起来了！前轮离开地面，接着，后面的大轮子也离开了跑道。“谁在底下托着它？”",
+        "enText": "Up came the nose! The front wheels lifted off, then the big wheels behind. “What’s holding it up?”",
+        "illustrationPrompt": "Side view white airliner teal tail just rotating for takeoff, nose up rear wheels just leaving runway. No text in image."
+      },
+      {
+        "page": 5,
+        "zhText": "爸爸指指模型飞机。“先找两位帮手。一位推着飞机往前走，一位借着流过身边的空气，把飞机往上托。”",
+        "enText": "Dad pointed to a model. “Meet two helpers. One pushes the plane forward. The other uses the air flowing past to lift it up.”",
+        "illustrationPrompt": "Xiao Shu with dad green sweater looking at model white passenger jet in airport display, boy points to wing. No text in image."
+      },
+      {
+        "page": 6,
+        "zhText": "机翼下面的大圆筒里装着发动机。它把空气吸进来，让气体加速向后喷，飞机就得到了向前的推力。",
+        "enText": "Inside each big round case is a jet engine. It takes in air and sends gases rushing out the back. That gives the plane a forward push called thrust.",
+        "illustrationPrompt": "Close view of turbofan engine mounted under white jet wing seen safely from terminal, fan blades. No text in image."
+      },
+      {
+        "page": 7,
+        "zhText": "“那第二位帮手，就是长长的机翼吧？”飞机往前跑，迎面而来的空气就从机翼上面和下面流过去。",
+        "enText": "“The long wings must be the other helper!” As the plane moves forward, air flows over and under its wings.",
+        "illustrationPrompt": "White airliner flying toward left over fields, pale delicate streamlines sweeping around long wings. No text in image."
+      },
+      {
+        "page": 8,
+        "zhText": "从侧面看，机翼前面圆，后面薄。机翼的形状和它迎着空气的角度，都会影响空气怎么流。",
+        "enText": "Seen from the side, the wing has a rounded front and a thin back edge. Its shape and the angle at which it meets the air change how the air flows.",
+        "illustrationPrompt": "Clean educational side cross section of cambered airplane wing round leading edge left thin trailing edge right, parallel fine white streamlines moving left to right above and below, gently deflected down behind, sky teal, no text. No text in image."
+      },
+      {
+        "page": 9,
+        "zhText": "起飞时，机翼让空气往下拐。机翼上方的气压通常比下方低，空气从下面往上推得更有力。这样就有了向上的升力。",
+        "enText": "At takeoff, the wings turn air downward. Air pressure is usually lower above the wing than below. The stronger push from underneath gives an upward force called lift.",
+        "illustrationPrompt": "Close up of metallic passenger jet wing, teal winglet and fine white airflow lines curving down behind the trailing edge. No text in image."
+      },
+      {
+        "page": 10,
+        "zhText": "飞机在跑道上加速，机翼周围的空气流得更快。等升力足够大，满载乘客和箱子的飞机就能离地啦！",
+        "enText": "As the plane speeds up, air flows faster past the wings. With enough lift, up go the plane, the passengers and all those bags!",
+        "illustrationPrompt": "Wide shot of white teal tail airliner climbing above clouds golden sunlight, landing gear retracted. No text in image."
+      },
+      {
+        "page": 11,
+        "zhText": "轮到小树出发了。窗外，白色的机翼伸进阳光里。“爸爸，我的箱子也上天了！它就在咱们脚底下呢。”",
+        "enText": "Now it was Xiao Shu’s turn. A white wing stretched into the sunlight. “Dad, my suitcase is flying too! It’s right under our feet.”",
+        "illustrationPrompt": "Xiao Shu belted sitting on plane by oval window pointing at white wing above clouds. No text in image."
+      },
+      {
+        "page": 12,
+        "zhText": "和家人折两架一样的纸飞机，把其中一架的两边翼尖稍稍折起。在空旷处朝没人的方向轻轻投出去，看看它们怎么飞。",
+        "enText": "Fold two matching paper planes together. Turn up both wingtips on one. In an open space, gently launch them away from people. How do their flights compare?",
+        "illustrationPrompt": "Dad in green sweater and Xiao Shu compare two folded paper gliders with different wings on open lawn. No text in image."
+      }
+    ],
+    "ageLabel": "4-8 岁",
+    "publishedAt": "2027-01-01",
+    "order": 55,
+    "comingSoon": false
+  },
+  "imagePromptKit": {
+    "globalStyle": "Square full bleed premium 3D clay children's science picture book, tactile handcrafted detail, soft golden lighting, rich teal shadows, warm whimsical compositions. If present Xiao Shu is a 5 year old Chinese boy short black hair yellow hoodie teal overalls white sneakers. Natural anatomy. No lettering, labels, numbers, symbols, watermark, borders or collage. ",
+    "characterConsistency": "Xiao Shu, five-year-old Chinese boy, short black hair, yellow hoodie, teal overalls, white sneakers.",
+    "negative": "text, labels, logos, extra limbs, incorrect anatomy"
+  }
+}
