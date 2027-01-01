@@ -27,6 +27,7 @@ export type StoryStatus =
   | "unrecoverable";
 export type ImageStatus = "pending" | "complete" | "demo" | "failed";
 export type ImageProvider =
+  | `ai-${string}`
   | "dashscope"
   // Retained for stored stories and static sample provenance; generation skips pollinations.
   | "pollinations"

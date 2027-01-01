@@ -166,7 +166,7 @@ export async function POST(request: Request) {
     let response: Response;
     try {
       response = await fetch(`${endpoint.baseUrl}/chat/completions`, {
-        method: "POST",
+        method: "POST", redirect: "error",
         signal: controller.signal,
         headers: {
           Authorization: `Bearer ${endpoint.apiKey}`,
@@ -177,7 +177,7 @@ export async function POST(request: Request) {
         body: JSON.stringify({
           model:
             process.env.CHARACTER_VISION_MODEL?.trim() ||
-            process.env.STORY_TEXT_MODEL?.trim() ||
+            endpoint.model || process.env.STORY_TEXT_MODEL?.trim() ||
             (endpoint.provider === "agnes"
               ? DEFAULT_AGNES_VISION_MODEL
               : DEFAULT_VISION_MODEL),

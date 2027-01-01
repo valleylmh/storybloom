@@ -1,3 +1,4 @@
+import { aiConfig, credential, speechConfig } from "./ai/config";
 import "server-only";
 
 import { createHash } from "node:crypto";
@@ -107,7 +108,7 @@ export const ALLOWED_TTS_VOICES = [
 export type NarrationMode = (typeof NARRATION_MODES)[number];
 export type NarrationFormat = (typeof NARRATION_FORMATS)[number];
 export type AllowedTtsModel = (typeof ALLOWED_TTS_MODELS)[number];
-type NarrationModel = AllowedTtsModel | typeof FAMILY_VOICE_TARGET_MODEL;
+type NarrationModel = "compatible-speech" | AllowedTtsModel | typeof FAMILY_VOICE_TARGET_MODEL;
 export type AllowedTtsVoice = (typeof ALLOWED_TTS_VOICES)[number];
 
 export interface NarrationRequestInput {
@@ -259,7 +260,7 @@ function getConfiguredGeminiOrEdgeModel(): AllowedTtsModel {
 function getConfiguredModel(requested?: AllowedTtsModel): AllowedTtsModel {
   if (requested) return requested;
 
-  const provider = process.env.TTS_PROVIDER?.trim().toLowerCase();
+  const provider = aiConfig().routing?.speechProvider ?? process.env.TTS_PROVIDER?.trim().toLowerCase();
   if (provider && provider !== "auto") {
     if (provider === "mimo") {
       if (!hasMimoTtsConfig()) {
@@ -345,7 +346,7 @@ function getConfiguredVoice(
 }
 
 function formatForModel(model: NarrationModel): NarrationFormat {
-  return model === EDGE_TTS_MODEL ||
+  return model === "compatible-speech" || model === EDGE_TTS_MODEL ||
     model === TOKEN_PLAN_TTS_MODEL ||
     model === MIMO_TTS_MODEL ||
     model === FAMILY_VOICE_TARGET_MODEL
@@ -376,6 +377,8 @@ function makeCacheKey(request: Omit<ResolvedNarrationRequest, "cacheKey">) {
     .update(
       JSON.stringify({
         version: 1,
+        endpoint: request.model === "compatible-speech" ? speechConfig()?.baseUrl : undefined,
+        speechModel: request.model === "compatible-speech" ? speechConfig()?.model : undefined,
         text: request.text,
         mode: request.mode,
         model: request.model,
@@ -429,16 +432,20 @@ export async function resolveNarrationRequest(
   if ((familyVoice || trialVoice) && !process.env.MIMO_API_KEY?.trim()) {
     throw new NarrationAudioError("家庭 MiMo 旁白尚未配置。", 503);
   }
+  const speech = familyVoice || trialVoice || input.model ? undefined : speechConfig();
+  if (speech) credential(speech);
   const model =
     familyVoice || trialVoice
       ? FAMILY_VOICE_TARGET_MODEL
-      : getConfiguredModel(input.model);
+      : speech ? "compatible-speech" : getConfiguredModel(input.model);
   const providerVoice =
     model === FAMILY_VOICE_TARGET_MODEL
       ? trialVoice
         ? "trial-voice"
         : "family-voice"
-      : getConfiguredVoice(mode, model, input.voice);
+      : model === "compatible-speech"
+        ? (mode === "en" ? speech!.voiceEn : speech!.voiceZh)
+        : getConfiguredVoice(mode, model, input.voice);
   const baseRequest = {
     storyId: input.storyId,
     text,
@@ -483,6 +490,22 @@ async function synthesizeNarration(
       }
       if (!request.familySample) throw new NarrationAudioError("家庭录音绑定缺失。", 409);
       return await synthesizeMimoFamilyVoice(request.text, request.familySample);
+    }
+    if (request.model === "compatible-speech") {
+      const cfg = speechConfig();
+      if (!cfg) throw new NarrationAudioError("语音服务未配置。",503);
+      const res = await fetch(cfg.baseUrl.replace(/\/+$/, "") + "/audio/speech", {
+        method: "POST", redirect: "error", signal: AbortSignal.timeout(cfg.timeoutMs ?? 45000),
+        headers: {Authorization: "Bearer " + credential(cfg), "Content-Type":"application/json"},
+        body: JSON.stringify({model:cfg.model, voice:request.voice, input:request.text, response_format:"mp3"}),
+      });
+      if (!res.ok || !/^audio\/(mpeg|mp3)(;|$)/i.test(res.headers.get("content-type") ?? "") ||
+          Number(res.headers.get("content-length")) > 16 * 1024 * 1024) {
+        throw new NarrationAudioError("语音服务未返回有效音频。",502);
+      }
+      const bytes = Buffer.from(await res.arrayBuffer());
+      if (!bytes.length || bytes.length > 16 * 1024 * 1024) throw new NarrationAudioError("语音长度异常。",502);
+      return {bytes, contentType:"audio/mpeg"};
     }
     if (request.model === MIMO_TTS_MODEL) {
       return await synthesizeMimoTtsAudio({
@@ -728,6 +751,7 @@ async function prepareNarrationAudioUncached(
   } catch (error) {
     // Explicit MiMo / Bailian / Edge / family-voice requests must never silently change provider or voice.
     if (
+      request.model === "compatible-speech" ||
       request.model === MIMO_TTS_MODEL ||
       request.model === TOKEN_PLAN_TTS_MODEL ||
       request.model === EDGE_TTS_MODEL ||

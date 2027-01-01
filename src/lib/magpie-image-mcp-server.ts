@@ -1,4 +1,5 @@
 import "server-only";
+import { imageModel } from "./ai/config";
 
 import { readImageResponse, imageResponseError, ImageResponseError, isVerificationResponse, withImageCircuit } from "@/lib/image-circuit";
 import { spawn } from "node:child_process";
@@ -54,7 +55,7 @@ async function waitForPoll(deadline: number) {
 let rpcSeq = 0;
 
 function parseMagpieModels(): string[] {
-  const multi = process.env.MAGPIE_IMAGE_MODELS?.trim();
+  const multi = imageModel("magpie") || process.env.MAGPIE_IMAGE_MODELS?.trim();
   if (multi) {
     return multi
       .split(",")
@@ -214,7 +215,7 @@ async function parseHttpMcpResponse(response: Response): Promise<JsonRpcResponse
   }
 }
 
-async function callMagpieHttpSingleModel(input: {
+export async function callMagpieHttpSingleModel(input: {
   url: string;
   token: string | null;
   arguments: Record<string, unknown>;
@@ -230,7 +231,7 @@ async function callMagpieHttpSingleModel(input: {
     const remaining = Math.max(1, input.deadline - Date.now());
     const id = `sb-${Date.now()}-${++rpcSeq}`;
     const response = await fetch(input.url, {
-      method: "POST",
+      method: "POST", redirect: "error",
       headers: {
         ...baseHeaders,
         "Content-Type": "application/json",
@@ -271,7 +272,7 @@ async function callMagpieHttpSingleModel(input: {
     if (typeof fileUrl === "string" && fileUrl.trim()) {
       const targetUrl = resolveMagpieFileUrl(fileUrl.trim(), input.url);
       const fileRes = await fetch(targetUrl, {
-        method: "GET",
+        method: "GET", redirect: "error",
         headers: baseHeaders,
         signal: AbortSignal.timeout(Math.max(1, input.deadline - Date.now())),
       });
@@ -290,7 +291,7 @@ async function callMagpieHttpSingleModel(input: {
     if (httpUrlMatch?.[0]) {
       const targetUrl = resolveMagpieFileUrl(httpUrlMatch[0], input.url);
       const fileRes = await fetch(targetUrl, {
-        method: "GET",
+        method: "GET", redirect: "error",
         headers: baseHeaders,
         signal: AbortSignal.timeout(Math.max(1, input.deadline - Date.now())),
       });
@@ -509,6 +510,8 @@ async function callMagpieStdioSingleModel(input: {
 export type MagpieRoute = "magpie" | "mengmaai" | "lupi";
 
 export function magpieRouteModel(provider: MagpieRoute) {
+  const configured = imageModel(provider);
+  if (configured) return configured;
   if (provider === "mengmaai") return "mengmaai/gpt-image-2.6-flare";
   if (provider === "lupi") return "image-mlgb7/image-2.6";
   return getMagpieImageModelLabel();

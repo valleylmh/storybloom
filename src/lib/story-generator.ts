@@ -1,3 +1,4 @@
+import { aiConfig, credential, textConfig } from "./ai/config";
 import { MIN_STORY_PAGE_COUNT, DEFAULT_STORY_PAGE_COUNT, MAX_STORY_PAGE_COUNT } from "./story-page-count";
 import { createDraftReader, readChatStory, type PublishDraft } from "@/lib/story-stream";
 import type { StoryInput, StoryPage, StoryTheme } from "@/types";
@@ -106,7 +107,7 @@ const MAX_STORY_TEXT_CONTRACT_ATTEMPTS = 2;
 const STORY_TEXT_REPAIR_TEMPERATURE = 0.2;
 const STORY_TEXT_REPAIR_TOP_P = 0.8;
 
-type StoryTextProvider = "cpa" | "agnes" | "bailian" | "mock";
+type StoryTextProvider = "compatible" | "cpa" | "agnes" | "bailian" | "mock";
 
 interface ChatCompletionResponse {
   choices?: Array<{
@@ -148,6 +149,7 @@ function getBailianTextApiKey() {
 }
 
 export function getStoryTextProvider(): StoryTextProvider {
+  if (textConfig()) return "compatible";
   const provider =
     process.env.STORY_TEXT_PROVIDER ||
     process.env.TEXT_MODEL_PROVIDER ||
@@ -162,7 +164,8 @@ export function getStoryTextProvider(): StoryTextProvider {
 export interface StoryTextEndpoint {
   baseUrl: string;
   apiKey: string;
-  provider: "cpa" | "agnes" | "bailian";
+  provider: Exclude<StoryTextProvider, "mock">;
+  model?: string;
 }
 
 /**
@@ -173,6 +176,10 @@ export interface StoryTextEndpoint {
  */
 export function getStoryTextEndpoint(): StoryTextEndpoint | null {
   const provider = getStoryTextProvider();
+  if (provider === "compatible") {
+    const cfg = textConfig()!;
+    return { provider, baseUrl: cfg.baseUrl.replace(/\/+$/, ""), apiKey: credential(cfg), model: cfg.model };
+  }
   if (provider === "mock") return null;
 
   if (provider === "agnes") {
@@ -209,6 +216,7 @@ export function getStoryTextEndpoint(): StoryTextEndpoint | null {
 
 export function getStoryTextModelLabel(provider: StoryTextProvider = getStoryTextProvider()) {
   if (provider === "mock") return "mock";
+  if (provider === "compatible") return textConfig()!.model;
   return (
     process.env.STORY_TEXT_MODEL?.trim() ||
     (provider === "agnes"
@@ -229,7 +237,9 @@ function getPositiveIntegerEnv(name: string, fallback: number) {
   return Number.isFinite(parsed) && parsed > 0 ? parsed : fallback;
 }
 
-function getStoryTextTimeoutMs(provider: "cpa" | "agnes" | "bailian") {
+function getStoryTextTimeoutMs(provider: Exclude<StoryTextProvider, "mock">) {
+  const configured = provider === "compatible" ? textConfig()?.timeoutMs : undefined;
+  if (configured) return configured;
   const providerFallback =
     provider === "cpa"
       ? getPositiveIntegerEnv("CPA_TEXT_TIMEOUT_MS", DEFAULT_STORY_TEXT_TIMEOUT_MS)
@@ -1630,6 +1640,20 @@ function getStoryTextMaxTokensForPageCount(pageCount: number) {
   return Math.min(16_384, Math.ceil((base * pageCount) / 8));
 }
 
+async function requestCompatibleStory(
+  system: string, user: string, sampling: {temperature:number;topP:number},
+  repair?: StoryTextRepairContext, stream?: StoryStream, pageCount = DEFAULT_STORY_PAGE_COUNT,
+) {
+  const endpoint = getStoryTextEndpoint();
+  if (endpoint?.provider !== "compatible" || !endpoint.model) throw new GenerationProviderError("configuration");
+  return requestChatCompletionStory({
+    provider: endpoint.provider, model: endpoint.model, apiKey: endpoint.apiKey,
+    endpoint: endpoint.baseUrl + "/chat/completions", system, user, ...sampling, repair, stream,
+    timeoutMs: getStoryTextTimeoutMs("compatible"), maxTokens: getStoryTextMaxTokensForPageCount(pageCount),
+    maxAttempts: getPositiveIntegerEnv("STORY_TEXT_MAX_ATTEMPTS", DEFAULT_STORY_TEXT_MAX_ATTEMPTS),
+  });
+}
+
 export async function requestCpaStory(
   system: string,
   user: string,
@@ -1672,7 +1696,7 @@ class AgnesRateLimit extends GenerationProviderError {
 }
 
 function magpieManuscriptEndpoint() {
-  const primary = process.env.STORY_TEXT_MAGPIE_PRIMARY_MODEL?.trim();
+  const primary = aiConfig().routing?.manuscriptModel ?? process.env.STORY_TEXT_MAGPIE_PRIMARY_MODEL?.trim();
   const model = primary || process.env.STORY_TEXT_MAGPIE_FALLBACK_MODEL?.trim();
   const url = process.env.MAGPIE_IMAGE_MCP_URL?.trim();
   const apiKey = process.env.MAGPIE_IMAGE_GATEWAY_KEY?.trim();
@@ -1693,8 +1717,8 @@ export async function requestEditorialText(input: {
   outline?: boolean;
 }) {
   const provider = getStoryTextProvider();
-  if (provider !== "agnes" && provider !== "bailian") {
-    throw new Error("故事模型尚未配置，请设置 STORY_TEXT_PROVIDER 为 bailian 或 agnes。");
+  if (provider === "mock" || provider === "cpa") {
+    throw new Error("故事模型尚未配置，请设置通用文字服务、百炼或 Agnes。");
   }
   const primary = provider === "agnes" && !input.model ? magpieManuscriptEndpoint() : null;
   const endpoint = getStoryTextEndpoint();
@@ -2053,6 +2077,8 @@ Write coverTitle first, then the pages in order. Return only valid JSON:
           ? await requestWithFallback()
           : textProvider === "bailian"
             ? await requestBailianStory(system, user, requestSampling, repair, stream, targetPageCount)
+          : textProvider === "compatible"
+            ? await requestCompatibleStory(system, user, requestSampling, repair, stream, targetPageCount)
           : textProvider === "cpa"
             ? await requestCpaStory(system, user, requestSampling, repair, stream, targetPageCount)
             : null;
@@ -2183,7 +2209,7 @@ export async function rewriteStoryPage(input: StoryInput, pages: StoryPage[], pa
     cast: input.familyCharacters?.map(({ name, relation, isProtagonist }) => ({ name, relation, isProtagonist })),
     manuscript: pages.map(({ page, zhText, enText }) => ({ page, zhText, enText })),
   });
-  const request = provider === "bailian" ? requestBailianStory : provider === "agnes" ? requestAgnesStory : requestCpaStory;
+  const request = provider === "compatible" ? requestCompatibleStory : provider === "bailian" ? requestBailianStory : provider === "agnes" ? requestAgnesStory : requestCpaStory;
   const raw = await request(system, user, { temperature: 0.72, topP: 0.9 });
   if (!raw) throw new GenerationProviderError("configuration");
   const result = extractJson(raw);

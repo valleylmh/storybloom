@@ -40,7 +40,7 @@ npx wrangler deploy --dry-run -c cloudflare/studio/production.jsonc \
 
 The packager requires a fresh dist directory, filters the sitemap, checks the
 published catalog and generates agent-index.generated.js for the Wrangler alias.
-The Book Finder uses LIBRARY_AGENT_PROVIDER=magpie and LIBRARY_AGENT_MODEL.
+The Book Finder defaults to the text endpoint. The optional Magpie adapter uses LIBRARY_AGENT_PROVIDER and LIBRARY_AGENT_MODEL.
 The chat endpoint uses the origin of MAGPIE_IMAGE_MCP_URL with the existing
 server-side gateway credential. Story generation uses STORY_TEXT_PROVIDER.
 
@@ -108,3 +108,12 @@ written only to R2 and marked in Redis. Unmarked records use Supabase until
 expiry. A failed R2 operation never retries against Supabase. To roll back
 writes, retain the R2-aware reader and binding until all marked assets expire.
 Never point public media delivery at this bucket.
+
+## Deployment configuration
+
+Set the public origins NEXT_PUBLIC_APP_URL and NEXT_PUBLIC_LIBRARY_ASSET_BASE_URL
+in repository Actions variables. See [AI settings](../../docs/ai-providers.md).
+The separate media Worker has no domain routes in Git. Before managing that
+Worker, copy its config to wrangler.local.jsonc in the same directory and set
+the zone and routes for /library/* and /library-audio/v1/* there. Deploy that
+Worker separately with the local file. Keep private files out of Git.

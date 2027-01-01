@@ -144,7 +144,7 @@ export async function POST(request: Request) {
 
   try {
     const response = await fetch(`${endpoint.baseUrl}/chat/completions`, {
-      method: "POST",
+      method: "POST", redirect: "error",
       signal: controller.signal,
       headers: {
         Authorization: `Bearer ${endpoint.apiKey}`,
@@ -155,7 +155,7 @@ export async function POST(request: Request) {
       body: JSON.stringify({
         model:
           process.env.STORY_ENTITY_MODEL?.trim() ||
-          process.env.STORY_TEXT_MODEL?.trim() ||
+          endpoint.model || process.env.STORY_TEXT_MODEL?.trim() ||
           "gemini-2.5-flash",
         temperature: 0.1,
         max_tokens: 350,

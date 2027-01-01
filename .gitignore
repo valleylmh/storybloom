@@ -130,3 +130,7 @@ miniprogram/book-audio-cache/
 
 # Local redemption-code plaintext and issuance records (never commit)
 .private/
+
+# Deployment-only assets and private provider settings
+/public/support/
+/cloudflare/library-media/wrangler.local.jsonc

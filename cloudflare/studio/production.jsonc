@@ -66,9 +66,6 @@
   },
   "keep_vars": true,
   "vars": {
-    "STORY_TEXT_MAGPIE_PRIMARY_MODEL": "codex/gpt-6-luna",
-    "LIBRARY_AGENT_PROVIDER": "magpie",
-    "LIBRARY_AGENT_MODEL": "auto/deepseek-v4.1-flash",
     "STUDIO_MODE": "production",
     "STORYBLOOM_WORKER_ASSETS": "1",
     "STORYBLOOM_PRIVATE_WEBP": "1",

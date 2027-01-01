@@ -1,3 +1,4 @@
+import { aiConfig, textConfig } from "@/lib/ai/config";
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import {
@@ -282,7 +283,8 @@ function extractJsonObject(raw: string): unknown {
 
 // Book Finder can use the project's Magpie gateway independently of story creation.
 function bookFinderEndpoint() {
-  if (process.env.LIBRARY_AGENT_PROVIDER !== "magpie") return getStoryTextEndpoint();
+  const configured = aiConfig().routing?.libraryProvider;
+  if ((configured ?? (textConfig() ? "text" : process.env.LIBRARY_AGENT_PROVIDER)) !== "magpie") return getStoryTextEndpoint();
   const url = process.env.MAGPIE_IMAGE_MCP_URL?.trim();
   const apiKey = process.env.MAGPIE_IMAGE_GATEWAY_KEY?.trim();
   if (!apiKey || !url || !URL.canParse(url)) return null;
@@ -357,7 +359,7 @@ async function tryLlmBookAgent(
   ];
 
   const model =
-    process.env.LIBRARY_AGENT_MODEL?.trim() ||
+    aiConfig().routing?.libraryModel || (endpoint.provider === "compatible" ? endpoint.model : process.env.LIBRARY_AGENT_MODEL?.trim()) ||
     (endpoint.provider === "magpie" ? "auto/deepseek-v4.1-flash" : getStoryTextModelLabel(endpoint.provider));
 
   const controller = new AbortController();

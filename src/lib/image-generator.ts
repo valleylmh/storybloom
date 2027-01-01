@@ -1,3 +1,4 @@
+import { credential, hasRegisteredImages, imageModel, imageOrder, registeredImage, withImageSlot, type RegisteredImage } from "./ai/config";
 import { recordIllustrationTime, slowIllustrationProvider } from "./illustration-latency";
 import { isDynamicPool } from "./illustration-dispatch";
 import { ImageResponseError, imageLogContext, readImageResponse, imageResponseError, ImageCircuitOpen, withImageCircuit } from "@/lib/image-circuit";
@@ -31,6 +32,7 @@ import {
   inspectIllustrationQuality,
 } from "@/lib/illustration-quality";
 import {
+  callMagpieHttpSingleModel,
   magpieRouteModel,
   type MagpieRoute,
   hasMagpieImageConfig,
@@ -116,7 +118,12 @@ type IllustrationOptions = {
   retry?: boolean;
 };
 
+function isRegistered(provider: string): provider is RegisteredImage {
+  return provider.startsWith("ai-") && Boolean(registeredImage(provider));
+}
+
 function getImageProviderModel(provider: ImageProvider) {
+  if (isRegistered(provider)) return registeredImage(provider)!.model;
   switch (provider) {
     case "dashscope":
       return process.env.DASHSCOPE_IMAGE_MODEL || DEFAULT_DASHSCOPE_IMAGE_MODEL;
@@ -145,7 +152,7 @@ const agnesImageQueues = new Map<number, Promise<unknown>>();
 const nextAgnesImageRequestAt = new Map<number, number>();
 let cpaImageQueue: Promise<unknown> = Promise.resolve();
 let nextCpaImageRequestAt = 0;
-type GptImageProvider = "cpa" | "openai" | "orbitix";
+type GptImageProvider = "cpa" | "openai" | "orbitix" | RegisteredImage;
 const gptImageQueues = new Map<GptImageProvider, Promise<unknown>>();
 const nextGptImageRequestAt = new Map<GptImageProvider, number>();
 const familyReferenceCache = new Map<
@@ -246,13 +253,14 @@ function getGptImageConfig(provider: "openai" | "orbitix") {
       /\/+$/, "",
     ),
     apiKey: process.env[`${prefix}_API_KEY`]?.trim() || null,
-    model: process.env[`${prefix}_IMAGE_MODEL`]?.trim() || DEFAULT_GPT_IMAGE_MODEL,
+    model: imageModel(provider) || process.env[`${prefix}_IMAGE_MODEL`]?.trim() || DEFAULT_GPT_IMAGE_MODEL,
     size: process.env[`${prefix}_IMAGE_SIZE`]?.trim() || "1024x1024",
   };
 }
 
 function isImageProvider(value: string): value is ImageProvider {
   return (
+    isRegistered(value) ||
     value === "dashscope" ||
     value === "agnes" ||
     value === "cpa" ||
@@ -265,6 +273,7 @@ function isImageProvider(value: string): value is ImageProvider {
 }
 
 function hasProviderKey(provider: ImageProvider) {
+  if (isRegistered(provider)) return Boolean(credential(registeredImage(provider)!));
   if (provider === "openai" || provider === "orbitix") {
     return Boolean(getGptImageConfig(provider).apiKey);
   }
@@ -314,6 +323,8 @@ function hasExplicitProviderWeights(configured: string) {
 }
 
 function getImageProviderOrderConfig() {
+  const order = imageOrder(false);
+  if (order !== undefined) return order;
   return (
     process.env.IMAGE_PROVIDER_ORDER ||
     process.env.IMAGE_PROVIDER ||
@@ -322,7 +333,7 @@ function getImageProviderOrderConfig() {
 }
 
 function getImageToImageProviderOrderConfig() {
-  return process.env.IMAGE_TO_IMAGE_PROVIDER_ORDER || "magpie,openai,orbitix,agnes";
+  return imageOrder(true) ?? (process.env.IMAGE_TO_IMAGE_PROVIDER_ORDER || "magpie,openai,orbitix,agnes");
 }
 
 function getImageProviderOrder() {
@@ -332,7 +343,7 @@ function getImageProviderOrder() {
     (provider) => provider !== "cpa" || isCpaGptImageModel(getCpaImageConfig().model),
   );
   const providers =
-    configuredProviders.length > 0
+    configuredProviders.length > 0 || imageOrder(false) !== undefined
       ? configuredProviders
       : parseImageProviderConfig(DEFAULT_IMAGE_PROVIDER_ORDER).map((item) => item.provider);
   const seen = new Set<ImageProvider>();
@@ -354,7 +365,7 @@ function getWeightedImageToImageProviders() {
     getImageToImageProviderOrderConfig()
   )) {
     if (
-      !["agnes", "cpa", "openai", "orbitix", "magpie", "mengmaai", "lupi"].includes(provider) ||
+      !(isRegistered(provider) ? registeredImage(provider)?.supportsReference : ["agnes", "cpa", "openai", "orbitix", "magpie", "mengmaai", "lupi"].includes(provider)) ||
       !hasProviderKey(provider)
     ) {
       continue;
@@ -419,6 +430,12 @@ function getProviderFallbackOrder(
   preferredProvider?: ImageProvider,
   fallbackProviders?: ImageProvider[]
 ) {
+  if (hasRegisteredImages()) {
+    const configured = getConfiguredImageProviders();
+    if (fallbackProviders?.length) return fallbackProviders.filter(id => configured.includes(id));
+    if (!preferredProvider || !configured.includes(preferredProvider)) return configured;
+    return [preferredProvider, ...configured.filter(id => id !== preferredProvider)];
+  }
   if (fallbackProviders?.length) {
     return uniqueAvailableProviders(fallbackProviders);
   }
@@ -1163,7 +1180,7 @@ async function requestImageHttp<T>(input: {
       // response does not tell us whether the relay already charged the job.
       // Let the circuit register the transport error before stopping replays.
       const kind = classifyGenerationError(error);
-      if (input.provider === "orbitix" && (kind === "timeout" || kind === "network" ||
+      if ((input.provider === "orbitix" || isRegistered(input.provider)) && (kind === "timeout" || kind === "network" ||
           (error instanceof ImageResponseError && [408, 504].includes(error.httpStatus)))) {
         throw new GenerationProviderError("pending_result", "Orbitix result not confirmed.");
       }
@@ -1406,18 +1423,20 @@ async function requestGptImage(input: {
     ? input.promptText
     : withOrderedReferences(input.promptText, input.references);
   const isEdit = input.references.length > 0;
-  const useJson = !isEdit || input.provider === "openai";
+  const entry = registeredImage(input.provider);
+  const useJson = !isEdit || input.provider === "openai" || entry?.editFormat === "json";
   const legacyResponseFormat = input.provider === "cpa";
 
   return requestImageHttp({
     provider: input.provider, model: input.model,
     maxAttempts: input.maxAttempts, retryDelay: input.retryDelay, timeoutMs: input.timeoutMs,
     retryTransport: !input.book,
-    inlineOnly: input.book,
-    throttle: task => withGptImageThrottle(input.provider, task),
+    inlineOnly: Boolean(entry) || input.book,
+    throttle: task => entry ? task() : withGptImageThrottle(input.provider, task),
     extract: extractCpaImage,
     send: () => fetch(`${input.baseUrl}/images/${isEdit ? "edits" : "generations"}`, {
       method: "POST",
+      redirect: "error",
       headers: {
         Authorization: `Bearer ${input.apiKey}`,
         ...(useJson ? { "Content-Type": "application/json" } : {}),
@@ -1470,7 +1489,40 @@ async function generateCompatibleIllustration(
 
   const promptText = buildStorybookVisualBiblePrompt(prompt, options);
   if (provider === "cpa") return requestCpaImage(promptText, referenceImages);
+  if (isRegistered(provider)) return requestRegistered(provider, promptText, referenceImages);
   return requestConfiguredGptImage(provider, promptText, referenceImages);
+}
+
+async function requestRegistered(
+  provider: RegisteredImage, prompt: string, references: ImageReference[],
+  book?: { size: string; deadline: number },
+) {
+  const entry = registeredImage(provider);
+  if (!entry || (references.length && !entry.supportsReference)) throw new GenerationProviderError("configuration");
+  return withImageSlot(entry, async () => {
+    const timeoutMs = Math.min(entry.timeoutMs ?? 150000, book ? book.deadline - Date.now() : Infinity);
+    if (timeoutMs <= 0) throw new GenerationProviderError("timeout");
+    const size = book?.size ?? entry.size ?? "1024x1024";
+    const apiKey = credential(entry);
+    if (entry.type === "mcp") {
+      try {
+        return await withImageCircuit(provider, entry.model, () => callMagpieHttpSingleModel({
+          url: entry.baseUrl, token: apiKey, deadline: Date.now() + timeoutMs,
+          arguments: { model: entry.model, n: 1, size,
+            prompt: book ? prompt : withOrderedReferences(prompt, references),
+            ...(references.length ? {reference_images: references.map(ref => ref.dataUri)} : {}),
+          },
+        }));
+      } catch (error) {
+        if (["timeout","network"].includes(classifyGenerationError(error))) throw new GenerationProviderError("pending_result");
+        throw error;
+      }
+    }
+    return requestGptImage({
+      provider, model: entry.model, baseUrl: entry.baseUrl.replace(/\/+$/, ""), apiKey, size,
+      references, promptText: prompt, book: Boolean(book), timeoutMs, maxAttempts: 1, retryDelay: 0,
+    });
+  });
 }
 
 async function requestConfiguredGptImage(
@@ -1599,7 +1651,7 @@ export async function generateCpaReferenceImage(input: {
 // Workbench pages use the normal provider order but must preserve full lettering,
 // requested dimensions and the exact order of all character/cover references.
 function isBookProvider(provider: ImageProvider) {
-  return provider === "openai" || provider === "orbitix" || provider === "agnes" ||
+  return isRegistered(provider) || provider === "openai" || provider === "orbitix" || provider === "agnes" ||
     provider === "magpie" || provider === "mengmaai" || provider === "lupi";
 }
 
@@ -1639,6 +1691,7 @@ export async function requestBookImage(
   const book = { size, deadline };
   for (const provider of providers) {
     try {
+      if (isRegistered(provider)) return await requestRegistered(provider, text, references, book);
       if (provider === "agnes") return await requestAgnesImage(text, references, undefined, book);
       if (provider === "orbitix" || provider === "openai") {
         return await requestConfiguredGptImage(provider, text, references, book);
@@ -1671,7 +1724,9 @@ async function requestConfiguredReferenceImage(
     const startedAt = Date.now();
     try {
       let image: string;
-      if (provider === "cpa") {
+      if (isRegistered(provider)) {
+        image = await requestRegistered(provider, prompt, references);
+      } else if (provider === "cpa") {
         image = await requestCpaImage(prompt, references);
       } else if (provider === "agnes") {
         image = await requestAgnesImage(prompt, references);
@@ -1866,6 +1921,7 @@ async function generateWithProvider(
       : 800;
   const wardrobe = formatPageWardrobe(options?.wardrobe, options?.familyCharacters, budget);
   const pagePrompt = wardrobe ? `${wardrobe}\nCURRENT PAGE SCENE: ${prompt}` : prompt;
+  if (isRegistered(provider)) return generateCompatibleIllustration(provider, pagePrompt, options);
   switch (provider) {
     case "dashscope":
       return generateDashScopeIllustration(pagePrompt, seed, options);

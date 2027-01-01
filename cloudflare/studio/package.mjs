@@ -38,7 +38,8 @@ const sitemap=fs.readFileSync(app+"/sitemap.xml.body","utf8").replace(/<url>[\s\
 fs.writeFileSync(out+"sitemap.xml",sitemap);
 fs.writeFileSync(out+"robots.txt",fs.readFileSync(app+"/robots.txt.body","utf8").replace(/^Sitemap: .*\/inspiration\/sitemap.xml.*$/gm,""));
 copy(".next/static","_next/static");
-for(const key of ["downloads","fonts","icons","social","gift-books","offline.html","sw.js","support","sample-books","characters"])copy("public/"+key,key);
+for(const key of ["downloads","fonts","icons","social","gift-books","offline.html","sw.js","sample-books","characters"])copy("public/"+key,key);
+if (fs.existsSync("public/support")) copy("public/support","support");
 packagePublicDownloads(out);
 const catalog=JSON.parse(fs.readFileSync(out+"api/library/catalog","utf8"));
 const books=[...pages].filter(p=>/^\/library\/(?!topics\/)[^/]+\/[^/]+$/.test(p));

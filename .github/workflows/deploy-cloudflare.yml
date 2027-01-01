@@ -36,7 +36,7 @@ jobs:
       - name: Verify routing, reader and generation without private media
         run: >
           pnpm exec vitest run --maxWorkers=2
-          tests/cloudflare-unified.test.ts tests/route-error.test.ts
+          tests/ai-providers.test.ts tests/cloudflare-unified.test.ts tests/route-error.test.ts
           tests/image-circuit.test.ts tests/mengmaai-verification.test.ts
           tests/illustration-client-concurrency.test.ts tests/illustration-route.test.ts
           tests/image-to-image-providers.test.ts tests/text-generation-executor.test.ts
@@ -54,8 +54,8 @@ jobs:
       STORYBLOOM_SUPPORT_QR_URL: ${{ vars.STORYBLOOM_SUPPORT_QR_URL }}
       STORYBLOOM_SUPPORT_LABEL: ${{ vars.STORYBLOOM_SUPPORT_LABEL }}
       NEXT_PUBLIC_STORY_IMAGE_CONCURRENCY: "4"
-      NEXT_PUBLIC_APP_URL: ${{ vars.NEXT_PUBLIC_APP_URL || 'https://storybloom.valleylmh.vip' }}
-      NEXT_PUBLIC_LIBRARY_ASSET_BASE_URL: ${{ vars.NEXT_PUBLIC_LIBRARY_ASSET_BASE_URL || 'https://assets.valleylmh.vip' }}
+      NEXT_PUBLIC_APP_URL: ${{ vars.NEXT_PUBLIC_APP_URL }}
+      NEXT_PUBLIC_LIBRARY_ASSET_BASE_URL: ${{ vars.NEXT_PUBLIC_LIBRARY_ASSET_BASE_URL }}
       NEXT_PUBLIC_TURNSTILE_SITE_KEY: ${{ vars.NEXT_PUBLIC_TURNSTILE_SITE_KEY }}
       NEXT_PUBLIC_SUPABASE_ANON_KEY: ${{ vars.NEXT_PUBLIC_SUPABASE_ANON_KEY }}
       NEXT_PUBLIC_SUPABASE_URL: ${{ vars.NEXT_PUBLIC_SUPABASE_URL }}
@@ -72,8 +72,16 @@ jobs:
         with:
           version: 11.17.0
       - run: pnpm install --frozen-lockfile
+      - name: Restore optional public support image
+        env:
+          SUPPORT_IMAGE_SHA256: ${{ vars.SUPPORT_IMAGE_SHA256 }}
+          SUPPORT_IMAGE_PART_1: ${{ secrets.SUPPORT_IMAGE_PART_1 }}
+          SUPPORT_IMAGE_PART_2: ${{ secrets.SUPPORT_IMAGE_PART_2 }}
+          SUPPORT_IMAGE_PART_3: ${{ secrets.SUPPORT_IMAGE_PART_3 }}
+        run: node scripts/restore-support-image.mjs
       - name: Build and verify the unified Worker
         run: |
+          : "${NEXT_PUBLIC_APP_URL:?}" "${NEXT_PUBLIC_LIBRARY_ASSET_BASE_URL:?}"
           : "${NEXT_PUBLIC_SUPABASE_URL:?}" "${NEXT_PUBLIC_SUPABASE_ANON_KEY:?}" "${NEXT_PUBLIC_TURNSTILE_SITE_KEY:?}"
           pnpm build
           node cloudflare/studio/package.mjs

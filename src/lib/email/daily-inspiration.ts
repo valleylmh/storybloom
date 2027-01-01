@@ -230,14 +230,14 @@ export async function generateDailyInspiration(
 
   try {
     const response = await fetch(endpoint.baseUrl + "/chat/completions", {
-      method: "POST",
+      method: "POST", redirect: "error",
       headers: {
         Authorization: "Bearer " + endpoint.apiKey,
         "Content-Type": "application/json",
       },
       body: JSON.stringify({
         model:
-          process.env.STORY_TEXT_MODEL?.trim() ||
+          endpoint.model || process.env.STORY_TEXT_MODEL?.trim() ||
           (endpoint.provider === "agnes"
             ? DEFAULT_AGNES_TEXT_MODEL
             : endpoint.provider === "bailian"
