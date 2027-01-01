@@ -17,6 +17,18 @@ const globalStyles = readFileSync(
 );
 
 describe("library series anchor navigation", () => {
+  it("anchors playback transitions below the library header on desktop and mobile", () => {
+    const reader = readFileSync(
+      fileURLToPath(new URL("../src/components/library/LibraryBookExperience.tsx", import.meta.url)),
+      "utf8",
+    );
+    expect(reader).toContain('id={READER_ANCHOR} className="library-bedtime-stage"');
+    expect(reader).toContain("navigatePlayback(snapshot.bookHref, preferReplace)");
+    expect(reader).toContain("navigatePlayback(target.href)");
+    expect(reader).toContain('const READER_ANCHOR = "library-reader"');
+    expect(globalStyles.match(/\.library-detail-page #library-reader\s*\{\s*scroll-margin-top:/g)).toHaveLength(2);
+  });
+
   it("links each series tab to its matching on-page section", () => {
     expect(catalogSource).toContain('aria-label={t("系列故事导航", "Story series navigation")}');
     expect(catalogSource).toContain(

@@ -7291,6 +7291,11 @@ img {
   outline-offset: 3px;
 }
 
+/* Keep the reading controls just below the fixed title when playback changes books. */
+.library-detail-page #library-reader {
+  scroll-margin-top: calc(64px + env(safe-area-inset-top, 0px));
+}
+
 .library-book-sticky-title {
   position: fixed;
   z-index: 40;
@@ -13616,6 +13621,10 @@ body:has(#story-cast-title, .studio-shell) .family-platform-nav { display:none; 
   .library-detail-page > * {
     margin-top: 0 !important;
     margin-bottom: 0 !important;
+  }
+
+  .library-detail-page #library-reader {
+    scroll-margin-top: calc(62px + env(safe-area-inset-top, 0px));
   }
 
   /* Native 52px sticky top navigation bar */

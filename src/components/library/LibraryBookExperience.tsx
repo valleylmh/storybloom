@@ -81,6 +81,8 @@ function mapSeriesPhaseToStatus(phase: SeriesPlayerPhase): PlaybackState["status
   }
 }
 
+const READER_ANCHOR = "library-reader";
+
 export default function LibraryBookExperience({
   title: originalTitle,
   englishTitle,
@@ -139,6 +141,13 @@ export default function LibraryBookExperience({
   autoStartOnMount?: boolean;
 }) {
   const router = useRouter();
+  const navigatePlayback = useCallback((href: string, replace = false) => {
+    const destination = contentType === "library"
+      ? `${href.split("#", 1)[0]}#${READER_ANCHOR}`
+      : href;
+    if (replace) router.replace(destination);
+    else router.push(destination);
+  }, [contentType, router]);
   const { locale, isEn, t } = useLocale();
   const title = isEn && englishTitle ? englishTitle : originalTitle;
   usePageTitle(contentType === "library" && isEn ? englishTitle : undefined);
@@ -381,11 +390,7 @@ export default function LibraryBookExperience({
           navigatedBookIdRef.current !== snapshot.bookId
         ) {
           navigatedBookIdRef.current = snapshot.bookId;
-          if (preferReplace) {
-            router.replace(snapshot.bookHref);
-          } else {
-            router.push(snapshot.bookHref);
-          }
+          navigatePlayback(snapshot.bookHref, preferReplace);
         }
         return;
       }
@@ -425,7 +430,7 @@ export default function LibraryBookExperience({
       document.removeEventListener("visibilitychange", handleVisibilityWake);
       window.removeEventListener("pageshow", handleVisibilityWake);
     };
-  }, [contentId, router]);
+  }, [contentId, navigatePlayback]);
 
   useEffect(() => {
     setSleepTimerState(sleepTimer.getState());
@@ -607,9 +612,9 @@ export default function LibraryBookExperience({
       }
       if (navigatedBookIdRef.current === target.id) return;
       navigatedBookIdRef.current = target.id;
-      router.push(target.href);
+      navigatePlayback(target.href);
     },
-    [router],
+    [navigatePlayback],
   );
 
   const handleBookFinished = useCallback((): boolean => {
@@ -770,9 +775,9 @@ export default function LibraryBookExperience({
       setPendingUpcoming(null);
       if (navigatedBookIdRef.current === target.id) return;
       navigatedBookIdRef.current = target.id;
-      router.push(target.href);
+      navigatePlayback(target.href);
     },
-    [contentId, navigateWithHandoff, playbackOrderMode, playbackStatus, playlist, router],
+    [contentId, navigatePlayback, navigateWithHandoff, playbackOrderMode, playbackStatus, playlist],
   );
 
   return (
@@ -800,7 +805,7 @@ export default function LibraryBookExperience({
           }}
         />
       ) : null}
-      <div className="library-bedtime-stage">
+      <div id={READER_ANCHOR} className="library-bedtime-stage">
         {bedtimeMode ? (
           <header className="library-bedtime-header">
             <div>
