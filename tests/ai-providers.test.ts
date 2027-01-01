@@ -147,3 +147,57 @@ it("rejects image redirects without forwarding the key or accepting a redirect b
   expect(fetcher).toHaveBeenCalledOnce();
   expect(fetcher.mock.calls[0][1].redirect).toBe("manual");
 });
+
+it("uses central image settings for multipart edits without changing provider IDs", async () => {
+  vi.stubEnv("ORBITIX_API_KEY", "fake-orbitix");
+  vi.stubEnv("ORBITIX_BASE_URL", "https://old.example.org");
+  vi.stubEnv("ORBITIX_IMAGE_MAX_ATTEMPTS", "1");
+  config({
+    routing: { images: "orbitix", references: "orbitix", imageModels: {orbitix:"old"} },
+    imageSettings: { orbitix: {
+      baseUrl, model:"art", size:"1024x768", timeoutMs:17000,
+      maxAttempts:2, retryDelayMs:0, requestDelayMs:0,
+    } },
+  });
+  const timeout = vi.spyOn(AbortSignal, "timeout");
+  try {
+    fetcher.mockResolvedValueOnce(Response.json({error:{message:"busy"}}, {status:429}))
+      .mockResolvedValueOnce(Response.json({data:[{b64_json:"YWJj"}]}));
+    expect(getImageToImageProviderForPage(1)).toBe("orbitix");
+    await generateReferenceImage({prompt:"scene",referenceImages:["data:image/png;base64,YWJj"]});
+    expect(fetcher).toHaveBeenCalledTimes(2);
+    expect(timeout).toHaveBeenCalledWith(17000);
+    const [url,init] = fetcher.mock.calls[1];
+    expect(url).toBe(baseUrl+"/images/edits");
+    expect(init.body.get("model")).toBe("art");
+    expect(init.body.get("size")).toBe("1024x768");
+    expect(init.headers.Authorization).toBe("Bearer fake-orbitix");
+  } finally { timeout.mockRestore(); }
+});
+
+it("shares a centrally configured gateway with the manuscript service", async () => {
+  vi.stubEnv("MAGPIE_IMAGE_GATEWAY_KEY","fake-gateway");
+  vi.stubEnv("MAGPIE_IMAGE_MCP_URL","");
+  vi.stubEnv("STORY_TEXT_PROVIDER","agnes");
+  config({
+    imageSettings:{magpie:{endpoint:"https://gateway.example/mcp",model:"draw",quality:"high"}},
+    routing:{manuscriptModel:"write",images:"magpie"},
+  });
+  expect(getProviderForPage(1)).toBe("magpie");
+  fetcher.mockResolvedValue(Response.json({choices:[{message:{content:"ok"}}]}));
+  await requestEditorialText({system:"s",user:"u",temperature:0.5,topP:1,pageCount:8});
+  expect(fetcher.mock.calls[0][0]).toBe("https://gateway.example/v1/chat/completions");
+});
+
+it.each([
+  {orbitix:{baseUrl:"https://host.example/v1?token=private"}},
+  {magpie:{endpoint:"https://user:pass@host.example/mcp"}},
+  {agnes:{apiKey:"inline"}},
+  {openai:{maxAttempts:0}},
+  {lupi:{timeoutMs:300001}},
+  {unknown:{}},
+])("rejects invalid built-in image options before dispatch", imageSettings => {
+  config({imageSettings});
+  expect(aiConfig).toThrow("Invalid AI provider configuration");
+  expect(fetcher).not.toHaveBeenCalled();
+});

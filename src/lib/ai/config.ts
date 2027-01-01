@@ -16,7 +16,37 @@ const endpoint = z.object({
   apiKeyEnv: z.string().regex(/^(?:[A-Z][A-Z0-9_]{0,80}_(?:API_KEY|GATEWAY_KEY)|(?:IMAGE|TTS|TEXT)_[A-Z0-9_]{1,72}_KEY)$/)
     .refine(k => !/^(NEXT_PUBLIC_|RESEND_|CLOUDFLARE_|SUPABASE_|R2_|KV_)/.test(k)),
 }).strict();
+const retryOptions = {
+  maxAttempts: z.number().int().min(1).max(10).optional(),
+  retryDelayMs: z.number().int().min(0).max(300000).optional(),
+};
+const requestDelayMs = z.number().int().min(0).max(300000).optional();
+const size = z.string().regex(/^(auto|[0-9]{2,4}[x*][0-9]{2,4})$/).optional();
+const common = { model: model.optional(), size, timeoutMs };
+const compatible = z.object({ ...common, baseUrl: url.optional(), requestDelayMs, ...retryOptions }).strict();
+const imageSettings = z.object({
+  concurrency: z.number().int().min(1).max(32).optional(),
+  downloadTimeoutMs: timeoutMs,
+  openai: compatible.optional(),
+  orbitix: compatible.optional(),
+  cpa: compatible.optional(),
+  agnes: z.object({ ...common, endpoint: url.optional(), requestDelayMs, ...retryOptions }).strict().optional(),
+  dashscope: z.object({
+    ...common, endpoint: url.optional(), requestDelayMs,
+    rateLimitRetryMs: requestDelayMs, negativePrompt: z.string().trim().min(1).optional(),
+  }).strict().optional(),
+  magpie: z.object({
+    ...common, endpoint: url.optional(),
+    resolution: z.enum(["1K","2K","4K","auto"]).optional(),
+    quality: z.enum(["low","medium","high","xhigh","max","auto"]).optional(),
+  }).strict().optional(),
+  // Both relay routes share Magpie credentials and transport.
+  mengmaai: z.object({ model: model.optional(), timeoutMs }).strict().optional(),
+  lupi: z.object({ model: model.optional(), timeoutMs }).strict().optional(),
+  customBook: z.object({ baseUrl: url.optional(), model: model.optional(), timeoutMs }).strict().optional(),
+}).strict();
 const image = endpoint.extend({
+  ...retryOptions,
   id: z.string().regex(/^[a-z][a-z0-9_-]{0,39}$/),
   type: z.enum(["openai-compatible","mcp"]),
   supportsReference: z.boolean().default(false),
@@ -30,6 +60,7 @@ const speech = endpoint.extend({
 });
 const order = z.string().max(1024).regex(/^[a-z][a-z0-9_-]*(?::(?:[1-9]|[12]\d|3[0-2]))?(?:,[a-z][a-z0-9_-]*(?::(?:[1-9]|[12]\d|3[0-2]))?)*$/);
 const schema = z.object({
+  imageSettings: imageSettings.optional(),
   imageProviders: z.array(image).min(1).max(16).optional(),
   text: endpoint.optional(),
   speech: speech.optional(),
@@ -49,6 +80,9 @@ const schema = z.object({
     }
   }
   const entries = config.imageProviders ?? [];
+  if (entries.some(e => e.type === "mcp" && (e.maxAttempts !== undefined || e.retryDelayMs !== undefined))) {
+    ctx.addIssue({code:"custom", message:"MCP uses job polling, not HTTP retries"});
+  }
   if (new Set(entries.map(e => e.id)).size !== entries.length ||
       (entries.length && (config.routing?.images || config.routing?.references)) ||
       (config.speech && config.routing?.speechProvider)) {
@@ -129,8 +163,17 @@ export function imageOrder(reference:boolean) {
   const routes = aiConfig().routing;
   return reference ? routes?.references : routes?.images;
 }
-export function imageModel(id:string) {
-  return aiConfig().routing?.imageModels?.[id];
+export function imageOptions() {
+  return aiConfig().imageSettings ?? {};
+}
+
+export function magpieEndpoint() {
+  return imageOptions().magpie?.endpoint ?? process.env.MAGPIE_IMAGE_MCP_URL?.trim();
+}
+
+type BuiltinImage = Exclude<keyof z.infer<typeof imageSettings>, "concurrency" | "downloadTimeoutMs" | "customBook">;
+export function imageModel(id: BuiltinImage) {
+  return imageOptions()[id]?.model ?? aiConfig().routing?.imageModels?.[id];
 }
 
 const active = new Map<string, { count:number; waiting:Array<() => void> }>();

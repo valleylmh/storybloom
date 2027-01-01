@@ -1,5 +1,5 @@
 import "server-only";
-import { imageModel } from "./ai/config";
+import { imageModel, imageOptions, magpieEndpoint } from "./ai/config";
 
 import { readImageResponse, imageResponseError, ImageResponseError, isVerificationResponse, withImageCircuit } from "@/lib/image-circuit";
 import { spawn } from "node:child_process";
@@ -69,7 +69,7 @@ function parseMagpieModels(): string[] {
 
 export function getMagpieMcpConfig() {
   const url =
-    process.env.MAGPIE_IMAGE_MCP_URL?.trim() ||
+    magpieEndpoint() ||
     process.env.MAGPIE_MCP_URL?.trim() ||
     null;
   const token =
@@ -85,9 +85,9 @@ export function getMagpieMcpConfig() {
     command,
     args,
     models: parseMagpieModels(),
-    size: process.env.MAGPIE_IMAGE_SIZE?.trim() || DEFAULT_MAGPIE_IMAGE_SIZE,
-    resolution: process.env.MAGPIE_IMAGE_RESOLUTION?.trim() || "1K",
-    quality: process.env.MAGPIE_IMAGE_QUALITY?.trim() || undefined,
+    size: imageOptions().magpie?.size || process.env.MAGPIE_IMAGE_SIZE?.trim() || DEFAULT_MAGPIE_IMAGE_SIZE,
+    resolution: imageOptions().magpie?.resolution || process.env.MAGPIE_IMAGE_RESOLUTION?.trim() || "1K",
+    quality: imageOptions().magpie?.quality || process.env.MAGPIE_IMAGE_QUALITY?.trim() || undefined,
   };
 }
 
@@ -528,7 +528,9 @@ export async function requestMagpieMcpImage(input: {
   if (!cfg.url && !cfg.command) {
     throw new GenerationProviderError("configuration");
   }
-  const timeoutMs = input.timeoutMs ?? DEFAULT_MAGPIE_TIMEOUT_MS;
+  const settings = imageOptions();
+  const timeoutMs = input.timeoutMs ?? settings[input.route ?? "magpie"]?.timeoutMs ??
+    settings.magpie?.timeoutMs ?? DEFAULT_MAGPIE_TIMEOUT_MS;
   const deadline = Date.now() + timeoutMs;
   const references = input.references ?? [];
 

@@ -1,4 +1,4 @@
-import { credential, hasRegisteredImages, imageModel, imageOrder, registeredImage, withImageSlot, type RegisteredImage } from "./ai/config";
+import { credential, hasRegisteredImages, imageModel, imageOptions, imageOrder, registeredImage, withImageSlot, type RegisteredImage } from "./ai/config";
 import { recordIllustrationTime, slowIllustrationProvider } from "./illustration-latency";
 import { isDynamicPool } from "./illustration-dispatch";
 import { ImageResponseError, imageLogContext, readImageResponse, imageResponseError, ImageCircuitOpen, withImageCircuit } from "@/lib/image-circuit";
@@ -45,8 +45,7 @@ const DASHSCOPE_ENDPOINT =
   "https://dashscope.aliyuncs.com/api/v1/services/aigc/multimodal-generation/generation";
 const DEFAULT_DASHSCOPE_IMAGE_MODEL = "qwen-image-2.0-pro";
 const DEFAULT_DASHSCOPE_IMAGE_SIZE = "512*512";
-const AGNES_IMAGE_ENDPOINT =
-  process.env.AGNES_IMAGE_ENDPOINT || "https://apihub.agnes-ai.com/v1/images/generations";
+const DEFAULT_AGNES_IMAGE_ENDPOINT = "https://apihub.agnes-ai.com/v1/images/generations";
 const DEFAULT_AGNES_IMAGE_MODEL = "agnes-image-2.1-flash";
 const DEFAULT_AGNES_IMAGE_SIZE = "1024x768";
 const DEFAULT_AGNES_IMAGE_REQUEST_DELAY_MS = 1_500;
@@ -126,11 +125,11 @@ function getImageProviderModel(provider: ImageProvider) {
   if (isRegistered(provider)) return registeredImage(provider)!.model;
   switch (provider) {
     case "dashscope":
-      return process.env.DASHSCOPE_IMAGE_MODEL || DEFAULT_DASHSCOPE_IMAGE_MODEL;
+      return imageModel("dashscope") || process.env.DASHSCOPE_IMAGE_MODEL || DEFAULT_DASHSCOPE_IMAGE_MODEL;
     case "agnes":
-      return process.env.AGNES_IMAGE_MODEL || DEFAULT_AGNES_IMAGE_MODEL;
+      return imageModel("agnes") || process.env.AGNES_IMAGE_MODEL || DEFAULT_AGNES_IMAGE_MODEL;
     case "cpa":
-      return process.env.CPA_IMAGE_MODEL || DEFAULT_CPA_IMAGE_MODEL;
+      return imageModel("cpa") || process.env.CPA_IMAGE_MODEL || DEFAULT_CPA_IMAGE_MODEL;
     case "openai":
     case "orbitix":
       return getGptImageConfig(provider).model;
@@ -234,11 +233,11 @@ function getAgnesKey(pageNumber?: number) {
 }
 
 function getCpaImageConfig() {
-  const configuredBaseUrl = process.env.CPA_BASE_URL?.trim();
+  const configuredBaseUrl = imageOptions().cpa?.baseUrl ?? process.env.CPA_BASE_URL?.trim();
   return {
     baseUrl: configuredBaseUrl ? configuredBaseUrl.replace(/\/+$/, "") : null,
     apiKey: process.env.CPA_API_KEY || null,
-    model: process.env.CPA_IMAGE_MODEL || DEFAULT_CPA_IMAGE_MODEL,
+    model: imageModel("cpa") || process.env.CPA_IMAGE_MODEL || DEFAULT_CPA_IMAGE_MODEL,
   };
 }
 
@@ -249,12 +248,12 @@ function getGptImageConfig(provider: "openai" | "orbitix") {
       ? "https://api.openai.com/v1"
       : "https://new.orbitix.site/v1";
   return {
-    baseUrl: (process.env[`${prefix}_BASE_URL`]?.trim() || defaultBaseUrl).replace(
+    baseUrl: (imageOptions()[provider]?.baseUrl || process.env[`${prefix}_BASE_URL`]?.trim() || defaultBaseUrl).replace(
       /\/+$/, "",
     ),
     apiKey: process.env[`${prefix}_API_KEY`]?.trim() || null,
     model: imageModel(provider) || process.env[`${prefix}_IMAGE_MODEL`]?.trim() || DEFAULT_GPT_IMAGE_MODEL,
-    size: process.env[`${prefix}_IMAGE_SIZE`]?.trim() || "1024x1024",
+    size: imageOptions()[provider]?.size || process.env[`${prefix}_IMAGE_SIZE`]?.trim() || "1024x1024",
   };
 }
 
@@ -821,6 +820,8 @@ function canUseDemoImages() {
 }
 
 function getImageConcurrency() {
+  const configured = imageOptions().concurrency;
+  if (configured !== undefined) return configured;
   const parsed = Number.parseInt(
     process.env.IMAGE_GENERATION_CONCURRENCY ?? process.env.DASHSCOPE_IMAGE_CONCURRENCY ?? "1",
     10
@@ -831,6 +832,12 @@ function getImageConcurrency() {
 function getPositiveIntegerEnv(name: string, fallback: number) {
   const parsed = Number.parseInt(process.env[name] ?? "", 10);
   return Number.isFinite(parsed) && parsed >= 0 ? parsed : fallback;
+}
+
+function magpieTimeout(route: MagpieRoute) {
+  const options = imageOptions();
+  return options[route]?.timeoutMs ?? options.magpie?.timeoutMs ??
+    getBoundedImageTimeoutMs("MAGPIE_IMAGE_TIMEOUT_MS", 180_000);
 }
 
 function getBoundedImageTimeoutMs(
@@ -889,7 +896,7 @@ async function runImageTask<T>(task: () => Promise<T>, markSent: () => void) {
 }
 
 async function withDashScopeImageThrottle<T>(task: () => Promise<T>): Promise<T> {
-  const requestDelay = getPositiveIntegerEnv(
+  const requestDelay = imageOptions().dashscope?.requestDelayMs ?? getPositiveIntegerEnv(
     "DASHSCOPE_IMAGE_REQUEST_DELAY_MS",
     DEFAULT_IMAGE_REQUEST_DELAY_MS
   );
@@ -911,7 +918,7 @@ async function withAgnesImageThrottle<T>(
   keyIndex: number,
   task: () => Promise<T>,
 ): Promise<T> {
-  const requestDelay = getPositiveIntegerEnv(
+  const requestDelay = imageOptions().agnes?.requestDelayMs ?? getPositiveIntegerEnv(
     "AGNES_IMAGE_REQUEST_DELAY_MS",
     DEFAULT_AGNES_IMAGE_REQUEST_DELAY_MS
   );
@@ -934,7 +941,7 @@ async function withAgnesImageThrottle<T>(
 }
 
 async function withCpaImageThrottle<T>(task: () => Promise<T>): Promise<T> {
-  const requestDelay = getPositiveIntegerEnv(
+  const requestDelay = imageOptions().cpa?.requestDelayMs ?? getPositiveIntegerEnv(
     "CPA_IMAGE_REQUEST_DELAY_MS",
     DEFAULT_CPA_IMAGE_REQUEST_DELAY_MS
   );
@@ -957,7 +964,8 @@ async function withGptImageThrottle<T>(
   task: () => Promise<T>,
 ): Promise<T> {
   if (provider === "cpa") return withCpaImageThrottle(task);
-  const requestDelay = getPositiveIntegerEnv(
+  const configured = provider === "orbitix" || provider === "openai" ? imageOptions()[provider] : undefined;
+  const requestDelay = configured?.requestDelayMs ?? getPositiveIntegerEnv(
     `${provider.toUpperCase()}_IMAGE_REQUEST_DELAY_MS`,
     DEFAULT_CPA_IMAGE_REQUEST_DELAY_MS,
   );
@@ -1051,7 +1059,7 @@ async function downloadImageAsDataUrl(imageUrl: string) {
 
   const response = await fetch(imageUrl, {
     signal: AbortSignal.timeout(
-      getBoundedImageTimeoutMs(
+      imageOptions().downloadTimeoutMs ?? getBoundedImageTimeoutMs(
         "IMAGE_DOWNLOAD_TIMEOUT_MS",
         DEFAULT_IMAGE_DOWNLOAD_TIMEOUT_MS,
       ),
@@ -1224,17 +1232,17 @@ async function generateDashScopeIllustration(
 
   return requestImageHttp({
     provider: "dashscope",
-    model: process.env.DASHSCOPE_IMAGE_MODEL || DEFAULT_DASHSCOPE_IMAGE_MODEL,
+    model: imageModel("dashscope") || process.env.DASHSCOPE_IMAGE_MODEL || DEFAULT_DASHSCOPE_IMAGE_MODEL,
     throttle: withDashScopeImageThrottle,
     extract: extractImageUrl,
-    send: () => fetch(DASHSCOPE_ENDPOINT, {
+    send: () => fetch(imageOptions().dashscope?.endpoint || DASHSCOPE_ENDPOINT, {
       method: "POST",
       headers: {
         "Content-Type": "application/json",
         Authorization: `Bearer ${dashscopeKey}`,
       },
       body: JSON.stringify({
-        model: process.env.DASHSCOPE_IMAGE_MODEL || DEFAULT_DASHSCOPE_IMAGE_MODEL,
+        model: imageModel("dashscope") || process.env.DASHSCOPE_IMAGE_MODEL || DEFAULT_DASHSCOPE_IMAGE_MODEL,
         input: {
           messages: [
             {
@@ -1246,17 +1254,17 @@ async function generateDashScopeIllustration(
         parameters: {
           n: 1,
           negative_prompt: [
-            process.env.DASHSCOPE_NEGATIVE_PROMPT || DEFAULT_NEGATIVE_PROMPT,
+            imageOptions().dashscope?.negativePrompt || process.env.DASHSCOPE_NEGATIVE_PROMPT || DEFAULT_NEGATIVE_PROMPT,
             STORY_SCENE_NEGATIVE_PROMPT,
           ].join(", "),
           prompt_extend: true,
           watermark: false,
-          size: process.env.DASHSCOPE_IMAGE_SIZE || DEFAULT_DASHSCOPE_IMAGE_SIZE,
+          size: imageOptions().dashscope?.size || process.env.DASHSCOPE_IMAGE_SIZE || DEFAULT_DASHSCOPE_IMAGE_SIZE,
           seed,
         },
       }),
       signal: AbortSignal.timeout(
-        getBoundedImageTimeoutMs("DASHSCOPE_IMAGE_TIMEOUT_MS"),
+        imageOptions().dashscope?.timeoutMs ?? getBoundedImageTimeoutMs("DASHSCOPE_IMAGE_TIMEOUT_MS"),
       ),
     }),
   });
@@ -1324,7 +1332,7 @@ async function generateMagpieIllustration(
     route,
     prompt: promptText,
     references: allReferences,
-    timeoutMs: getBoundedImageTimeoutMs("MAGPIE_IMAGE_TIMEOUT_MS", 180_000),
+    timeoutMs: magpieTimeout(route),
   });
 }
 
@@ -1520,7 +1528,8 @@ async function requestRegistered(
     }
     return requestGptImage({
       provider, model: entry.model, baseUrl: entry.baseUrl.replace(/\/+$/, ""), apiKey, size,
-      references, promptText: prompt, book: Boolean(book), timeoutMs, maxAttempts: 1, retryDelay: 0,
+      references, promptText: prompt, book: Boolean(book), timeoutMs,
+      maxAttempts: book ? 1 : entry.maxAttempts ?? 1, retryDelay: entry.retryDelayMs ?? 0,
     });
   });
 }
@@ -1544,15 +1553,15 @@ async function requestConfiguredGptImage(
     references: referenceImages.slice(0, MAX_CPA_REFERENCE_IMAGES),
     maxAttempts: book ? 1 : Math.max(
       1,
-      getPositiveIntegerEnv(`${prefix}_IMAGE_MAX_ATTEMPTS`, DEFAULT_CPA_IMAGE_MAX_ATTEMPTS),
+      imageOptions()[provider]?.maxAttempts ?? getPositiveIntegerEnv(`${prefix}_IMAGE_MAX_ATTEMPTS`, DEFAULT_CPA_IMAGE_MAX_ATTEMPTS),
     ),
-    retryDelay: getPositiveIntegerEnv(
+    retryDelay: imageOptions()[provider]?.retryDelayMs ?? getPositiveIntegerEnv(
       `${prefix}_IMAGE_RETRY_DELAY_MS`,
       DEFAULT_CPA_IMAGE_RETRY_DELAY_MS,
     ),
     timeoutMs: Math.min(
       book ? Math.max(1, book.deadline - Date.now()) : Infinity,
-      getBoundedImageTimeoutMs(`${prefix}_IMAGE_TIMEOUT_MS`, provider === "orbitix" ? 150_000 : DEFAULT_IMAGE_PROVIDER_TIMEOUT_MS),
+      imageOptions()[provider]?.timeoutMs ?? getBoundedImageTimeoutMs(`${prefix}_IMAGE_TIMEOUT_MS`, provider === "orbitix" ? 150_000 : DEFAULT_IMAGE_PROVIDER_TIMEOUT_MS),
     ),
   });
 }
@@ -1580,13 +1589,13 @@ async function requestCpaImage(
     );
   const maxAttempts = Math.max(
     1,
-    getPositiveIntegerEnv("CPA_IMAGE_MAX_ATTEMPTS", DEFAULT_CPA_IMAGE_MAX_ATTEMPTS)
+    imageOptions().cpa?.maxAttempts ?? getPositiveIntegerEnv("CPA_IMAGE_MAX_ATTEMPTS", DEFAULT_CPA_IMAGE_MAX_ATTEMPTS)
   );
-  const retryDelay = getPositiveIntegerEnv(
+  const retryDelay = imageOptions().cpa?.retryDelayMs ?? getPositiveIntegerEnv(
     "CPA_IMAGE_RETRY_DELAY_MS",
     DEFAULT_CPA_IMAGE_RETRY_DELAY_MS
   );
-  const timeoutMs = getBoundedImageTimeoutMs(
+  const timeoutMs = imageOptions().cpa?.timeoutMs ?? getBoundedImageTimeoutMs(
     "CPA_IMAGE_TIMEOUT_MS",
     DEFAULT_CPA_IMAGE_TIMEOUT_MS
   );
@@ -1596,7 +1605,7 @@ async function requestCpaImage(
       baseUrl,
       apiKey,
       model,
-      size: process.env.CPA_IMAGE_SIZE || "1024x1024",
+      size: imageOptions().cpa?.size || process.env.CPA_IMAGE_SIZE || "1024x1024",
       promptText,
       references: normalizedReferences,
       maxAttempts,
@@ -1698,7 +1707,7 @@ export async function requestBookImage(
       }
       return await requestMagpieMcpImage({
         route: provider, prompt: text, references, size,
-        timeoutMs: Math.min(deadline - Date.now(), getBoundedImageTimeoutMs("MAGPIE_IMAGE_TIMEOUT_MS", 180_000)),
+        timeoutMs: Math.min(deadline - Date.now(), magpieTimeout(provider)),
       });
     } catch (error) {
       // Never resend a possibly charged request or an untrusted image response.
@@ -1737,7 +1746,7 @@ async function requestConfiguredReferenceImage(
           route: provider,
           prompt: withOrderedReferences(prompt, references),
           references,
-          timeoutMs: getBoundedImageTimeoutMs("MAGPIE_IMAGE_TIMEOUT_MS", 180_000),
+          timeoutMs: magpieTimeout(provider),
         });
       } else continue;
       logGenerationEvent({
@@ -1865,34 +1874,34 @@ async function requestAgnesImage(
   if (!agnesKey) throw new GenerationProviderError("configuration");
   const maxAttempts = Math.max(
     1,
-    getPositiveIntegerEnv("AGNES_IMAGE_MAX_ATTEMPTS", DEFAULT_AGNES_IMAGE_MAX_ATTEMPTS)
+    imageOptions().agnes?.maxAttempts ?? getPositiveIntegerEnv("AGNES_IMAGE_MAX_ATTEMPTS", DEFAULT_AGNES_IMAGE_MAX_ATTEMPTS)
   );
-  const retryDelay = getPositiveIntegerEnv(
+  const retryDelay = imageOptions().agnes?.retryDelayMs ?? getPositiveIntegerEnv(
     "AGNES_IMAGE_RETRY_DELAY_MS",
     DEFAULT_AGNES_IMAGE_RETRY_DELAY_MS
   );
   const timeoutMs = Math.min(
     book ? Math.max(1, book.deadline - Date.now()) : Infinity,
-    getBoundedImageTimeoutMs("AGNES_IMAGE_TIMEOUT_MS"),
+    imageOptions().agnes?.timeoutMs ?? getBoundedImageTimeoutMs("AGNES_IMAGE_TIMEOUT_MS"),
   );
   return requestImageHttp({
-    provider: "agnes", model: process.env.AGNES_IMAGE_MODEL || DEFAULT_AGNES_IMAGE_MODEL,
+    provider: "agnes", model: imageModel("agnes") || process.env.AGNES_IMAGE_MODEL || DEFAULT_AGNES_IMAGE_MODEL,
     maxAttempts: book ? 1 : maxAttempts, retryDelay, inlineOnly: Boolean(book),
     timeoutMs,
     throttle: task => withAgnesImageThrottle(agnesKey.keyIndex, task),
     extract: extractAgnesImage,
-    send: () => fetch(AGNES_IMAGE_ENDPOINT, {
+    send: () => fetch(imageOptions().agnes?.endpoint || process.env.AGNES_IMAGE_ENDPOINT || DEFAULT_AGNES_IMAGE_ENDPOINT, {
       method: "POST",
       headers: {
         Authorization: `Bearer ${agnesKey.key}`,
         "Content-Type": "application/json",
       },
       body: JSON.stringify({
-        model: process.env.AGNES_IMAGE_MODEL || DEFAULT_AGNES_IMAGE_MODEL,
+        model: imageModel("agnes") || process.env.AGNES_IMAGE_MODEL || DEFAULT_AGNES_IMAGE_MODEL,
         prompt: !book && referenceImages.length > 0
           ? withOrderedReferences(promptText, referenceImages)
           : promptText,
-        size: book?.size || process.env.AGNES_IMAGE_SIZE || DEFAULT_AGNES_IMAGE_SIZE,
+        size: book?.size || imageOptions().agnes?.size || process.env.AGNES_IMAGE_SIZE || DEFAULT_AGNES_IMAGE_SIZE,
         ...(book ? { return_base64: true } : {}),
         ...(referenceImages.length > 0
           ? {
@@ -2223,7 +2232,7 @@ export async function generateAllIllustrations(
         } catch (error) {
           if (["circuit_open", "pending_result"].includes(classifyGenerationError(error))) break;
           if (isRateLimitError(error) && attempt < MAX_IMAGE_ATTEMPTS - 1) {
-            const retryDelay = getPositiveIntegerEnv(
+            const retryDelay = imageOptions().dashscope?.rateLimitRetryMs ?? getPositiveIntegerEnv(
               "DASHSCOPE_IMAGE_RATE_LIMIT_RETRY_MS",
               DEFAULT_RATE_LIMIT_RETRY_MS
             );

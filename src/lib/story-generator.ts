@@ -1,4 +1,4 @@
-import { aiConfig, credential, textConfig } from "./ai/config";
+import { aiConfig, magpieEndpoint, credential, textConfig } from "./ai/config";
 import { MIN_STORY_PAGE_COUNT, DEFAULT_STORY_PAGE_COUNT, MAX_STORY_PAGE_COUNT } from "./story-page-count";
 import { createDraftReader, readChatStory, type PublishDraft } from "@/lib/story-stream";
 import type { StoryInput, StoryPage, StoryTheme } from "@/types";
@@ -1698,7 +1698,7 @@ class AgnesRateLimit extends GenerationProviderError {
 function magpieManuscriptEndpoint() {
   const primary = aiConfig().routing?.manuscriptModel ?? process.env.STORY_TEXT_MAGPIE_PRIMARY_MODEL?.trim();
   const model = primary || process.env.STORY_TEXT_MAGPIE_FALLBACK_MODEL?.trim();
-  const url = process.env.MAGPIE_IMAGE_MCP_URL?.trim();
+  const url = magpieEndpoint();
   const apiKey = process.env.MAGPIE_IMAGE_GATEWAY_KEY?.trim();
   if (!model || !url || !apiKey || !URL.canParse(url)) return null;
   const gateway = new URL(url);

@@ -35,6 +35,33 @@
 - 旧部署可只将非敏感设置集中到 routing 对象。images 和 references 分别对应两种旧顺序，imageModels 按内置路由名覆盖模型，manuscriptModel、libraryProvider、libraryModel 和 speechProvider 分别对应原稿、绘本搜索与朗读。内置服务仍从各自的旧环境变量读取密钥。不要同时设置同一功能的内置路由和自定义列表。
 - 迁移时先保留旧设置，核对模型选择和样例请求，验证后再删除重复的普通变量。若需回滚，恢复旧变量并撤下 JSON。错误配置会报错，避免悄悄转发给其他服务。
 
+## 集中管理内置生图服务
+
+把下列字段合并到原有的 `AI_PROVIDERS_CONFIG`，保留已有文字、朗读和搜索设置。示例使用占位域名，密钥仍通过服务端 Secret 单独提供。内置路由与自定义 `imageProviders` 列表二选一。
+
+```json
+{
+  "routing": { "images": "openai,magpie", "references": "magpie:1,openai:1" },
+  "imageSettings": {
+    "concurrency": 2,
+    "downloadTimeoutMs": 30000,
+    "openai": {
+      "baseUrl": "https://images.example.org/v1", "model": "illustrator",
+      "size": "1024x1024", "timeoutMs": 120000, "maxAttempts": 2,
+      "retryDelayMs": 8000, "requestDelayMs": 1500
+    },
+    "magpie": { "endpoint": "https://gateway.example.org/mcp", "model": "artist", "resolution": "1K" }
+  }
+}
+```
+
+- 每个字段独立回退。优先使用 `imageSettings`，再读取旧配置和默认值。模型仍兼容 `routing.imageModels`。仅设置参数不会改变路由权重或选择新的提供商。
+- `openai`、`orbitix` 和旧版 `cpa` 使用 API 根地址 `baseUrl`。独立的 `customBook` 可按需配置 `baseUrl`、`model`、`timeoutMs`，需要独立密钥。未启用时工作台沿用通用路由。
+- `agnes` 使用完整的 `endpoint`，其余字段同上例 openai。`dashscope` 使用完整的 `endpoint`，支持模型、尺寸、超时、请求间隔、`rateLimitRetryMs`、`negativePrompt`。
+- `magpie` 支持完整网关地址、模型、尺寸、超时、`resolution` 和 `quality`。文稿和绘本搜索沿用该网关。`mengmaai` 和 `lupi` 共用网关，分别可设置模型和超时。MCP 任务继续轮询，避免重复提交。
+- 超时为 1000–300000 毫秒。`maxAttempts` 含首次请求，范围 1–10。自定义 OpenAI 兼容通道也可指定 `maxAttempts`、`retryDelayMs`，默认只尝试一次。工作台每个通道只发起一次请求。结果不确定时仍遵守防重复扣费规则。
+- 服务端并发与前端 `NEXT_PUBLIC_STORY_IMAGE_CONCURRENCY` 分开配置。Next.js 按整个环境变量覆盖 JSON，开发环境使用不同网关时需提供完整配置。先部署兼容代码，再迁移变量。回退旧版本前先还原旧变量和旧 JSON。
+
 ## 部署与公开素材
 
 GitHub Actions 需要设置 NEXT_PUBLIC_APP_URL 和 NEXT_PUBLIC_LIBRARY_ASSET_BASE_URL。个人收款图片不保存在代码库。可设置 STORYBLOOM_SUPPORT_QR_URL 为外部 HTTPS 图片，或设为 /support/ 下的 PNG 路径。后者需将图片的 Base64 按顺序拆为最多三段存入 SUPPORT_IMAGE_PART_1 至 SUPPORT_IMAGE_PART_3 的 Actions Secrets，原文件 SHA-256 十六进制写入 SUPPORT_IMAGE_SHA256 变量。发布时校验并还原，图片会在网站上公开。未启用时留空。

@@ -1,4 +1,4 @@
-import { aiConfig, textConfig } from "@/lib/ai/config";
+import { aiConfig, magpieEndpoint, textConfig } from "@/lib/ai/config";
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import {
@@ -285,7 +285,7 @@ function extractJsonObject(raw: string): unknown {
 function bookFinderEndpoint() {
   const configured = aiConfig().routing?.libraryProvider;
   if ((configured ?? (textConfig() ? "text" : process.env.LIBRARY_AGENT_PROVIDER)) !== "magpie") return getStoryTextEndpoint();
-  const url = process.env.MAGPIE_IMAGE_MCP_URL?.trim();
+  const url = magpieEndpoint();
   const apiKey = process.env.MAGPIE_IMAGE_GATEWAY_KEY?.trim();
   if (!apiKey || !url || !URL.canParse(url)) return null;
   const gateway = new URL(url);

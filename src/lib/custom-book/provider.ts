@@ -1,5 +1,6 @@
 import { BOOK_LAYOUTS } from "./layout";
 import "server-only";
+import { imageOptions } from "@/lib/ai/config";
 import sharp from "sharp";
 import { requestEditorialText } from "@/lib/story-generator";
 import { type ServerDraft, type ServerAsset, type ImageUnit } from "./schema";
@@ -8,10 +9,10 @@ import { z } from "zod";
 
 function dedicatedImageConfig() {
   const apiKey = process.env.CUSTOM_BOOK_IMAGE_API_KEY?.trim();
-  const url = process.env.CUSTOM_BOOK_IMAGE_BASE_URL?.trim();
+  const url = imageOptions().customBook?.baseUrl ?? process.env.CUSTOM_BOOK_IMAGE_BASE_URL?.trim();
   if (!apiKey && !url) return null;
   if (!apiKey) throw new Error("图片专用服务缺少密钥。");
-  const model = process.env.CUSTOM_BOOK_IMAGE_MODEL?.trim() || "gpt-image-2";
+  const model = imageOptions().customBook?.model || process.env.CUSTOM_BOOK_IMAGE_MODEL?.trim() || "gpt-image-2";
   if (!/^gpt-image(?:-|$)/.test(model)) throw new Error("图片专用模型配置无效。");
   return { apiKey, baseUrl: (url || "https://api.openai.com/v1").replace(/\/+$/, ""), model };
 }
@@ -132,7 +133,7 @@ export async function requestCustomImage(
   }
   const response = await fetch(
     `${config.baseUrl}/images/${references.length ? "edits" : "generations"}`,
-    { method: "POST", headers, body, signal: AbortSignal.timeout(220_000) },
+    { method: "POST", headers, body, signal: AbortSignal.timeout(imageOptions().customBook?.timeoutMs ?? 220_000) },
   );
   if (!response.ok)
     throw new Error(
