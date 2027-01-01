@@ -1,0 +1,57 @@
+.picker {
+  container-type: inline-size;
+  display: grid;
+  gap: 8px;
+  color: var(--muted);
+  font-size: 0.78rem;
+}
+
+.label {
+  font-weight: 700;
+}
+
+.options {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 7px;
+}
+
+.option {
+  min-height: 40px;
+  padding: 6px 2px;
+  border-radius: 999px;
+  border: 1px solid rgba(102, 73, 54, 0.18);
+  background: #fff;
+  color: #4a3d33;
+  font: inherit;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  cursor: pointer;
+}
+
+.option[aria-pressed="true"] {
+  background: #fff0e2;
+  color: #a53f1e;
+  border-color: #dc784e;
+  font-weight: 800;
+}
+
+.option:focus-visible {
+  outline: 2px solid var(--accent-dark);
+  outline-offset: 2px;
+}
+
+.badge {
+  flex: none;
+  font-size: 11px;
+  font-weight: 800;
+  line-height: 1;
+  color: var(--accent-dark);
+  white-space: nowrap;
+}
+
+@container (min-width: 465px) {
+  .options {
+    grid-template-columns: repeat(7, minmax(0, 1fr));
+  }
+}

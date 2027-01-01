@@ -1,3 +1,4 @@
+import { getPlaybackSpeed } from "./playback-speed";
 import {
   pickBrowserVoice,
   type BrowserNarrationMode,
@@ -224,7 +225,7 @@ export function speakAnnouncementInForeground(
     window.speechSynthesis.cancel();
     const utterance = new SpeechSynthesisUtterance(text);
     utterance.lang = lang;
-    utterance.rate = lang === "zh-CN" ? 0.9 : 0.94;
+    utterance.rate = (lang === "zh-CN" ? 0.9 : 0.94) * getPlaybackSpeed();
     utterance.pitch = 1;
     utterance.voice = pickBrowserVoice(window.speechSynthesis.getVoices(), lang);
     let active = true;
@@ -240,7 +241,7 @@ export function speakAnnouncementInForeground(
       active = false;
       try { window.speechSynthesis.cancel(); } catch { /* best effort */ }
       onFinished();
-    }, Math.max(20_000, text.length * 600));
+    }, Math.max(20_000, text.length * 600) / Math.min(1, getPlaybackSpeed()));
     utterance.onend = finish;
     utterance.onerror = finish;
     try {

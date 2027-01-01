@@ -2000,7 +2000,7 @@ export class SeriesAudioPlayer {
     if (this.deps.announcementWatchdogMs > 0) {
       this.announcementWatchdog = setTimeout(() => {
         finishToUpcoming(false);
-      }, this.deps.announcementWatchdogMs);
+      }, this.deps.announcementWatchdogMs / Math.min(1, audio.playbackRate || 1));
     }
 
     audio.src = announcementUrl;
@@ -2111,7 +2111,7 @@ export class SeriesAudioPlayer {
     if (this.deps.announcementWatchdogMs > 0) {
       this.announcementWatchdog = setTimeout(() => {
         finish(false);
-      }, this.deps.announcementWatchdogMs);
+      }, this.deps.announcementWatchdogMs / Math.min(1, audio.playbackRate || 1));
     }
 
     audio.src = input.announcementUrl;

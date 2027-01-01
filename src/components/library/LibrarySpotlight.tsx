@@ -22,6 +22,7 @@ import {
 } from "@phosphor-icons/react";
 import { useLocale } from "@/components/i18n/LocaleProvider";
 import { pickBrowserVoice } from "@/lib/browser-narration";
+import { applyPlaybackSpeed, getPlaybackSpeed, subscribePlaybackSpeed } from "@/lib/reader/playback-speed";
 import { seriesAudioPlayer } from "@/lib/reader/series-audio-player";
 import styles from "./LibraryHome.module.css";
 
@@ -82,6 +83,7 @@ function Sample({
 
   useEffect(() => {
     const element = player.current!;
+    const unsubscribeSpeed = subscribePlaybackSpeed(() => applyPlaybackSpeed(element));
     const unsubscribe = seriesAudioPlayer.subscribe((next) => {
       if (next.phase === "playing" || next.phase === "announcing") {
         element.pause();
@@ -90,6 +92,7 @@ function Sample({
     });
     return () => {
       unsubscribe();
+      unsubscribeSpeed();
       stopSpeech();
       element.pause();
     };
@@ -112,7 +115,7 @@ function Sample({
       const sample = new SpeechSynthesisUtterance(audio.text);
       sample.lang = "en-US";
       sample.voice = pickBrowserVoice(window.speechSynthesis.getVoices(), "en-US");
-      sample.rate = 0.92;
+      sample.rate = 0.92 * getPlaybackSpeed();
       speech.current = sample;
       setState("loading");
       sample.onstart = () => { if (speech.current === sample) setState("playing"); };
@@ -124,6 +127,7 @@ function Sample({
       window.speechSynthesis.speak(sample);
       return;
     }
+    applyPlaybackSpeed(element);
     if (state === "error") element.load();
     setState("loading");
     void element.play().catch((error) => {

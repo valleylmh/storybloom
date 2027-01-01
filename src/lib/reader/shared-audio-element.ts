@@ -1,4 +1,17 @@
+import { applyPlaybackSpeed, subscribePlaybackSpeed } from "./playback-speed";
+
 let sharedAudioElement: HTMLAudioElement | null = null;
+
+subscribePlaybackSpeed(() => {
+  if (!sharedAudioElement) return;
+  applyPlaybackSpeed(sharedAudioElement);
+});
+
+function bindSharedAudio(audio: HTMLAudioElement) {
+  sharedAudioElement = audio;
+  applyPlaybackSpeed(audio);
+  return audio;
+}
 
 /**
  * Returns one persistent <audio> element kept mounted across Next.js route
@@ -14,8 +27,7 @@ export function getSharedAudioElement(): HTMLAudioElement | null {
     'audio[data-storybloom-shared-audio="true"]',
   );
   if (existing) {
-    sharedAudioElement = existing;
-    return existing;
+    return bindSharedAudio(existing);
   }
   const audio = document.createElement("audio");
   audio.preload = "auto";
@@ -24,8 +36,7 @@ export function getSharedAudioElement(): HTMLAudioElement | null {
   audio.setAttribute("webkit-playsinline", "");
   audio.dataset.storybloomSharedAudio = "true";
   document.body.appendChild(audio);
-  sharedAudioElement = audio;
-  return audio;
+  return bindSharedAudio(audio);
 }
 
 export function clearAudioElementHandlers(audio: HTMLAudioElement) {
@@ -124,7 +135,7 @@ export function updateMediaSessionPosition(duration: number, position: number) {
     navigator.mediaSession.setPositionState({
       duration,
       position: clamped,
-      playbackRate: 1,
+      playbackRate: sharedAudioElement?.playbackRate ?? 1,
     });
   } catch {
     // Some WebViews throw if position state is updated before audio metadata stabilizes.

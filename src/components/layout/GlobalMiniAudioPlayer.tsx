@@ -8,7 +8,6 @@ import {
   BookOpenText,
   CaretDown,
   Check,
-  DotsThree,
   ListBullets,
   Pause,
   Play,
@@ -37,6 +36,7 @@ import {
   type SleepTimerPresetId,
   type SleepTimerState,
 } from "@/lib/reader/sleep-timer";
+import { PlaybackSettingsIcon, PlaybackSpeedPicker } from "@/components/library/PlaybackSpeed";
 import { useLocale } from "@/components/i18n/LocaleProvider";
 import {
   formatLocalizedSleepTimerCompact,
@@ -442,6 +442,7 @@ export default function GlobalMiniAudioPlayer() {
               </div>
             </header>
             <div className={styles.sleepTimerSheetBody}>
+              <PlaybackSpeedPicker />
               {hasPlaylist ? (
                 <div className={styles.moreSection}>
                   <span className={styles.moreSectionLabel}>
@@ -918,7 +919,7 @@ export default function GlobalMiniAudioPlayer() {
                   setSleepTimerOpen((open) => !open);
                 }}
               >
-                <DotsThree size={18} weight="bold" aria-hidden="true" />
+                <PlaybackSettingsIcon />
                 {sleepTimerActive ? (
                   <span className={styles.moreDot} aria-hidden="true" />
                 ) : null}

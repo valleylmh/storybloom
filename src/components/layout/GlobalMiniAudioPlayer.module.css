@@ -274,6 +274,8 @@
 }
 
 .sleepTimerSheetBody {
+  overflow-y: auto;
+  overscroll-behavior: contain;
   display: grid;
   gap: 14px;
   padding: 14px 16px 16px;

@@ -1,5 +1,7 @@
 "use client";
 
+import { PlaybackSettingsIcon, PlaybackSpeedPicker } from "@/components/library/PlaybackSpeed";
+import { getPlaybackSpeed } from "@/lib/reader/playback-speed";
 import { useLocale } from "@/components/i18n/LocaleProvider";
 
 import { useCallback, useEffect, useId, useMemo, useReducer, useRef, useState, type ReactNode } from "react";
@@ -9,7 +11,6 @@ import {
   BookOpenText,
   CaretDown,
   Check,
-  DotsThree,
   DownloadSimple,
   MoonStars,
   Pause,
@@ -426,7 +427,7 @@ export default function LibraryNarrationToolbar({
 
       const utterance = new SpeechSynthesisUtterance(segment.text);
       utterance.lang = segment.lang;
-      utterance.rate = segment.lang === "zh-CN" ? 0.88 : 0.92;
+      utterance.rate = (segment.lang === "zh-CN" ? 0.88 : 0.92) * getPlaybackSpeed();
       utterance.pitch = 1;
       utterance.voice = pickBrowserVoice(
         window.speechSynthesis.getVoices(),
@@ -1833,7 +1834,7 @@ export default function LibraryNarrationToolbar({
                 aria-expanded={settingsOpen}
                 onClick={() => setSettingsOpen(true)}
               >
-                <DotsThree aria-hidden="true" weight="bold" />
+                <PlaybackSettingsIcon />
                 {sleepTimerActive ? (
                   <span className="library-reader-more-dot" aria-hidden="true" />
                 ) : null}
@@ -2036,6 +2037,8 @@ export default function LibraryNarrationToolbar({
                         </div>
                       </section>
                     ) : null}
+
+                    <PlaybackSpeedPicker browserVoice={state.source === "browser"} />
 
                     {playlist.length > 0 ? (
                       <section className="library-reader-settings-section">
@@ -2371,6 +2374,7 @@ export default function LibraryNarrationToolbar({
             </div>
           </div>
         ) : null}
+        <PlaybackSpeedPicker browserVoice={state.source === "browser"} />
         <label className="library-auto-advance-toggle">
           <input
             type="checkbox"
