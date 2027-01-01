@@ -1,3 +1,8 @@
+import batchBook49 from "../../../content-drafts/haoqi/ma-yi-wei-shen-me-yao-pai-dui-zou.json";
+import batchBook50 from "../../../content-drafts/haoqi/shui-li-de-kuai-zi-wei-shen-me-wan-le.json";
+import batchBook51 from "../../../content-drafts/haoqi/yu-mi-wei-shen-me-hui-bian-cheng-bao-mi-hua.json";
+import batchBook52 from "../../../content-drafts/haoqi/zuo-zai-che-li-wei-shen-me-shu-zai-wang-hou-pao.json";
+import batchBook53 from "../../../content-drafts/haoqi/la-lian-wei-shen-me-yi-la-jiu-he-qi-lai-le.json";
 import batchBook31 from "../../../content-drafts/haoqi/yue-liang-wei-shen-me-you-shi-yuan-you-shi-wan.json";
 import batchBook32 from "../../../content-drafts/haoqi/wei-shen-me-you-chun-xia-qiu-dong.json";
 import batchBook33 from "../../../content-drafts/haoqi/zhong-zi-wei-shen-me-neng-zhang-cheng-da-shu.json";
@@ -101,6 +106,11 @@ const NEW_HAOQI_DRAFTS: GeneratedHaoqiDraft[] = [
   batchBook46,
   batchBook47,
   batchBook48,
+  batchBook49,
+  batchBook50,
+  batchBook51,
+  batchBook52,
+  batchBook53,
 
   haiLangDraft,
   chaoXiDraft,

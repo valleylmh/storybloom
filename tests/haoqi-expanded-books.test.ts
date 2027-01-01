@@ -3,13 +3,15 @@ import { readFileSync, statSync } from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
 import { getBook } from "@/lib/library";
-import plan from "../content-drafts/haoqi/batch-31-48/plan.json";
+import nextPlan from "../content-drafts/haoqi/batch-49-53/plan.json";
+import previousPlan from "../content-drafts/haoqi/batch-31-48/plan.json";
 import audio from "../content-drafts/haoqi/local-audio.json";
 import { validBookAudio } from "../miniprogram/src/core/book-audio";
 import type { BookAudio } from "../miniprogram/src/core/types";
 
-describe("approved curiosity books 31–48", () => {
-  it("delivers 344 consecutive bilingual illustrated pages with matching prepared narration", () => {
+describe("approved curiosity books 31–53", () => {
+  it("delivers 404 consecutive bilingual illustrated pages with matching prepared narration", () => {
+    const plan = [...previousPlan, ...nextPlan];
     let pages = 0;
     for (const [index, [id, title, count]] of plan.entries()) {
       const book = getBook("haoqi", String(id));
@@ -35,6 +37,6 @@ describe("approved curiosity books 31–48", () => {
       expect(validBookAudio({ ...narration, url: `https://local.invalid${narration.url}` }, book.pages.length)).toBe(true);
       expect(statSync(path.resolve(`public${narration.url}`)).size).toBeGreaterThan(1000);
     }
-    expect(pages).toBe(344);
+    expect(pages).toBe(404);
   });
 });

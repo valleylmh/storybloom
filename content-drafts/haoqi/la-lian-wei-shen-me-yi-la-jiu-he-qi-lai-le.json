@@ -1,0 +1,96 @@
+{
+  "book": {
+    "id": "la-lian-wei-shen-me-yi-la-jiu-he-qi-lai-le",
+    "seriesId": "haoqi",
+    "title": "拉链为什么一拉就合起来了",
+    "subtitle": "小小牙齿手拉手",
+    "question": "拉链为什么一拉就合起来了？",
+    "moral": {
+      "zh": "拉链头的通道引导两排链牙交错咬合，反向移动时中间的隔板将链牙分开。",
+      "en": "A zipper slider guides two rows of teeth into an interlocking chain. In reverse, its divider separates them."
+    },
+    "pages": [
+      {
+        "page": 1,
+        "zhText": "早晨，风从敞开的外套里钻进来。小树低头找到拉链，把一边的小插头插进另一边的小盒子里。",
+        "enText": "A morning breeze crept into Xiao Shu’s open jacket. He slipped the pin on one side of the zipper into the little box on the other.",
+        "illustrationPrompt": "Xiao Shu wearing open teal zip jacket over yellow hoodie looking down at jacket, morning entryway. No text in image."
+      },
+      {
+        "page": 2,
+        "zhText": "一只手扶住底下，另一只手捏住拉片。滋——拉链头往上一走，身后的缝就合上了。",
+        "enText": "He held the bottom steady and pulled the tab with his other hand. Zzzip! The slider went up, closing the gap behind it.",
+        "illustrationPrompt": "Closeup child's fingers pulling silver zipper tab upward on teal jacket, closed below slider open above. No text in image."
+      },
+      {
+        "page": 3,
+        "zhText": "往下一拉，外套又敞开了。“没有抹胶水，也没有打绳结。刚才是谁把两边拉住的？”",
+        "enText": "He pulled down, and the jacket opened again. “No glue, no knots. What was holding the sides together?”",
+        "illustrationPrompt": "Boy smiling opening his teal zip jacket, yellow hoodie visible inside. No text in image."
+      },
+      {
+        "page": 4,
+        "zhText": "小树把外套铺平，拿来放大镜。“呀，两边都长了牙！”妈妈说：“它们还真有个名字，叫链牙。”",
+        "enText": "Xiao Shu laid the jacket flat and got a magnifier. “Look, teeth on both sides!” “That’s just what they’re called,” said Mama. “Zipper teeth.”",
+        "illustrationPrompt": "Boy with magnifier examining open chunky molded plastic teal zipper on flat jacket. No text in image."
+      },
+      {
+        "page": 5,
+        "zhText": "左边一排，右边一排。小树用指尖轻轻划过去，一凸，一凹，一凸，一凹，像两把小梳子。",
+        "enText": "One row on the left, one on the right. He ran a finger along the bumps and gaps. They felt like two little combs.",
+        "illustrationPrompt": "Macro two separate tapes of chunky teal plastic zipper teeth neatly staggered facing each other on cream table. No text in image."
+      },
+      {
+        "page": 6,
+        "zhText": "仔细看，这件外套的塑料链牙，头宽宽的，脖子细细的。宽脑袋正好能卡进对面两颗牙之间的空当里。",
+        "enText": "Each plastic tooth on this jacket had a wide head and a narrow neck. The head fit snugly into the gap between two teeth opposite it.",
+        "illustrationPrompt": "Extreme macro two matching molded plastic zipper teeth rounded heads and narrow necks on teal cloth. No text in image."
+      },
+      {
+        "page": 7,
+        "zhText": "“谁来给这么多小牙排队呢？”原来，拉链头里藏着一条岔开的通道，上面两个口，下面一个口。",
+        "enText": "“Who lines up all those teeth?” Inside the slider was a forked passage, with two openings at the top and one at the bottom.",
+        "illustrationPrompt": "Educational cutaway silver zipper slider broad top with central triangular wedge, two tracks of teal zipper teeth entering from above merging into one interlocked chain below. No text in image."
+      },
+      {
+        "page": 8,
+        "zhText": "拉链头向上走，两排链牙就从两个口进去。通道越走越窄，把它们往中间挤。左一颗，右一颗，轮流站好。",
+        "enText": "As the slider went up, the two rows entered separate openings. The passage narrowed, nudging them together. Left, right, left, right.",
+        "illustrationPrompt": "Macro teal jacket zipper being zipped, slider at center two open tapes above one closed chain below. No text in image."
+      },
+      {
+        "page": 9,
+        "zhText": "从下面出来时，两排链牙已经扣在一起。小树轻轻向两边拉布料，宽脑袋互相卡住，谁也没松手。",
+        "enText": "Out they came below, locked together. Xiao Shu tugged gently on the fabric. The wide heads caught against each other and held tight.",
+        "illustrationPrompt": "Extreme macro interlocked row of teal molded zipper teeth linking left and right fabric tapes. No text in image."
+      },
+      {
+        "page": 10,
+        "zhText": "拉链头往下走，中间的小隔板就钻进两排牙之间，把它们分别引向两边。滋——风又钻进来啦！",
+        "enText": "On the way down, a little divider slipped between the rows and guided them apart. Zzzip! In came the breeze again.",
+        "illustrationPrompt": "Closeup unzipping a teal jacket triangular divider separating two upper tapes with teeth joined below slider. No text in image."
+      },
+      {
+        "page": 11,
+        "zhText": "门口，橘色书包张着大嘴。小树一眼就瞧见了那两排小牙。“别急，我来帮你们手拉手！”",
+        "enText": "By the door, the orange backpack sat wide open. Xiao Shu spotted two rows of teeth. “Hang on! I’ll help you hold hands!”",
+        "illustrationPrompt": "Boy discovering matching chunky zipper on orange school backpack beside teal jacket. No text in image."
+      },
+      {
+        "page": 12,
+        "zhText": "和家人把书包放平，慢慢拉动拉链，到一半停下。找一找，拉链头的哪一边，小牙齿已经手拉手了？",
+        "enText": "Lay a backpack flat with a grown-up. Pull the zipper slowly and stop halfway. On which side of the slider are the teeth holding hands?",
+        "illustrationPrompt": "Boy and black haired mother coral sweater tracing zipper of orange backpack laid flat together at entrance. No text in image."
+      }
+    ],
+    "ageLabel": "4-8 岁",
+    "publishedAt": "2027-01-01",
+    "order": 53,
+    "comingSoon": false
+  },
+  "imagePromptKit": {
+    "globalStyle": "Square full bleed premium 3D clay children's science picture book, tactile handcrafted detail, soft golden lighting, rich teal shadows, warm whimsical compositions. If present Xiao Shu is a 5 year old Chinese boy short black hair yellow hoodie teal overalls white sneakers. Natural anatomy. No lettering, labels, numbers, symbols, watermark, borders or collage. ",
+    "characterConsistency": "Xiao Shu, five-year-old Chinese boy, short black hair, yellow hoodie, teal overalls, white sneakers.",
+    "negative": "text, labels, logos, extra limbs, incorrect anatomy"
+  }
+}

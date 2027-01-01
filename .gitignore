@@ -12,6 +12,16 @@ public/library/
 
 # raw generation working files kept outside git
 /content-drafts/*
+!/content-drafts/haoqi/
+/content-drafts/haoqi/*
+!/content-drafts/haoqi/batch-49-53/
+/content-drafts/haoqi/batch-49-53/*
+!/content-drafts/haoqi/batch-49-53/plan.json
+!/content-drafts/haoqi/ma-yi-wei-shen-me-yao-pai-dui-zou.json
+!/content-drafts/haoqi/shui-li-de-kuai-zi-wei-shen-me-wan-le.json
+!/content-drafts/haoqi/yu-mi-wei-shen-me-hui-bian-cheng-bao-mi-hua.json
+!/content-drafts/haoqi/zuo-zai-che-li-wei-shen-me-shu-zai-wang-hou-pao.json
+!/content-drafts/haoqi/la-lian-wei-shen-me-yi-la-jiu-he-qi-lai-le.json
 !/content-drafts/chengyu/
 /content-drafts/chengyu/*
 !/content-drafts/chengyu/chengyu-101-105.json

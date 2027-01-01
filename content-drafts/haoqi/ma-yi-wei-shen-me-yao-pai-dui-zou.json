@@ -1,0 +1,96 @@
+{
+  "book": {
+    "id": "ma-yi-wei-shen-me-yao-pai-dui-zou",
+    "seriesId": "haoqi",
+    "title": "蚂蚁为什么要排队走",
+    "subtitle": "看不见的香味小路",
+    "question": "蚂蚁为什么要排队走？",
+    "moral": {
+      "zh": "许多蚂蚁会留下信息素，用触角辨认通往食物的路。",
+      "en": "Many ants leave pheromone trails that others follow with their antennae."
+    },
+    "pages": [
+      {
+        "page": 1,
+        "zhText": "咔嚓！小树咬了一口饼干。一小块饼干屑，蹦下长椅，落在石板缝旁边。",
+        "enText": "Crunch! Xiao Shu took a bite. A crumb bounced off the bench and landed beside a crack in the paving stones.",
+        "illustrationPrompt": "Xiao Shu on a garden bench drops a crumb from his round biscuit; tiny brown ants on sunlit stone path below. No text in image."
+      },
+      {
+        "page": 2,
+        "zhText": "一只小蚂蚁钻了出来。左边碰碰，右边碰碰。小树替它发起愁来：“这么大，你搬得动吗？”",
+        "enText": "Out came an ant. Tap to the left, tap to the right. “That’s a big crumb,” said Xiao Shu. “Can you carry it?”",
+        "illustrationPrompt": "Ground-level macro single brown ant inspecting a giant golden crumb with two antennae, six legs. No text in image."
+      },
+      {
+        "page": 3,
+        "zhText": "咦？小蚂蚁掉头就走，绕过一片落叶，钻回了石板缝。饼干屑还在原地。",
+        "enText": "But the ant turned around, skirted a leaf and slipped back into the crack. The crumb hadn’t budged.",
+        "illustrationPrompt": "Boy lying on his tummy in grass watching a lone ant scurry away from the crumb toward a crack between pavers. No text in image."
+      },
+      {
+        "page": 4,
+        "zhText": "过了一会儿，石板缝里冒出一对触角，又一对，又一对……一支小队伍出发啦！",
+        "enText": "Soon a pair of antennae poked out. Then another, and another. Here came a whole parade!",
+        "illustrationPrompt": "Dramatic low angle a single file of many little brown ants winding toward a golden crumb, child's delighted face behind. No text in image."
+      },
+      {
+        "page": 5,
+        "zhText": "小树从上往下看。每只蚂蚁都在落叶旁拐了个弯。“地上连条线都没有，它们怎么知道往哪儿走？”",
+        "enText": "Xiao Shu looked down. Every ant turned at the leaf. “There isn’t even a line on the ground. How do they know where to go?”",
+        "illustrationPrompt": "Top down winding file of ants around a fallen green leaf on paving stones, no marked lines. No text in image."
+      },
+      {
+        "page": 6,
+        "zhText": "原来，许多蚂蚁找到食物后，回窝时会一路留下带气味的信号，叫作信息素。要是能看见它，兴许就像这一串金点点。",
+        "enText": "Many ants leave a scent trail on their way home from food. The scent signals are called pheromones. If we could see them, they might look like these golden dots.",
+        "illustrationPrompt": "Macro a scout ant returning from crumb toward nest leaving faint gold flecks behind on stone as scent metaphor. No text in image."
+      },
+      {
+        "page": 7,
+        "zhText": "小蚂蚁低着头，两根触角左右探。它能用触角闻出气味，找到伙伴留下的路。",
+        "enText": "The ant swept its two antennae from side to side, sniffing out the trail its nestmate had left.",
+        "illustrationPrompt": "Closeup ant sweeping its pair of antennae near shimmering tiny golden scent dots on a stone. No text in image."
+      },
+      {
+        "page": 8,
+        "zhText": "找到饼干屑的蚂蚁往回走，又添上一点气味。来来回回，这条看不见的小路就更好找了。",
+        "enText": "Ants coming back from the crumb added more scent. With each trip, the invisible path got easier to follow.",
+        "illustrationPrompt": "Overhead ants following curved dotted gold scent trail around leaf to crumbs. No text in image."
+      },
+      {
+        "page": 9,
+        "zhText": "一小粒，又一小粒。饼干屑越搬越小，石板缝里倒像是开起了饼干店。",
+        "enText": "Bit by bit, the crumb grew smaller. Was somebody opening a biscuit shop under the paving stones?",
+        "illustrationPrompt": "Close-up procession of ants each carrying a small fleck of biscuit on garden path. No text in image."
+      },
+      {
+        "page": 10,
+        "zhText": "傍晚，饼干屑搬完了。没有蚂蚁再来添气味，原来那点儿气味也慢慢散了。",
+        "enText": "By evening the crumb was gone. No one came to freshen up the trail, and the old scent slowly faded.",
+        "illustrationPrompt": "Late afternoon nearly bare garden path faint last glints of gold on paving with one tiny ant. No text in image."
+      },
+      {
+        "page": 11,
+        "zhText": "小树伸出手指，在空中绕了个弯。“我也会写蚂蚁的信啦！绕过叶子，前面有饼干！”",
+        "enText": "Xiao Shu drew a bend in the air. “I can write an ant letter too! Around the leaf and straight on to biscuits!”",
+        "illustrationPrompt": "Boy tracing a winding path with finger in midair above garden stones, delighted. No text in image."
+      },
+      {
+        "page": 12,
+        "zhText": "和家人找一队蚂蚁，蹲在旁边静静看。别挡住它们的路。你能用手指在空中画出它们拐的弯吗？",
+        "enText": "Find a line of ants with your family. Watch quietly and leave their path clear. Can you trace their turns in the air?",
+        "illustrationPrompt": "Xiao Shu and black haired mother coral sweater crouching at respectful distance observing ants by a fallen leaf. No text in image."
+      }
+    ],
+    "ageLabel": "4-8 岁",
+    "publishedAt": "2027-01-01",
+    "order": 49,
+    "comingSoon": false
+  },
+  "imagePromptKit": {
+    "globalStyle": "Square full bleed premium 3D clay children's science picture book, tactile handcrafted detail, soft golden lighting, rich teal shadows, warm whimsical compositions. If present Xiao Shu is a 5 year old Chinese boy short black hair yellow hoodie teal overalls white sneakers. Natural anatomy. No lettering, labels, numbers, symbols, watermark, borders or collage. ",
+    "characterConsistency": "Xiao Shu, five-year-old Chinese boy, short black hair, yellow hoodie, teal overalls, white sneakers.",
+    "negative": "text, labels, logos, extra limbs, incorrect anatomy"
+  }
+}

@@ -1,0 +1,96 @@
+{
+  "book": {
+    "id": "shui-li-de-kuai-zi-wei-shen-me-wan-le",
+    "seriesId": "haoqi",
+    "title": "水里的筷子为什么弯了",
+    "subtitle": "光线拐了一个弯",
+    "question": "水里的筷子为什么弯了？",
+    "moral": {
+      "zh": "光斜着穿过水和空气的交界面时会发生折射，水下的筷子看起来就错了位。",
+      "en": "Refraction at the water’s surface makes the submerged part of a chopstick appear displaced."
+    },
+    "pages": [
+      {
+        "page": 1,
+        "zhText": "“妈妈，我把筷子弄弯了！”吃饭前，小树只不过把一根红筷子斜斜地放进了半杯水里。",
+        "enText": "“Mama, I bent a chopstick!” All Xiao Shu had done was lean a red chopstick in a glass half full of water.",
+        "illustrationPrompt": "Xiao Shu surprised by a single straight slim red chopstick appearing offset at waterline in a clear half full glass at kitchen table. No text in image."
+      },
+      {
+        "page": 2,
+        "zhText": "小树赶紧把筷子拿出来，举到眼前。沿着筷子从这头看到那头，直直的呀！",
+        "enText": "He hurriedly took it out and held it up. He looked from one end to the other. Perfectly straight!",
+        "illustrationPrompt": "Boy holds one perfectly straight red chopstick horizontally against sunlit kitchen window. No text in image."
+      },
+      {
+        "page": 3,
+        "zhText": "再放进去，弯了！小树凑近一看，水上那截和水下那截，偏偏在水面这里对不上。",
+        "enText": "Back in it went. Bent again! Right at the surface, the two parts didn’t seem to line up.",
+        "illustrationPrompt": "Closeup of a single red chopstick diagonally dipping into glass of water, underwater part visibly shifted at waterline. No text in image."
+      },
+      {
+        "page": 4,
+        "zhText": "妈妈也弯下腰。“咱们来找找，是筷子拐了弯，还是照进你眼睛里的光拐了弯？”",
+        "enText": "Mama bent down too. “Let’s find out what took a turn. Was it the chopstick or the light reaching your eyes?”",
+        "illustrationPrompt": "Black haired mother in coral sweater and boy peer sideways at a clear water glass and red chopstick. No text in image."
+      },
+      {
+        "page": 5,
+        "zhText": "窗边，阳光落在红筷子上。一部分光从筷子上反射过来，跑进小树的眼睛。他就看见了这根红筷子。",
+        "enText": "Sunlight fell on the chopstick. Some light bounced off it and into Xiao Shu’s eyes. That was how he saw the red stick.",
+        "illustrationPrompt": "Sunlight falls across a straight red chopstick on kitchen table, close child's eye in background. No text in image."
+      },
+      {
+        "page": 6,
+        "zhText": "“要看见水里的筷子尖呢？”小树想了想，“从尖尖那里来的光，得先游出水面！”",
+        "enText": "“What about the tip under the water?” Xiao Shu thought. “Light from the tip has to swim out first!”",
+        "illustrationPrompt": "Underwater closeup of submerged tip of red chopstick with a fine golden ray heading diagonally up to water surface. No text in image."
+      },
+      {
+        "page": 7,
+        "zhText": "光在空气里比在水里跑得快。从水里斜着穿进空气时，光会在水面拐个弯。这就叫折射。",
+        "enText": "Light travels faster in air than in water. When it crosses from water into air at a slant, it changes direction at the surface. That’s called refraction.",
+        "illustrationPrompt": "Educational side view water below air above, single thin gold ray from underwater red stick tip rising steeply to surface then continuing at shallower angle above, away from vertical. No text in image."
+      },
+      {
+        "page": 8,
+        "zhText": "小树眯起一只眼。“可我怎么没看见它拐弯呢？”妈妈说：“你接到的，是它拐过弯才送来的光呀。”",
+        "enText": "Xiao Shu closed one eye. “How come I missed the turn?” “The light has already turned by the time it reaches you,” said Mama.",
+        "illustrationPrompt": "Child eye just above table level looking obliquely down into glass of water, warm reflections. No text in image."
+      },
+      {
+        "page": 9,
+        "zhText": "我们顺着进眼睛的光，直直地往回找，就会把水里的筷子尖看在另一个位置。难怪两截接不上！",
+        "enText": "Our eyes trace the incoming light straight back. That puts the tip in a different spot from where it really is. No wonder the pieces don’t line up!",
+        "illustrationPrompt": "Side view glass, one red chopstick looks displaced at waterline, child's curious face reflected dimly. No text in image."
+      },
+      {
+        "page": 10,
+        "zhText": "滴答，滴答。筷子离开了水，最后一滴水也落了下来。“筷子没弯，是光拐了弯！”",
+        "enText": "Drip, drop. The last drop fell from the chopstick. “The chopstick stayed straight. It was the light that turned!”",
+        "illustrationPrompt": "Boy lifts intact straight red chopstick out of glass with drops clinging to it. No text in image."
+      },
+      {
+        "page": 11,
+        "zhText": "小树悄悄换了一把小勺子。“妈妈，快来看，勺子也在水面上弯腰呢！”",
+        "enText": "Xiao Shu slipped a spoon into the water. “Mama, look! The spoon’s taking a bow too!”",
+        "illustrationPrompt": "Boy giggles at silver teaspoon appearing bent in water glass. No text in image."
+      },
+      {
+        "page": 12,
+        "zhText": "找两个一样的透明塑料杯，各放一根筷子。请家人只给一杯加水。从斜上方看，哪根筷子变了样？",
+        "enText": "Put a chopstick in each of two matching clear plastic cups. Ask a grown-up to add water to just one. Look down at an angle. Which stick looks different?",
+        "illustrationPrompt": "Mother and son comparing two clear plastic tumblers side by side, one dry one half full water, each holding one red chopstick. No text in image."
+      }
+    ],
+    "ageLabel": "4-8 岁",
+    "publishedAt": "2027-01-01",
+    "order": 50,
+    "comingSoon": false
+  },
+  "imagePromptKit": {
+    "globalStyle": "Square full bleed premium 3D clay children's science picture book, tactile handcrafted detail, soft golden lighting, rich teal shadows, warm whimsical compositions. If present Xiao Shu is a 5 year old Chinese boy short black hair yellow hoodie teal overalls white sneakers. Natural anatomy. No lettering, labels, numbers, symbols, watermark, borders or collage. ",
+    "characterConsistency": "Xiao Shu, five-year-old Chinese boy, short black hair, yellow hoodie, teal overalls, white sneakers.",
+    "negative": "text, labels, logos, extra limbs, incorrect anatomy"
+  }
+}

@@ -178,6 +178,14 @@ pnpm wechat:library-picture -- chengyu dui-niu-tan-qin \
 - 永久素材 `media_id` 按图片内容哈希缓存在 `.wechat_picture_media.json`，避免重复上传；需要重新上传时使用 `--force-upload`。
 - 密钥只从 `WECHAT_APPID`、`WECHAT_APPSECRET` 或 `--env-file` 读取，不写入仓库。
 
+### 好奇为什么第 49–53 本（每本 12 页）
+
+本批使用 MiMo 中文旁白，默认音色为茉莉。读取 `content-drafts/haoqi/batch-49-53/plan.json`，仅更新这五本的本地音频与共享清单中的对应条目。可先加 `--probe` 试读首页。
+
+```bash
+node --conditions=react-server --import tsx scripts/generate-haoqi-batch-audio.ts --batch=49-53
+```
+
 ### 好奇为什么第 31–48 本（18–20 页）
 
 `generate-library-book.ts` 支持 `--pages N`（8–64，默认仍为 8）。本批批准选题与科学边界在 `content-drafts/haoqi/batch-31-48/plan.json`。

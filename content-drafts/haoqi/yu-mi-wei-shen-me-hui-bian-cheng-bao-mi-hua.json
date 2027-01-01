@@ -1,0 +1,96 @@
+{
+  "book": {
+    "id": "yu-mi-wei-shen-me-hui-bian-cheng-bao-mi-hua",
+    "seriesId": "haoqi",
+    "title": "玉米为什么会变成爆米花",
+    "subtitle": "藏在玉米里的小小力量",
+    "question": "玉米为什么会变成爆米花？",
+    "moral": {
+      "zh": "爆裂玉米粒内的水受热形成水蒸气，外壳破裂时压力骤降，软化的淀粉迅速膨胀。",
+      "en": "When the hull of a heated popcorn kernel breaks, the pressure drops and steam expands the softened starch."
+    },
+    "pages": [
+      {
+        "page": 1,
+        "zhText": "星期天，爸爸端来一小碗金灿灿的玉米粒。“今天，咱们听听玉米开花的声音。”",
+        "enText": "On Sunday Dad brought out a bowl of golden kernels. “Today we’ll hear corn blossom.”",
+        "illustrationPrompt": "Xiao Shu and black haired dad green sweater examine small bowl of golden popcorn kernels at breakfast table. No text in image."
+      },
+      {
+        "page": 2,
+        "zhText": "爸爸把爆裂玉米放进锅里，盖好锅盖。小树坐在远远的餐桌旁，竖起耳朵。好安静啊。",
+        "enText": "Dad put the popcorn kernels in a pan and covered it. From the table well away from the stove, Xiao Shu listened. So quiet.",
+        "illustrationPrompt": "Dad at stove holding covered pot by handle, boy seated far away in dining area. No text in image."
+      },
+      {
+        "page": 3,
+        "zhText": "砰！玻璃锅盖下面，忽然跳起一朵小白花。小树吓了一跳，紧跟着又听见一声，砰！",
+        "enText": "Pop! A little white flower jumped up under the glass lid. Xiao Shu jumped too. Then came another pop!",
+        "illustrationPrompt": "Macro one fluffy white popcorn bursting among kernels under domed glass lid. No text in image."
+      },
+      {
+        "page": 4,
+        "zhText": "砰砰，噼里啪啦！小树想数数开了几朵。才数到七，白花花的一片，已经分不清谁是谁了。",
+        "enText": "Pop, pop, poppity-pop! Xiao Shu tried counting the blossoms. By seven there were too many to tell apart.",
+        "illustrationPrompt": "Boy at safe distance delighted by many fluffy popcorns bouncing inside glass lidded pot in background. No text in image."
+      },
+      {
+        "page": 5,
+        "zhText": "“那么大一朵花，怎么塞进这么小的壳里？”爸爸笑了：“咱们先瞧瞧，壳里原来有什么。”",
+        "enText": "“How did such a big flower fit in that tiny shell?” Dad smiled. “Let’s peek at what was in there to begin with.”",
+        "illustrationPrompt": "Macro one hard amber kernel beside large white popped corn on blue plate. No text in image."
+      },
+      {
+        "page": 6,
+        "zhText": "把一粒爆裂玉米放大了看，外面包着一层又硬又紧的壳。里面挤满了淀粉，还藏着一点水。",
+        "enText": "Imagine a kernel up close. A tough, snug hull wraps around a lot of starch and a little water.",
+        "illustrationPrompt": "Scientific macro cutaway single popcorn kernel thin hard yellow hull packed ivory starch with tiny glistening moisture beads. No text in image."
+      },
+      {
+        "page": 7,
+        "zhText": "锅里越来越热。玉米粒里的淀粉渐渐变软，一部分水变成了水蒸气。",
+        "enText": "As the pan got hotter, the starch softened. Some of the water inside turned to steam.",
+        "illustrationPrompt": "Macro cutaway warm kernel with continuous golden shell and softened starchy interior tiny vapor bubbles. No text in image."
+      },
+      {
+        "page": 8,
+        "zhText": "硬壳紧紧地包着，水蒸气一时跑不出去。壳里面的压力越来越大，越来越大……",
+        "enText": "The tough hull held the steam in. The pressure inside climbed higher and higher until…",
+        "illustrationPrompt": "Extreme close up swollen starch bubbles packed tightly inside intact thin amber hull. No text in image."
+      },
+      {
+        "page": 9,
+        "zhText": "砰！壳裂了！压力一下子降下来，更多的水迅速变成蒸气，把软软的淀粉一下子撑了起来。",
+        "enText": "Pop! The hull split. The pressure dropped. More water flashed into steam and puffed up the soft starch.",
+        "illustrationPrompt": "Frozen instant rupturing hull of kernel as bright soft white starch billows out. No text in image."
+      },
+      {
+        "page": 10,
+        "zhText": "淀粉里留下许许多多小气孔。凉下来，形状就定住了。那一朵朵白花，原来是膨起来的淀粉！",
+        "enText": "Tiny pockets were left in the starch. As it cooled, it held its shape. Those white blossoms were puffs of starch!",
+        "illustrationPrompt": "Macro craggy cloud of expanded white popcorn with little split brown hull attached at bottom. No text in image."
+      },
+      {
+        "page": 11,
+        "zhText": "爸爸把放凉的爆米花端过来。小树在白白的卷边底下找到了小片金黄。“找到啦！这是你原来的小外套！”",
+        "enText": "Dad brought over the cooled popcorn. Under a white curl, Xiao Shu spotted a golden fleck. “There you are! Your old coat!”",
+        "illustrationPrompt": "Dad green sweater and Xiao Shu examining cooled fluffy popcorn on navy plate at dining table. No text in image."
+      },
+      {
+        "page": 12,
+        "zhText": "请大人挑两朵放凉的爆米花，一起用放大镜找找小气孔。哪一朵像云？哪一朵像绵羊？",
+        "enText": "Ask a grown-up to pick two cooled pieces of popcorn. Look for tiny holes with a magnifier. Which looks like a cloud? Which looks like a sheep?",
+        "illustrationPrompt": "Xiao Shu and dad studying two different shapes of cooled popped corn with magnifying glass on tabletop, no eating. No text in image."
+      }
+    ],
+    "ageLabel": "4-8 岁",
+    "publishedAt": "2027-01-01",
+    "order": 51,
+    "comingSoon": false
+  },
+  "imagePromptKit": {
+    "globalStyle": "Square full bleed premium 3D clay children's science picture book, tactile handcrafted detail, soft golden lighting, rich teal shadows, warm whimsical compositions. If present Xiao Shu is a 5 year old Chinese boy short black hair yellow hoodie teal overalls white sneakers. Natural anatomy. No lettering, labels, numbers, symbols, watermark, borders or collage. ",
+    "characterConsistency": "Xiao Shu, five-year-old Chinese boy, short black hair, yellow hoodie, teal overalls, white sneakers.",
+    "negative": "text, labels, logos, extra limbs, incorrect anatomy"
+  }
+}

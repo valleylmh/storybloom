@@ -1,4 +1,5 @@
-import haoqiBatchPlan from "../content-drafts/haoqi/batch-31-48/plan.json";
+import haoqiNewPlan from "../content-drafts/haoqi/batch-49-53/plan.json";
+import haoqiPreviousPlan from "../content-drafts/haoqi/batch-31-48/plan.json";
 import { existsSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
@@ -158,6 +159,7 @@ const XIYOUJI_BOOK_IDS = [
   "chang-an-gong-de-yuan-man"
 ];
 const XIYOUJI_EPISODE_NUMBERS = [1, 2, 2, 2, 3, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40, 41, 42, 43, 44, 45, 46, 47, 48, 49, 50, 51, 52, 53, 54, 55, 56, 57, 58, 59, 60];
+const haoqiBatchPlan = [...haoqiPreviousPlan, ...haoqiNewPlan];
 const HAOQI_BOOK_IDS = [
   "tian-kong-wei-shen-me-shi-lan-se",
   "yue-liang-wei-shen-me-gen-zhe-wo-zou",
@@ -466,7 +468,7 @@ describe("xiyouji and haoqi published series (tasks B/C)", () => {
     }
   });
 
-  it("publishes all forty-eight haoqi books with scientifically reviewed optimized images", () => {
+  it("publishes all fifty-three haoqi books with scientifically reviewed optimized images", () => {
     const books = getSeriesBooks("haoqi");
     const expectedIds = [...HAOQI_BOOK_IDS, ...haoqiBatchPlan.map(row => row[0])];
     expect(books).toHaveLength(expectedIds.length);
@@ -517,7 +519,7 @@ describe("xiyouji and haoqi published series (tasks B/C)", () => {
       }
     }
 
-    expect(verifiedImageCount).toBe(30 * 8 + 344);
+    expect(verifiedImageCount).toBe(30 * 8 + 344 + 60);
   });
 
   it("includes every published xiyouji and haoqi route in the sitemap", () => {

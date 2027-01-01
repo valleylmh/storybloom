@@ -1,0 +1,96 @@
+{
+  "book": {
+    "id": "zuo-zai-che-li-wei-shen-me-shu-zai-wang-hou-pao",
+    "seriesId": "haoqi",
+    "title": "坐在车里，为什么树在往后跑",
+    "subtitle": "到底是谁在动",
+    "question": "坐在车里，为什么树在往后跑？",
+    "moral": {
+      "zh": "运动要看以什么作参照。车向前行驶时，路旁的树相对车向后移动。",
+      "en": "Motion depends on the reference point. Roadside trees move backward relative to a car traveling forward."
+    },
+    "pages": [
+      {
+        "page": 1,
+        "zhText": "汽车出发了。小树坐在后排的安全座椅里，望着窗外。“一棵，两棵，三棵……妈妈，大树在往后跑！”",
+        "enText": "Off they went. From his car seat, Xiao Shu watched the view. “One, two, three… Mama, the trees are running backward!”",
+        "illustrationPrompt": "Xiao Shu properly belted in child safety seat in back of car looking out at green roadside trees. No text in image."
+      },
+      {
+        "page": 2,
+        "zhText": "栅栏嗖嗖嗖，小房子一座接一座地溜走。远处的青山倒是不着急，慢吞吞地跟着。",
+        "enText": "The fence zipped by. Houses slipped away one after another. The blue hills were in no hurry at all.",
+        "illustrationPrompt": "View out car side window nearby fence posts streak past, cottages and far blue hills. No text in image."
+      },
+      {
+        "page": 3,
+        "zhText": "妈妈问：“那我呢？我也在往后跑吗？”小树扭头一看，妈妈还稳稳地坐在旁边。",
+        "enText": "“What about me?” asked Mama. “Am I running backward too?” Xiao Shu turned. There she was, right beside him.",
+        "illustrationPrompt": "Boy belted in back car seat glances toward his black haired mother coral sweater belted next to him. No text in image."
+      },
+      {
+        "page": 4,
+        "zhText": "“刚才你离我这么近，现在还是这么近。”小树说。两个人跟着车一起向前，座位之间的距离一点也没变。",
+        "enText": "“You were this close before, and you’re still this close.” They rode along together. The space between their seats stayed the same.",
+        "illustrationPrompt": "Front view back seat, mother and son each belted smiling at each other with moving scenery outside. No text in image."
+      },
+      {
+        "page": 5,
+        "zhText": "“咱们挑一棵树试试。”前面路旁有棵大树，树冠圆得像一把撑开的大伞。",
+        "enText": "“Let’s pick one tree to watch.” Up ahead stood an oak with a crown as round as an open umbrella.",
+        "illustrationPrompt": "Aerial turquoise car approaching large solitary oak on winding country road, meadows. No text in image."
+      },
+      {
+        "page": 6,
+        "zhText": "汽车往前开，大伞越来越近。“现在它就在我旁边！”小树隔着车窗和大树打了个照面。",
+        "enText": "As the car rolled on, the umbrella grew closer. “It’s beside me now!” Xiao Shu came face to face with the oak.",
+        "illustrationPrompt": "Same turquoise car passing right beside large solitary oak in sunny meadow side view. No text in image."
+      },
+      {
+        "page": 7,
+        "zhText": "再过一会儿，大树落在了车后头。“先在前面，再到旁边，最后到了后面。它就是这样跑的！”",
+        "enText": "A moment later the oak was behind them. “First ahead, then beside us, then behind. That’s how it runs!”",
+        "illustrationPrompt": "Rear view turquoise car driving away from big oak left behind in meadow. No text in image."
+      },
+      {
+        "page": 8,
+        "zhText": "要是站在路边看呢？大树的根还扎在老地方，向前跑的是汽车。换个地方作比较，看到的运动也会不一样。这叫相对运动。",
+        "enText": "What if you watched from the roadside? The tree stayed rooted in place and the car went forward. What moves depends on what you compare it with. That’s relative motion.",
+        "illustrationPrompt": "View from standing beside oak watching turquoise car recede to distant hills. No text in image."
+      },
+      {
+        "page": 9,
+        "zhText": "“可栅栏怎么比山跑得快？”小树刚盯住一根白栏杆，它就溜出了窗框。山尖还在呢。",
+        "enText": "“But why is the fence faster than the hills?” No sooner had he picked one white post than it slipped out of view. The hilltop was still there.",
+        "illustrationPrompt": "Child's view through side window blurred roadside pickets, distinct red barn, crisp distant mountains. No text in image."
+      },
+      {
+        "page": 10,
+        "zhText": "汽车开过同样一段路，要一直看着近处的栏杆，目光得转好大一个弯。看远处的山尖，只要转一点点。",
+        "enText": "Over the same stretch of road, his gaze had to swing a long way to follow a nearby post. To follow the distant peak, it barely had to turn.",
+        "illustrationPrompt": "Wide high angle country road alongside close white picket fence, distant blue mountains far beyond fields. No text in image."
+      },
+      {
+        "page": 11,
+        "zhText": "到了湖边，汽车停稳了。柳树也不往后跑了。小树笑了：“你停得可真准，跟我们一模一样！”",
+        "enText": "The car stopped by the lake. A willow stopped running backward too. “Perfect timing!” laughed Xiao Shu. “You stopped just when we did!”",
+        "illustrationPrompt": "Turquoise family car stopped beside a still willow at lakeside parking area. No text in image."
+      },
+      {
+        "page": 12,
+        "zhText": "和家人在公园小路上慢慢走。看看身旁的花丛，再看看远处的山或高楼。你一停下，谁也跟着停了？",
+        "enText": "Take a slow walk with your family in a park. Notice the flowers nearby and a distant hill or tall building. When you stop, what stops with you?",
+        "illustrationPrompt": "Boy and mother on foot in safe garden path walking past nearby rose bushes with mountains far away. No text in image."
+      }
+    ],
+    "ageLabel": "4-8 岁",
+    "publishedAt": "2027-01-01",
+    "order": 52,
+    "comingSoon": false
+  },
+  "imagePromptKit": {
+    "globalStyle": "Square full bleed premium 3D clay children's science picture book, tactile handcrafted detail, soft golden lighting, rich teal shadows, warm whimsical compositions. If present Xiao Shu is a 5 year old Chinese boy short black hair yellow hoodie teal overalls white sneakers. Natural anatomy. No lettering, labels, numbers, symbols, watermark, borders or collage. ",
+    "characterConsistency": "Xiao Shu, five-year-old Chinese boy, short black hair, yellow hoodie, teal overalls, white sneakers.",
+    "negative": "text, labels, logos, extra limbs, incorrect anatomy"
+  }
+}

@@ -5,13 +5,15 @@ import { mkdir, readFile, rename, writeFile } from "node:fs/promises";
 import { createRequire } from "node:module";
 import path from "node:path";
 import { synthesizeTokenPlanTtsAudio } from "../src/lib/token-plan-tts-server";
+import { synthesizeMimoTtsAudio, MIMO_TTS_MODEL, DEFAULT_MIMO_TTS_VOICE_ZH } from "../src/lib/mimo-tts-server";
 import type { BookAudio } from "../miniprogram/src/core/types";
 
 const require = createRequire(import.meta.url);
 createRequire(require.resolve("next/package.json"))("@next/env").loadEnvConfig(process.cwd(), true, { info() {}, error() {} });
 process.env.BAILIAN_TOKEN_KEY ||= process.env.DASHSCOPE_TOKEN_KEY;
 process.env.TOKEN_PLAN_TTS_TIMEOUT_MS ||= "60000";
-const model = "qwen-audio-3.0-tts-plus", voice = "longanlingxin";
+const newBatch = process.argv.includes("--batch=49-53");
+const model = newBatch ? MIMO_TTS_MODEL : "qwen-audio-3.0-tts-plus", voice = newBatch ? (process.env.MIMO_TTS_VOICE_ZH || DEFAULT_MIMO_TTS_VOICE_ZH) : "longanlingxin";
 const root = path.resolve(".storybloom-cache/haoqi-audio");
 const manifestPath = path.resolve("content-drafts/haoqi/local-audio.json");
 const probe = process.argv.includes("--probe");
@@ -30,7 +32,9 @@ async function pagePcm(text: string): Promise<Buffer> {
   let pcm: Buffer;
   try { pcm = decode(source); }
   catch {
-    const generated = await synthesizeTokenPlanTtsAudio({ text: text.trim(), model, voice });
+    const generated = newBatch
+      ? await synthesizeMimoTtsAudio({ text: text.trim(), model, voice, mode: "zh" })
+      : await synthesizeTokenPlanTtsAudio({ text: text.trim(), model, voice });
     await writeFile(`${source}.tmp`, generated.bytes);
     await rename(`${source}.tmp`, source);
     pcm = decode(source);
@@ -43,7 +47,8 @@ async function pagePcm(text: string): Promise<Buffer> {
 
 async function main() {
   await mkdir(root, { recursive: true });
-  const plan: Array<[string, string, number, string]> = JSON.parse(await readFile(path.resolve("content-drafts/haoqi/batch-31-48/plan.json"), "utf8"));
+  const batch = newBatch ? "batch-49-53" : "batch-31-48";
+  const plan: Array<[string, string, number, string]> = JSON.parse(await readFile(path.resolve("content-drafts/haoqi", batch, "plan.json"), "utf8"));
   const books: Draft[] = await Promise.all(plan.map(async ([id]) => {
     const { book } = JSON.parse(await readFile(path.resolve("content-drafts/haoqi", `${id}.json`), "utf8"));
     return { id: book.id, pages: book.pages.map((page: { zhText: string }) => ({ zh: page.zhText })) };

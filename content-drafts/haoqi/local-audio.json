@@ -468,5 +468,100 @@
       247.332
     ],
     "duration": 261.228
+  },
+  "haoqi/ma-yi-wei-shen-me-yao-pai-dui-zou": {
+    "url": "/library/haoqi/ma-yi-wei-shen-me-yao-pai-dui-zou/zh-65d684f84babe834.mp3",
+    "contentHash": "65d684f84babe8349a604ab8aa0c9203511b3220c4708f5f7b7304228a859313",
+    "pageStarts": [
+      0,
+      9.74,
+      23.32,
+      33.7,
+      45.2,
+      59.58,
+      75.24,
+      88.34,
+      99.68,
+      111.02,
+      122.68,
+      134.98
+    ],
+    "duration": 148.26
+  },
+  "haoqi/yu-mi-wei-shen-me-hui-bian-cheng-bao-mi-hua": {
+    "url": "/library/haoqi/yu-mi-wei-shen-me-hui-bian-cheng-bao-mi-hua/zh-c2702eedfa6a6420.mp3",
+    "contentHash": "c2702eedfa6a6420bfcb65229a646c75e5255823bb0bb85d5f2d1121edb81b0c",
+    "pageStarts": [
+      0,
+      9.74,
+      24.12,
+      35.3,
+      48.08,
+      58.78,
+      71.56,
+      82.1,
+      92.32,
+      105.42,
+      119.48,
+      133.86
+    ],
+    "duration": 145.86
+  },
+  "haoqi/shui-li-de-kuai-zi-wei-shen-me-wan-le": {
+    "url": "/library/haoqi/shui-li-de-kuai-zi-wei-shen-me-wan-le/zh-d43c9eacb5fdf905.mp3",
+    "contentHash": "d43c9eacb5fdf905833fd7af586a7ea971937788b2d59781a81185dbcca522ee",
+    "pageStarts": [
+      0,
+      12.62,
+      23.8,
+      37.22,
+      47.44,
+      60.38,
+      70.76,
+      85.3,
+      97.44,
+      109.42,
+      121.88,
+      131.14
+    ],
+    "duration": 146.02
+  },
+  "haoqi/zuo-zai-che-li-wei-shen-me-shu-zai-wang-hou-pao": {
+    "url": "/library/haoqi/zuo-zai-che-li-wei-shen-me-shu-zai-wang-hou-pao/zh-84edb1bd1e6aadd6.mp3",
+    "contentHash": "84edb1bd1e6aadd6368cdc3a4227136d17989ea1b1fb424ffd6e30aa7d1c59aa",
+    "pageStarts": [
+      0,
+      16.46,
+      27.64,
+      38.98,
+      53.36,
+      63.58,
+      76.68,
+      89.62,
+      106.4,
+      117.42,
+      130.36,
+      142.82
+    ],
+    "duration": 158.18
+  },
+  "haoqi/la-lian-wei-shen-me-yi-la-jiu-he-qi-lai-le": {
+    "url": "/library/haoqi/la-lian-wei-shen-me-yi-la-jiu-he-qi-lai-le/zh-3aae5fee056990b0.mp3",
+    "contentHash": "3aae5fee056990b06a54eac19946ad7db81f9749ca5427da58fc59716b558490",
+    "pageStarts": [
+      0,
+      11.82,
+      23,
+      35.46,
+      47.92,
+      61.5,
+      74.92,
+      88.66,
+      104.8,
+      119.02,
+      132.76,
+      146.02
+    ],
+    "duration": 160.26
   }
 }
