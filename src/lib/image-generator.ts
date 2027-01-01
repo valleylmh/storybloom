@@ -1436,7 +1436,7 @@ async function requestGptImage(input: {
     extract: extractCpaImage,
     send: () => fetch(`${input.baseUrl}/images/${isEdit ? "edits" : "generations"}`, {
       method: "POST",
-      redirect: "error",
+      redirect: "manual",
       headers: {
         Authorization: `Bearer ${input.apiKey}`,
         ...(useJson ? { "Content-Type": "application/json" } : {}),

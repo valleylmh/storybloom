@@ -231,7 +231,7 @@ export async function callMagpieHttpSingleModel(input: {
     const remaining = Math.max(1, input.deadline - Date.now());
     const id = `sb-${Date.now()}-${++rpcSeq}`;
     const response = await fetch(input.url, {
-      method: "POST", redirect: "error",
+      method: "POST", redirect: "manual",
       headers: {
         ...baseHeaders,
         "Content-Type": "application/json",
@@ -272,7 +272,7 @@ export async function callMagpieHttpSingleModel(input: {
     if (typeof fileUrl === "string" && fileUrl.trim()) {
       const targetUrl = resolveMagpieFileUrl(fileUrl.trim(), input.url);
       const fileRes = await fetch(targetUrl, {
-        method: "GET", redirect: "error",
+        method: "GET", redirect: "manual",
         headers: baseHeaders,
         signal: AbortSignal.timeout(Math.max(1, input.deadline - Date.now())),
       });
@@ -291,7 +291,7 @@ export async function callMagpieHttpSingleModel(input: {
     if (httpUrlMatch?.[0]) {
       const targetUrl = resolveMagpieFileUrl(httpUrlMatch[0], input.url);
       const fileRes = await fetch(targetUrl, {
-        method: "GET", redirect: "error",
+        method: "GET", redirect: "manual",
         headers: baseHeaders,
         signal: AbortSignal.timeout(Math.max(1, input.deadline - Date.now())),
       });

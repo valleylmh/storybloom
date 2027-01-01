@@ -230,7 +230,7 @@ export async function generateDailyInspiration(
 
   try {
     const response = await fetch(endpoint.baseUrl + "/chat/completions", {
-      method: "POST", redirect: "error",
+      method: "POST", redirect: "manual",
       headers: {
         Authorization: "Bearer " + endpoint.apiKey,
         "Content-Type": "application/json",

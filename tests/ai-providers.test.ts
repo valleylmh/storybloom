@@ -28,6 +28,7 @@ it("routes edits only to opted-in MCP providers and separates their credentials"
   expect(await generateReferenceImage({prompt:"scene",referenceImages:[ref]})).toContain("YWJj");
   const [url,init]=fetcher.mock.calls[0];
   expect(url).toBe(baseUrl);
+  expect(init.redirect).toBe("manual");
   expect(init.headers.Authorization).toBe("Bearer fake-secondary");
   expect(JSON.parse(init.body).params.arguments.reference_images).toEqual([ref]);
 });
@@ -47,6 +48,7 @@ it("uses multipart edits with the simple API",async()=>{
   await generateReferenceImage({prompt:"scene",referenceImages:["data:image/png;base64,YWJj"]});
   const [url,init]=fetcher.mock.calls[0];
   expect(url).toBe(baseUrl+"/images/edits");
+  expect(init.redirect).toBe("manual");
   expect(init.body.get("model")).toBe("draw");
   expect(init.body.getAll("image[]")).toHaveLength(1);
 });
@@ -87,6 +89,7 @@ it("isolates voices, cache keys and speech credentials",async()=>{
   vi.stubEnv("TTS_MODEL","speaker");
   fetcher.mockResolvedValue(new Response("ID3audio",{headers:{"content-type":"audio/mpeg"}}));
   expect((await prepareNarrationAudio(en)).format).toBe("mp3");
+  expect(fetcher.mock.calls[0][1].redirect).toBe("manual");
   expect(fetcher.mock.calls[0][0]).toBe(baseUrl+"/audio/speech");
   expect(JSON.parse(fetcher.mock.calls[0][1].body)).toMatchObject({model:"speaker",voice:"light",input:"hi"});
 });
@@ -133,4 +136,14 @@ it("uses generation and JSON edit endpoints without sharing credentials between 
     [baseUrl+"/images/generations","Bearer fake-primary"],[baseUrl+"/images/edits","Bearer fake-secondary"],
   ]);
   expect(JSON.parse(fetcher.mock.calls[1][1].body).images).toHaveLength(1);
+});
+
+it("rejects image redirects without forwarding the key or accepting a redirect body", async () => {
+  config({imageProviders:[{...primary,supportsReference:true}]});
+  fetcher.mockResolvedValueOnce(Response.json({data:[{b64_json:"YWJj"}]},{
+    status:302, headers:{Location:"https://other.example/image"},
+  }));
+  await expect(generateReferenceImage({prompt:"scene",referenceImages:["data:image/png;base64,YWJj"]})).rejects.toThrow();
+  expect(fetcher).toHaveBeenCalledOnce();
+  expect(fetcher.mock.calls[0][1].redirect).toBe("manual");
 });

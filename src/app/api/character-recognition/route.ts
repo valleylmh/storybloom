@@ -166,7 +166,7 @@ export async function POST(request: Request) {
     let response: Response;
     try {
       response = await fetch(`${endpoint.baseUrl}/chat/completions`, {
-        method: "POST", redirect: "error",
+        method: "POST", redirect: "manual",
         signal: controller.signal,
         headers: {
           Authorization: `Bearer ${endpoint.apiKey}`,

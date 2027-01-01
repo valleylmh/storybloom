@@ -495,7 +495,7 @@ async function synthesizeNarration(
       const cfg = speechConfig();
       if (!cfg) throw new NarrationAudioError("语音服务未配置。",503);
       const res = await fetch(cfg.baseUrl.replace(/\/+$/, "") + "/audio/speech", {
-        method: "POST", redirect: "error", signal: AbortSignal.timeout(cfg.timeoutMs ?? 45000),
+        method: "POST", redirect: "manual", signal: AbortSignal.timeout(cfg.timeoutMs ?? 45000),
         headers: {Authorization: "Bearer " + credential(cfg), "Content-Type":"application/json"},
         body: JSON.stringify({model:cfg.model, voice:request.voice, input:request.text, response_format:"mp3"}),
       });
