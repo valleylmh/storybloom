@@ -31,11 +31,14 @@ jobs:
         with:
           version: 11.17.0
       - run: pnpm install --frozen-lockfile
+      - name: Validate English book titles and URLs
+        run: pnpm library:check-english
       - run: pnpm exec tsc --noEmit
       - run: pnpm exec tsc -p cloudflare/studio/tsconfig.json
       - name: Verify routing, reader and generation without private media
         run: >
           pnpm exec vitest run --maxWorkers=2
+          tests/library-english-titles.test.ts tests/library-english-generation.test.ts tests/locale.test.ts
           tests/ai-providers.test.ts tests/cloudflare-unified.test.ts tests/route-error.test.ts
           tests/image-circuit.test.ts tests/mengmaai-verification.test.ts
           tests/illustration-client-concurrency.test.ts tests/illustration-route.test.ts

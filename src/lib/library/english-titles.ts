@@ -1,10 +1,11 @@
+import generated from "./english-generated.json";
 import type { LibraryBook } from "@/types/library";
 
 /**
  * English titles and public slugs, keyed by the existing `seriesId/bookId`.
  * Keep slugs stable when editing display titles.
  */
-export const ENGLISH_BOOKS: Record<string, { title: string; slug: string }> = {
+export const CURATED_ENGLISH_BOOKS: Record<string, { title: string; slug: string }> = {
   "shanhaijing/lu-shu": { title: "Lushu and the Voice Beyond the Hill", slug: "lushu-and-the-voice-beyond-the-hill" },
   "shanhaijing/xuan-gui": { title: "Xuangui and the Mysterious Crack", slug: "xuangui-and-the-mysterious-crack" },
   // 成语故事
@@ -434,6 +435,8 @@ export const ENGLISH_BOOKS: Record<string, { title: string; slug: string }> = {
   "richang/xiao-xiong-yun-nan-gua": { title: "The Little Bears' Pumpkin Run", slug: "little-bears-pumpkin-run" },
   "richang/mao-mao-chong-xiang-qian-chong": { title: "Go, Little Caterpillars!", slug: "go-little-caterpillars" },
 };
+
+export const ENGLISH_BOOKS: typeof CURATED_ENGLISH_BOOKS = { ...generated, ...CURATED_ENGLISH_BOOKS };
 
 export function bookEnglishTitle(book: LibraryBook): string {
   return ENGLISH_BOOKS[`${book.seriesId}/${book.id}`]?.title ?? book.title;

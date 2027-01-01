@@ -44,6 +44,14 @@ pnpm library:generate tangshi jing-ye-si \
 - 按进程环境、`.env.local`、`.env` 的优先级读取 `STORY_TEXT_PROVIDER` 和 `STORY_TEXT_MODEL`。百炼使用 `BAILIAN_TOKEN_KEY`，Agnes 使用 `AGNES_API_KEY`。选择 Agnes 且配置 Magpie 主模型时优先使用 Magpie。
 - 生成失败会**响亮报错退出**，绝不回退到模板内容（与线上生成链路的兜底行为刻意不同）。
 
+### 英文标题和网址
+
+四种草稿模板都会在生成正文的同一次请求中生成 `book.englishTitle`。脚本由标题生成 `book.englishSlug`，例如 `Why Is the Sky Blue?` 对应 `why-is-the-sky-blue`。控制台会显示完整英文路径。上架时保留这两个字段，不必再编辑 `english-titles.ts`。已有书沿用已登记的网址。
+
+- `pnpm library:check-english` 离线校验正式书目。开发、测试和构建命令会自动运行，GitHub 也在部署前执行。新书字段会自动汇入 `src/lib/library/english-generated.json`，请将更新的索引和书稿一起提交。预告书不进入索引。
+- 对于脚本外导入的书，若只有英文标题，会自动生成网址。如果连标题也没有，运行 `pnpm library:english` 调用当前文字服务，仅给缺失的书生成映射。检查后提交索引。CI 不会调用模型。Cloudflare 打包时还会逐本检查英文页面、目录标题和站点地图。
+- 缺失、无效、重复或与旧链接冲突的映射会阻止发布。修订时保留已发布的 slug。人工维护的旧书仍以原映射为准。
+
 ### 产出格式
 
 `content-drafts/<seriesId>/<bookId>.json`：
@@ -67,7 +75,7 @@ pnpm library:generate tangshi jing-ye-si \
 3. **生成插图**：按草稿中的完整页数逐页生成插图，不要求固定 8 页。先用第 1 页建立角色、服装和材质锚点，后续页面复用同一参考图或等效的身份约束。每页最终 prompt = `imagePromptKit.globalStyle` + `imagePromptKit.characterConsistency` + 该页 `illustrationPrompt` + `imagePromptKit.negative`（流程同 [docs/sample-book-prompts/README.md](../docs/sample-book-prompts/README.md)）。无论使用哪种工具，都必须人工挑选并复核整本角色一致性。
 4. **放置图片**：WebP、单张 ≤ 300KB，按连续页码放 `public/library/<seriesId>/<bookId>/<page>.webp`。
 5. **转正式数据**：把审核后的 `book` 对象搬进 `src/lib/library/<seriesId>.ts`：每页补 `imageUrl: "/library/<seriesId>/<bookId>/<n>.webp"` 与 `imageStatus: "complete"`；确认 `order`；移除 `comingSoon`。
-6. **验证**：`npx tsc --noEmit` + `pnpm test`（`tests/library.test.ts` 会校验页数与双语完整性）。
+6. **验证**：`pnpm library:check-english` + `npx tsc --noEmit` + `pnpm test`（`tests/library.test.ts` 会校验页数与双语完整性）。
 
 草稿目录 `content-drafts/` 建议提交进 git，便于追溯审核修改。
 

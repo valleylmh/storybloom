@@ -22,6 +22,9 @@ import path from "node:path";
 import process from "node:process";
 import { requestEditorialText } from "../src/lib/story-generator";
 import { z } from "zod";
+import { ENGLISH_BOOKS } from "../src/lib/library/english-titles";
+import { englishSeriesSlug } from "../src/lib/library/paths";
+import { englishTitleSchema, englishSlugSchema, englishSlug, reservedSlugs } from "./lib/library-english";
 import type { LibraryBook } from "../src/types/library";
 
 // Package scripts run from the project root. Using cwd also keeps this file
@@ -57,6 +60,7 @@ const draftPageSchema = z.object({
 });
 
 const modelOutputSchema = z.object({
+  englishTitle: englishTitleSchema,
   title: z.string().trim().min(1),
   subtitle: z.string().trim().min(1),
   // chengyu/xiyouji 产出 origin；haoqi 产出 question；tangshi 产出 poem
@@ -81,6 +85,8 @@ const modelOutputSchema = z.object({
 
 // Mirrors LibraryBook (src/types/library.ts). Keep in sync.
 const libraryBookSchema = z.object({
+  englishTitle: englishTitleSchema,
+  englishSlug: englishSlugSchema,
   id: z.string().trim().min(1),
   seriesId: z.string().trim().min(1),
   title: z.string().trim().min(1),
@@ -124,6 +130,7 @@ Rules:
 Return only valid JSON:
 {
   "title": "the idiom itself, e.g. 守株待兔",
+  "englishTitle": "a natural, concise English picture-book title for children, not pinyin; keep questions as questions",
   "subtitle": "a short playful Chinese tagline for children",
   "origin": "source classic, e.g. 《韩非子·五蠹》",
   "idiomMeaning": { "zh": "成语释义", "en": "natural English explanation of the idiom" },
@@ -150,6 +157,7 @@ Rules:
 Return only valid JSON:
 {
   "title": "episode title, e.g. 石猴出世",
+  "englishTitle": "a natural, concise English picture-book title for children, not pinyin; keep questions as questions",
   "subtitle": "a short playful Chinese tagline",
   "origin": "e.g. 《西游记》第一回（低龄改编）",
   "moral": { "zh": "一句给孩子的道理", "en": "one-line takeaway" },
@@ -173,6 +181,7 @@ Rules:
 Return only valid JSON:
 {
   "title": "the question without the question mark, e.g. 天空为什么是蓝色的",
+  "englishTitle": "a natural, concise English picture-book title for children, not pinyin; keep questions as questions",
   "subtitle": "a short poetic Chinese tagline",
   "question": "the full question with question mark, e.g. 天空为什么是蓝色的？",
   "moral": { "zh": "一句话总结的科学答案", "en": "one-line answer" },
@@ -201,6 +210,7 @@ Rules:
 Return only valid JSON:
 {
   "title": "poem title",
+  "englishTitle": "a natural, concise English picture-book title for children, not pinyin; keep questions as questions",
   "subtitle": "a short poetic Chinese tagline for children",
   "poem": {
     "dynasty": "唐",
@@ -311,12 +321,13 @@ async function main() {
   );
 
   const template = SERIES_TEMPLATES[seriesId];
-  if (!template) {
+  if (!template || !Object.hasOwn(SERIES_TEMPLATES, seriesId)) {
     fail(
       `Unknown series "${seriesId}". Available: ${Object.keys(SERIES_TEMPLATES).join(", ")}`,
     );
   }
 
+  if (!/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(bookId)) fail("Invalid book ID");
   if (requestedPages !== 8 && seriesId !== "haoqi") {
     fail("Variable page counts currently support haoqi only; other series retain their editorial beat maps.");
   }
@@ -382,10 +393,14 @@ async function main() {
 
   const { imagePromptKit, ...bookFields } = modelOutput;
 
+  const existing = ENGLISH_BOOKS[seriesId + "/" + bookId];
+  const slug = existing?.slug ?? englishSlug(modelOutput.englishTitle, reservedSlugs(ENGLISH_BOOKS, seriesId));
   const book: LibraryBook = libraryBookSchema.parse({
+    englishSlug: slug,
     id: bookId,
     seriesId,
     ...bookFields,
+    englishTitle: existing?.title ?? modelOutput.englishTitle,
     ageLabel: "4-8 岁",
     publishedAt: new Date().toISOString().slice(0, 10),
     order,
@@ -407,6 +422,7 @@ async function main() {
   await fs.writeFile(outPath, `${JSON.stringify(draft, null, 2)}\n`, "utf8");
 
   console.log(
+    `[generate-library-book] ${book.englishTitle} · /en/library/${englishSeriesSlug(seriesId)}/${slug}\n` +
     `[generate-library-book] done in ${((Date.now() - startedAt) / 1000).toFixed(1)}s → ${path.relative(ROOT, outPath)}`,
   );
 }

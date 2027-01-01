@@ -89,6 +89,9 @@ export interface LibraryBookMetadata {
 }
 
 export interface LibraryBook {
+  /** Generated together for new books. Published English slugs stay stable. */
+  englishTitle?: string;
+  englishSlug?: string;
   coverPage?: number;
   coverImage?: string;
   /** URL slug, e.g. "shou-zhu-dai-tu" */

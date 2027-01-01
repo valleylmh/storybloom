@@ -53,6 +53,17 @@ process.env.NEXT_PUBLIC_STUDIO_WORKER = "1";
 const { require: loadTS } = await import("tsx/cjs/api");
 const { buildCatalogIndex, buildFeedbackIndex } = loadTS("../../src/lib/library/book-agent-index.ts", import.meta.url);
 const index = buildCatalogIndex();
+const englishTitles = new Map(catalog.map(book => [book.contentId, book.enTitle]));
+const englishPaths = new Set();
+for (const book of index) {
+  if (englishTitles.get(book.contentId) !== book.englishTitle ||
+      !pages.has(book.enHref) || englishPaths.has(book.enHref) ||
+      !sitemap.includes("<loc>" + origin + book.enHref + "</loc>")) {
+    throw Error("Invalid English catalog, page or sitemap entry: " + book.contentId + " " + book.enHref);
+  }
+  englishPaths.add(book.enHref);
+}
+console.log("Verified English book pages:", englishPaths.size);
 const feedback = buildFeedbackIndex();
 if (index.some(book => feedback[book.contentId]?.href !== book.href)) throw Error("Missing feedback book");
 const ids = new Set(index.map(entry => entry.contentId));

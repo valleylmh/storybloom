@@ -44,7 +44,7 @@ for (const contentId of Object.keys(ENGLISH_BOOKS)) {
   // Before a translated title exists the public URL uses the English series
   // slug and the original book ID. Keep bookmarks working after translation.
   const previous = librarySeriesPath(seriesId, "en") + "/" + id;
-  if (seriesId === "haoqi" && previous !== destination) {
+  if (previous !== destination && previous !== `/en/library/${contentId}`) {
     legacyPaths.set(previous, destination);
   }
   // Proverbs were originally published under the idiom series.
