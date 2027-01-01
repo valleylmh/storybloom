@@ -658,5 +658,100 @@
       153.06
     ],
     "duration": 168.1
+  },
+  "haoqi/wei-shen-me-you-hui-sheng": {
+    "url": "/library/haoqi/wei-shen-me-you-hui-sheng/zh-67e4c7cca60619b0.mp3",
+    "contentHash": "67e4c7cca60619b07aeb189962b46d73647a4673dd14b7ac0697aa724c549759",
+    "pageStarts": [
+      0,
+      9.26,
+      17.24,
+      26.34,
+      34.32,
+      44.22,
+      53.32,
+      61.3,
+      73.12,
+      84.3,
+      95.32,
+      106.34
+    ],
+    "duration": 115.3
+  },
+  "haoqi/song-guo-wei-shen-me-hui-kai-he": {
+    "url": "/library/haoqi/song-guo-wei-shen-me-hui-kai-he/zh-f8bcaad90499611a.mp3",
+    "contentHash": "f8bcaad90499611ab5e25144889c670d5f4077977be81bfc39160f087fc3619c",
+    "pageStarts": [
+      0,
+      11.5,
+      20.92,
+      30.66,
+      39.28,
+      49.34,
+      59.08,
+      69.62,
+      80.16,
+      92.78,
+      104.44,
+      115.14
+    ],
+    "duration": 125.7
+  },
+  "haoqi/yu-hou-wei-shen-me-you-shui-wa": {
+    "url": "/library/haoqi/yu-hou-wei-shen-me-you-shui-wa/zh-6753a6804a90353f.mp3",
+    "contentHash": "6753a6804a90353fc4aa3a26b2d9a43c0c39525c2e26f640b9c9599bf88001bc",
+    "pageStarts": [
+      0,
+      10.06,
+      20.6,
+      30.18,
+      40.4,
+      50.94,
+      60.36,
+      73.78,
+      83.36,
+      93.1,
+      104.44,
+      115.46
+    ],
+    "duration": 126.98
+  },
+  "haoqi/ping-guo-wei-shen-me-hui-bian-se": {
+    "url": "/library/haoqi/ping-guo-wei-shen-me-hui-bian-se/zh-d7fecce1009751c2.mp3",
+    "contentHash": "d7fecce1009751c2d73f8087a6205acbf762bc709bb93ed99cedb9023780d381",
+    "pageStarts": [
+      0,
+      11.02,
+      21.56,
+      31.14,
+      41.36,
+      52.06,
+      60.36,
+      70.74,
+      81.76,
+      93.74,
+      104.76,
+      115.14
+    ],
+    "duration": 123.78
+  },
+  "haoqi/wo-niu-wei-shen-me-liu-xia-yin-xian": {
+    "url": "/library/haoqi/wo-niu-wei-shen-me-liu-xia-yin-xian/zh-4674b56175f92b26.mp3",
+    "contentHash": "4674b56175f92b262c1185b69af1d58bb9a89c96b22104391ff9fdbd81ab5cc6",
+    "pageStarts": [
+      0,
+      10.06,
+      19.16,
+      28.26,
+      37.84,
+      48.06,
+      59.08,
+      69.78,
+      79.52,
+      89.42,
+      98.36,
+      108.1
+    ],
+    "duration": 121.54
   }
 }

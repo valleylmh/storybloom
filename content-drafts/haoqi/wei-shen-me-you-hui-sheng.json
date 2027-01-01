@@ -1,0 +1,99 @@
+{
+  "_draft": "UNREVIEWED DRAFT — review text, generate images, then move into src/lib/library/ (see scripts/README.md)",
+  "book": {
+    "englishTitle": "Why Is There an Echo in the Valley?",
+    "englishSlug": "why-is-there-an-echo-in-the-valley",
+    "id": "wei-shen-me-you-hui-sheng",
+    "seriesId": "haoqi",
+    "title": "山谷里为什么有回声",
+    "subtitle": "一声拍手，走过山谷又回来",
+    "question": "山谷里为什么有回声？",
+    "moral": {
+      "zh": "声音在空气中传播，遇到远处大而硬的山壁会反射回来；来回路程让回声晚于原声到达。",
+      "en": "Sound travels through air and reflects off a large, hard cliff; the round trip makes the echo arrive after the original sound."
+    },
+    "pages": [
+      {
+        "page": 1,
+        "zhText": "小树和爸爸走到开阔草地。远处的山壁灰灰的，像一面大屏风。",
+        "enText": "Xiaoshu and Dad reach an open meadow. Far away, a gray cliff rises like a giant screen.",
+        "illustrationPrompt": "Wide establishing view of an open green meadow with a distant broad gray cliff; Xiaoshu, a five-year-old Chinese boy with short black hair, white short-sleeved shirt, yellow overalls, and red shoes, walks beside his dad in a blue overshirt, both looking toward the cliff, calm curious expressions, no text in image"
+      },
+      {
+        "page": 2,
+        "zhText": "爸爸抬手拍了两下。清脆的声音越过草地，朝山壁传去。",
+        "enText": "Dad claps twice. The crisp sound travels across the meadow toward the cliff.",
+        "illustrationPrompt": "Medium view of Dad clapping twice in the meadow while Xiaoshu watches closely; the distant cliff sits clearly in the background across the open grass, gentle afternoon light, no text in image"
+      },
+      {
+        "page": 3,
+        "zhText": "他们安静下来，果然又听见两下拍手声。小树睁圆了眼睛。",
+        "enText": "They grow quiet, and hear two claps again. Xiaoshu's eyes widen.",
+        "illustrationPrompt": "Close view of Xiaoshu turning toward the distant cliff with wide curious eyes, Dad beside him listening with one hand near his ear, open meadow and cliff softly visible behind them, no text in image"
+      },
+      {
+        "page": 4,
+        "zhText": "“是谁也在拍手？”小树四处找，只看见草叶轻轻摇。",
+        "enText": "“Who clapped too?” Xiaoshu looks around. Only the grass is swaying.",
+        "illustrationPrompt": "Low medium shot of Xiaoshu peeking behind a small meadow shrub and scanning the empty grass, Dad smiling nearby, distant cliff in view, playful puzzled mood, no text in image"
+      },
+      {
+        "page": 5,
+        "zhText": "爸爸指指山壁：“再拍一次，听听声音从哪里回来。”小树点点头。",
+        "enText": "Dad points to the cliff. “Let's clap again and listen for where the sound comes back.” Xiaoshu nods.",
+        "illustrationPrompt": "Over-the-shoulder view from behind Xiaoshu and Dad as Dad points across the meadow toward the broad cliff; Xiaoshu leans forward attentively, no text in image"
+      },
+      {
+        "page": 6,
+        "zhText": "小树用力拍手。声音穿过空气，来到远处又大又硬的山壁。",
+        "enText": "Xiaoshu claps hard. The sound travels through the air to the large, hard cliff.",
+        "illustrationPrompt": "Side view of Xiaoshu clapping in the foreground with Dad beside him; the broad solid cliff fills the far side of the landscape, clear open air between them, no text in image"
+      },
+      {
+        "page": 7,
+        "zhText": "声音碰到山壁，反射回来，沿着草地再次传到他们耳边。",
+        "enText": "The sound reaches the cliff, reflects, and travels back across the meadow to their ears.",
+        "illustrationPrompt": "Wide view showing Xiaoshu and Dad waiting in the meadow while the distant cliff stands across the open space; keep the scene realistic, using their attentive posture to suggest sound returning, no text in image"
+      },
+      {
+        "page": 8,
+        "zhText": "小树的两只手已经分开了，耳边才又响起一声“啪”！声音来回跑了一趟，花了点时间。",
+        "enText": "Xiaoshu’s hands are already apart when he hears another clap! It took the sound a little time to travel there and back.",
+        "illustrationPrompt": "Xiaoshu listens with his hands apart after clapping. Dad smiles beside him in the valley."
+      },
+      {
+        "page": 9,
+        "zhText": "他们走近山壁再拍手。回来得太快，两声挤在一起，听着像一声。",
+        "enText": "They walk closer to the cliff and clap. The sound returns so soon that both sounds overlap and seem like one.",
+        "illustrationPrompt": "Wide shot near the base of the cliff with Xiaoshu clapping and Dad listening beside him; the cliff looms nearby, their faces show careful concentration, no text in image"
+      },
+      {
+        "page": 10,
+        "zhText": "他们退回远处再拍。小树听清了先后，笑着说：“这次有回声！”",
+        "enText": "They move farther away and clap again. Xiaoshu hears the sounds separately and grins. “That was an echo!”",
+        "illustrationPrompt": "Long shot of Xiaoshu and Dad back in the open meadow, Xiaoshu smiling after a clap while the cliff is far away across the grass, bright natural light, no text in image"
+      },
+      {
+        "page": 11,
+        "zhText": "回家的小路旁没有高高的山壁。小树拍拍手，侧耳听了听，这回没听见清楚的回声。",
+        "enText": "There are no high cliffs along the path home. Xiaoshu claps and listens. This time he hears no clear echo.",
+        "illustrationPrompt": "Medium view on a quiet path beside a flat grassy field, Xiaoshu claps once and listens while Dad walks with him; no cliff nearby, relaxed evening mood, no text in image"
+      },
+      {
+        "page": 12,
+        "zhText": "小树牵着爸爸的手回家。明天，他们还会去哪里找回声呢？",
+        "enText": "Xiaoshu holds Dad's hand on the way home. Where will they look for an echo tomorrow?",
+        "illustrationPrompt": "Rear wide view of Xiaoshu and Dad walking hand in hand along a meadow path toward a warmly lit home in the distance, small red shoes and yellow overalls visible, peaceful sunset, no text in image"
+      }
+    ],
+    "ageLabel": "4-8 岁",
+    "publishedAt": "2027-01-01",
+    "order": 59,
+    "comingSoon": true
+  },
+  "imagePromptKit": {
+    "globalStyle": "Premium dreamy 3D cartoon fairytale illustration, whimsical lighting, magical atmosphere, rounded clay-like character materials, elegant storybook scene, consistent camera, lighting, material, and color palette across the whole series.",
+    "characterConsistency": "Xiaoshu is always the same five-year-old Chinese boy with short black hair, a white short-sleeved shirt, yellow overalls, and small red shoes; keep his face, outfit, proportions, and colors consistent on every page. His dad is the same gentle Chinese man with short black hair, a blue overshirt, and dark trousers.",
+    "negative": "No text, letters, captions, speech bubbles, watermarks, or logos. No scary imagery. No fantasy beings or literal speaking mountains; show sound reflection through realistic actions and scene composition, not as visible magical sound waves."
+  }
+}

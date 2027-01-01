@@ -13,7 +13,7 @@ createRequire(require.resolve("next/package.json"))("@next/env").loadEnvConfig(p
 process.env.BAILIAN_TOKEN_KEY ||= process.env.DASHSCOPE_TOKEN_KEY;
 process.env.TOKEN_PLAN_TTS_TIMEOUT_MS ||= "60000";
 const batchId = process.argv.find(arg => arg.startsWith("--batch="))?.slice(8) ?? "31-48";
-if (!["31-48", "49-53", "54-58"].includes(batchId)) throw new Error("Unknown haoqi batch");
+if (!["31-48", "49-53", "54-58", "59-63"].includes(batchId)) throw new Error("Unknown haoqi batch");
 const newBatch = batchId !== "31-48";
 const model = newBatch ? MIMO_TTS_MODEL : "qwen-audio-3.0-tts-plus", voice = newBatch ? (process.env.MIMO_TTS_VOICE_ZH || DEFAULT_MIMO_TTS_VOICE_ZH) : "longanlingxin";
 const root = path.resolve(".storybloom-cache/haoqi-audio");

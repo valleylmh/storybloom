@@ -1,0 +1,99 @@
+{
+  "_draft": "UNREVIEWED DRAFT — review text, generate images, then move into src/lib/library/ (see scripts/README.md)",
+  "book": {
+    "englishTitle": "Where Did the Puddle Go After the Rain?",
+    "englishSlug": "where-did-the-puddle-go-after-the-rain",
+    "id": "yu-hou-wei-shen-me-you-shui-wa",
+    "seriesId": "haoqi",
+    "title": "雨后的小水洼去哪儿了",
+    "subtitle": "粉笔圈里的小小发现",
+    "question": "雨后的小水洼去哪儿了？",
+    "moral": {
+      "zh": "水洼里的液态水会从表面蒸发，变成看不见的水蒸气进入空气；泥土还能让水渗进去。",
+      "en": "Liquid water evaporates from a puddle’s surface and becomes invisible water vapor in the air; some water can also soak into soil."
+    },
+    "pages": [
+      {
+        "page": 1,
+        "zhText": "雨停了，小树和爷爷走进院子。石板上躺着一汪亮亮的水，小树蹲下来瞧。",
+        "enText": "The rain has stopped. Xiaoshu and Grandpa step into the yard. A shiny puddle rests on the paving stones, and Xiaoshu crouches to look.",
+        "illustrationPrompt": "Wide view of a quiet Chinese family courtyard just after rain, Xiaoshu and Grandpa entering beside a broad puddle on dark stone paving, Xiaoshu curious and crouching slightly, soft cloudy daylight, balanced composition, no text in image"
+      },
+      {
+        "page": 2,
+        "zhText": "小树拿起粉笔，沿着水边慢慢描了一圈。爷爷在旁边看着，没有替他画。",
+        "enText": "Xiaoshu picks up a piece of chalk and carefully traces the puddle’s edge. Grandpa watches nearby and lets him do the drawing.",
+        "illustrationPrompt": "Medium view at ground level, Xiaoshu tracing the edge of the puddle with white chalk while Grandpa stands close by, both focused on the stone surface, wet garden pots in the background, no text in image"
+      },
+      {
+        "page": 3,
+        "zhText": "他们坐在门边等了一会儿。小树发现，水面好像缩进了粉笔圈。",
+        "enText": "They sit by the doorway and wait a little. Xiaoshu notices that the water seems to have pulled back inside the chalk line.",
+        "illustrationPrompt": "Overhead view of the chalk outline around the puddle, Xiaoshu pointing at the narrow dry strip between water and chalk while Grandpa leans in to see, calm curious expressions, no text in image"
+      },
+      {
+        "page": 4,
+        "zhText": "“水是从下面溜走的吗？”小树仔细一看，这块石板不透水，也没有裂缝。",
+        "enText": "“Did the water slip through?” Xiaoshu looks closely. The stone is waterproof and has no cracks.",
+        "illustrationPrompt": "Close view of Grandpa pointing to the solid stone beside the puddle as Xiaoshu shakes his head thoughtfully, chalk line visible nearby, stone paving clearly continuous, no text in image"
+      },
+      {
+        "page": 5,
+        "zhText": "小树伸出手，感觉阳光落在手背上暖暖的。石板也被晒得暖了。",
+        "enText": "Xiaoshu holds out his hand and feels the sunshine warming it. The paving stones have grown warm too.",
+        "illustrationPrompt": "Medium close view of Xiaoshu testing a sunlit stone with the back of his hand, Grandpa beside him in a patch of sunlight, puddle and chalk mark nearby, gentle warm light, no text in image"
+      },
+      {
+        "page": 6,
+        "zhText": "一阵风吹来，树叶轻轻晃动。水面也起了细细的波纹。",
+        "enText": "A breeze passes through and the leaves sway. Fine ripples tremble across the puddle.",
+        "illustrationPrompt": "Low wide view across the puddle as a breeze stirs leaves and makes tiny ripples, Xiaoshu and Grandpa watch from the side, loose leaves moving through the courtyard, no text in image"
+      },
+      {
+        "page": 7,
+        "zhText": "小树看看水面，又看看干石板：“水是不是跑到空气里了？”爷爷点点头。",
+        "enText": "Xiaoshu looks from the water to the dry stone. “Could the water be going into the air?” Grandpa nods.",
+        "illustrationPrompt": "Medium two-shot of Xiaoshu gesturing from the shrinking puddle toward the open air while Grandpa nods, quiet thoughtful expressions, sunlit courtyard, no visible vapor, no text in image"
+      },
+      {
+        "page": 8,
+        "zhText": "爷爷说，水面上的液态水会变成看不见的水蒸气，进入空气。这叫蒸发。",
+        "enText": "Grandpa explains that liquid water at the surface can become invisible water vapor and enter the air. This is called evaporation.",
+        "illustrationPrompt": "Close view of Grandpa speaking gently at Xiaoshu’s eye level beside the puddle, Xiaoshu listening and looking at the water surface, clear open air with no smoke or visible vapor, no text in image"
+      },
+      {
+        "page": 9,
+        "zhText": "阳光晒暖水面，常会让蒸发更快；空气流动，也常带走水面附近的水蒸气。",
+        "enText": "Sunshine warming the water often speeds up evaporation. Moving air often carries water vapor away from near the surface.",
+        "illustrationPrompt": "Wide courtyard scene with sunlight on the puddle and a breeze moving a small garden flag and leaves, Xiaoshu and Grandpa observing from the edge, no visible vapor, no text in image"
+      },
+      {
+        "page": 10,
+        "zhText": "墙根还有一小滩水。小树看见泥土湿了，水正慢慢渗进土里。",
+        "enText": "There’s another little puddle by the wall. Xiaoshu spots damp soil where some water is slowly soaking in.",
+        "illustrationPrompt": "Ground-level close view of Xiaoshu examining the puddle beside a garden bed, dark damp soil at the edge, Grandpa crouching beside him, clear distinction between stone and soil, no text in image"
+      },
+      {
+        "page": 11,
+        "zhText": "再看石板，粉笔圈里只剩一点水光。小树摸摸温暖的石面，笑了。",
+        "enText": "Back on the paving, only a little shine remains inside the chalk ring. Xiaoshu touches the warm stone and smiles.",
+        "illustrationPrompt": "Overhead medium view of the nearly empty chalk ring on warm paving, Xiaoshu gently touching the stone while Grandpa smiles beside him, bright post-rain courtyard, no text in image"
+      },
+      {
+        "page": 12,
+        "zhText": "晚些时候，粉笔圈里也干了。小树抬头问：“屋檐滴下的雨，最后又会去哪儿呢？”",
+        "enText": "Later, the chalk ring is dry too. Xiaoshu looks up and asks, “Where will the rain from the roof go next?”",
+        "illustrationPrompt": "Wide evening view of the courtyard, Xiaoshu looking up toward a roof edge with a last raindrop hanging from it, Grandpa beside him, dry chalk ring in the foreground, curious and peaceful mood, no text in image"
+      }
+    ],
+    "ageLabel": "4-8 岁",
+    "publishedAt": "2027-01-01",
+    "order": 61,
+    "comingSoon": true
+  },
+  "imagePromptKit": {
+    "globalStyle": "Premium dreamy 3D cartoon fairytale illustration, whimsical lighting, magical atmosphere, rounded clay-like character materials, elegant storybook scene, consistent camera, lighting, material, and color palette across the whole series.",
+    "characterConsistency": "Keep Xiaoshu the same on every page: a five-year-old Chinese boy with short black hair, yellow overalls, a white short-sleeved shirt, and small red shoes; Grandpa is an older Chinese man with silver hair, kind eyes, a light blue shirt, and dark trousers.",
+    "negative": "No text, letters, captions, or watermarks in the image; no scary imagery; no visible white smoke or vapor representing water vapor; no faces on the sun or other objects; no fantasy cause presented as science; no changes to Xiaoshu’s or Grandpa’s appearance."
+  }
+}

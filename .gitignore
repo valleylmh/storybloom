@@ -14,6 +14,14 @@ public/library/
 /content-drafts/*
 !/content-drafts/haoqi/
 /content-drafts/haoqi/*
+!/content-drafts/haoqi/batch-59-63/
+/content-drafts/haoqi/batch-59-63/*
+!/content-drafts/haoqi/batch-59-63/plan.json
+!/content-drafts/haoqi/wei-shen-me-you-hui-sheng.json
+!/content-drafts/haoqi/song-guo-wei-shen-me-hui-kai-he.json
+!/content-drafts/haoqi/yu-hou-wei-shen-me-you-shui-wa.json
+!/content-drafts/haoqi/ping-guo-wei-shen-me-hui-bian-se.json
+!/content-drafts/haoqi/wo-niu-wei-shen-me-liu-xia-yin-xian.json
 !/content-drafts/haoqi/batch-54-58/
 /content-drafts/haoqi/batch-54-58/*
 !/content-drafts/haoqi/batch-54-58/plan.json

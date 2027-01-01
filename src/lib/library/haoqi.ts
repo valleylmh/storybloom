@@ -3,6 +3,11 @@ import batchBook55 from "../../../content-drafts/haoqi/fei-ji-na-me-zhong-wei-sh
 import batchBook56 from "../../../content-drafts/haoqi/wei-shen-me-shui-zhao-le-hai-hui-zuo-meng.json";
 import batchBook57 from "../../../content-drafts/haoqi/ci-tie-wei-shen-me-neng-ge-kong-xi-dong-xi.json";
 import batchBook58 from "../../../content-drafts/haoqi/xi-gua-wei-shen-me-zhang-zai-di-shang-ping-guo-que-zhang-zai-shu-shang.json";
+import batchBook59 from "../../../content-drafts/haoqi/wei-shen-me-you-hui-sheng.json";
+import batchBook60 from "../../../content-drafts/haoqi/song-guo-wei-shen-me-hui-kai-he.json";
+import batchBook61 from "../../../content-drafts/haoqi/yu-hou-wei-shen-me-you-shui-wa.json";
+import batchBook62 from "../../../content-drafts/haoqi/ping-guo-wei-shen-me-hui-bian-se.json";
+import batchBook63 from "../../../content-drafts/haoqi/wo-niu-wei-shen-me-liu-xia-yin-xian.json";
 import batchBook49 from "../../../content-drafts/haoqi/ma-yi-wei-shen-me-yao-pai-dui-zou.json";
 import batchBook50 from "../../../content-drafts/haoqi/shui-li-de-kuai-zi-wei-shen-me-wan-le.json";
 import batchBook51 from "../../../content-drafts/haoqi/yu-mi-wei-shen-me-hui-bian-cheng-bao-mi-hua.json";
@@ -121,6 +126,11 @@ const NEW_HAOQI_DRAFTS: GeneratedHaoqiDraft[] = [
   batchBook56,
   batchBook57,
   batchBook58,
+  batchBook59,
+  batchBook60,
+  batchBook61,
+  batchBook62,
+  batchBook63,
 
   haiLangDraft,
   chaoXiDraft,

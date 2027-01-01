@@ -1,0 +1,99 @@
+{
+  "_draft": "UNREVIEWED DRAFT — review text, generate images, then move into src/lib/library/ (see scripts/README.md)",
+  "book": {
+    "englishTitle": "Why Do Pine Cones Open and Close?",
+    "englishSlug": "why-do-pine-cones-open-and-close",
+    "id": "song-guo-wei-shen-me-hui-kai-he",
+    "seriesId": "haoqi",
+    "title": "松果为什么会开合",
+    "subtitle": "水边的发现，晴天的答案",
+    "question": "松果为什么会开合？",
+    "moral": {
+      "zh": "松果鳞片不同层吸水和干燥时收缩的程度不同，会因此弯曲；干燥时张开有利于带翅种子散开。",
+      "en": "Different layers of a pine cone’s scales swell and shrink by different amounts, making them bend. When dry, the scales open and help winged seeds spread."
+    },
+    "pages": [
+      {
+        "page": 1,
+        "zhText": "午后，小树和妈妈在松树下散步。地上有颗干松果，鳞片一片片张开。",
+        "enText": "One afternoon, Xiaoshu and Mom walk beneath a pine tree. A dry pine cone lies on the ground, its scales spread open.",
+        "illustrationPrompt": "A sunny pine grove, Xiaoshu and his mother pause beside a dry open pine cone on the path; Xiaoshu crouches with curious delight, medium-wide view with the tree canopy above and cone in the foreground, no text in image"
+      },
+      {
+        "page": 2,
+        "zhText": "小树捡起来，轻轻摇了摇。几颗带薄翅的小种子落在掌心。",
+        "enText": "Xiaoshu picks it up and gives it a gentle shake. A few little winged seeds fall into his palm.",
+        "illustrationPrompt": "Close view of Xiaoshu’s hands holding the open cone as tiny winged seeds drop into his palm, his face peeking into frame with surprised interest, soft forest light, no text in image"
+      },
+      {
+        "page": 3,
+        "zhText": "回家后，小树把松果放进浅水碗。妈妈陪他蹲下，等着看会怎样。",
+        "enText": "At home, Xiaoshu places the cone in a shallow bowl of water. Mom crouches beside him to see what happens.",
+        "illustrationPrompt": "At a cozy kitchen table, Xiaoshu carefully sets the cone in a shallow clear bowl while Mom watches beside him, low close camera at bowl height, warm window light, no text in image"
+      },
+      {
+        "page": 4,
+        "zhText": "过了一阵，小树再来看。刚才张开的鳞片，竟慢慢合拢了。",
+        "enText": "After a while, Xiaoshu looks again. The scales that were open have slowly closed.",
+        "illustrationPrompt": "The same kitchen table later, Xiaoshu leans close to inspect the now closed cone in the bowl, eyebrows raised, tight composition focused on his face and the cone, no text in image"
+      },
+      {
+        "page": 5,
+        "zhText": "他把松果取出来，放在窗边晾干。小树想：明天会不会又变呢？",
+        "enText": "He lifts the cone out and leaves it to dry by the window. Xiaoshu wonders if it will change again tomorrow.",
+        "illustrationPrompt": "Xiaoshu gently places the damp cone on a small tray by a bright window, Mom nearby with a towel, side view showing the bowl and drying spot, thoughtful calm mood, no text in image"
+      },
+      {
+        "page": 6,
+        "zhText": "第二天早晨，阳光照进屋。小树跑来一看，松果又张开了。",
+        "enText": "The next morning, sunlight fills the room. Xiaoshu hurries over and finds the cone open again.",
+        "illustrationPrompt": "Morning sun across the windowsill, Xiaoshu arrives in a quick step and spots the reopened cone on its tray, lively medium shot with warm light and clear view of the scales, no text in image"
+      },
+      {
+        "page": 7,
+        "zhText": "妈妈又泡湿了一颗松果。小树把两颗排排坐，湿的合着，干的张着。",
+        "enText": "Mom soaks another pine cone. Xiaoshu sets the two side by side. The wet one is closed and the dry one is open.",
+        "illustrationPrompt": "Overhead view of two cones beside the shallow bowl: the wet cone closed and the dry cone open, Xiaoshu’s hands arranging them carefully as Mom looks on, no text in image"
+      },
+      {
+        "page": 8,
+        "zhText": "妈妈说，松果鳞片有不同的层。吸水时，这些层膨胀的程度不一样。",
+        "enText": "Mom explains that each cone scale has different layers. When they take in water, the layers swell by different amounts.",
+        "illustrationPrompt": "At the table, Mom points gently to a simple magnifying glass beside a cone while Xiaoshu studies it closely, intimate medium close-up, natural materials and accurate cone details, no text in image"
+      },
+      {
+        "page": 9,
+        "zhText": "一层胀得多，一层胀得少，鳞片就弯起来。干燥时，各层收缩也不同。",
+        "enText": "One layer swells more than another, so the scale bends. As it dries, the layers shrink by different amounts too.",
+        "illustrationPrompt": "Xiaoshu examines a single scale with a magnifying glass, Mom beside him tracing its layered shape with a finger in the air, close view, clear gentle focus, no text in image"
+      },
+      {
+        "page": 10,
+        "zhText": "湿的时候，鳞片往里弯，松果合上了。干了，鳞片往外翘，松果又张开了。",
+        "enText": "When wet, the scales bend inward and the cone closes. When dry, they curl outward and the cone opens again.",
+        "illustrationPrompt": "Two cones on the table show the wet closed and dry open states, Xiaoshu compares them with one finger pointing to each, balanced side-by-side composition, no text in image"
+      },
+      {
+        "page": 11,
+        "zhText": "小树明白了：松果没有肌肉。干燥时张开的鳞片，能让带翅种子散开。",
+        "enText": "Xiaoshu understands: the cone has no muscles. When dry, its open scales help winged seeds spread.",
+        "illustrationPrompt": "Back beneath the pine tree, Xiaoshu holds an open cone while a few winged seeds drift on a light breeze, Mom smiles nearby, wide view with gentle natural motion, no text in image"
+      },
+      {
+        "page": 12,
+        "zhText": "小树把松果放回树下。抬头看着松枝，他又好奇：种子会飞到哪里呢？",
+        "enText": "Xiaoshu places the cone beneath the tree. Looking up at the branches, he wonders: where might the seeds fly?",
+        "illustrationPrompt": "Under the pine tree, Xiaoshu sets the open cone on the ground and looks up through the branches, Mom beside him, wide peaceful closing scene with a few seeds in the breeze, no text in image"
+      }
+    ],
+    "ageLabel": "4-8 岁",
+    "publishedAt": "2027-01-01",
+    "order": 60,
+    "comingSoon": true
+  },
+  "imagePromptKit": {
+    "globalStyle": "Premium dreamy 3D cartoon fairytale illustration, whimsical lighting, magical atmosphere, rounded clay-like character materials, elegant storybook scene, consistent camera, lighting, material, and color palette across the whole series.",
+    "characterConsistency": "Xiaoshu is always the same five-year-old Chinese boy with short black hair, a white short-sleeved shirt, yellow overalls, and small red shoes; his mother has shoulder-length dark hair and wears a soft green cardigan with a cream skirt.",
+    "negative": "No text, letters, captions, or watermarks; no scary imagery; no fantasy causes presented as fact; no literal faces on plants or sun; no muscles or muscle-like fibers in pine cone scales; no inaccurate seeds or scale movement."
+  }
+}

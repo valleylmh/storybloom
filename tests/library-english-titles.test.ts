@@ -4,6 +4,7 @@ import { getAllSeries, getBook, getBookByEnglishSlug, getPublishedBooks, getSeri
 import { ENGLISH_BOOKS, bookEnglishTitle } from "@/lib/library/english-titles";
 import { libraryBookPath, librarySeriesPath } from "@/lib/library/paths";
 import { bookDescription, bookMetadata, bookStructuredData } from "@/lib/library/seo";
+import generated from "../src/lib/library/english-generated.json";
 import { middleware } from "@/middleware";
 
 const CJK = /[㐀-鿿]/;
@@ -43,6 +44,17 @@ describe("English library titles and URLs", () => {
     expect(proverb.headers.get("location")).toBe(`${base}/en/library/chinese-proverbs/many-hands-make-the-fire-burn-high`);
     const unknownBook = middleware(new NextRequest(`${base}/en/library/richang/missing`));
     expect(unknownBook.headers.get("location")).toBeNull();
+  });
+
+  it("routes the five new science books using their generated English metadata", () => {
+    const books = getPublishedBooks("haoqi").filter(book => book.order >= 59 && book.order <= 63);
+    expect(books).toHaveLength(5);
+    for (const book of books) {
+      const key = "haoqi/" + book.id;
+      expect(generated).toHaveProperty(key, { title: book.englishTitle, slug: book.englishSlug });
+      expect(bookEnglishTitle(book)).toBe(book.englishTitle);
+      expect(libraryBookPath(book, "en")).toBe("/en/library/science-stories/" + book.englishSlug);
+    }
   });
 
   it("preserves the original science book URLs and query strings after translation", () => {

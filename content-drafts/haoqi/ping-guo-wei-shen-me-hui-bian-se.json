@@ -1,0 +1,99 @@
+{
+  "_draft": "UNREVIEWED DRAFT — review text, generate images, then move into src/lib/library/ (see scripts/README.md)",
+  "book": {
+    "englishTitle": "Why Do Cut Apples Turn Brown?",
+    "englishSlug": "why-do-cut-apples-turn-brown",
+    "id": "ping-guo-wei-shen-me-hui-bian-se",
+    "seriesId": "haoqi",
+    "title": "切开的苹果为什么会变褐色",
+    "subtitle": "白盘里的两瓣苹果",
+    "question": "切开的苹果为什么会变褐色？",
+    "moral": {
+      "zh": "苹果切开后，果肉细胞受损，酶帮助其中一些物质与氧气反应，逐渐形成褐色物质；柠檬汁中的酸和维生素C能减慢褐变。",
+      "en": "When an apple is cut, damaged cells let enzymes help some substances react with oxygen, gradually forming brown pigments. The acid and vitamin C in lemon juice slow this browning."
+    },
+    "pages": [
+      {
+        "page": 1,
+        "zhText": "爸爸在厨房切苹果。小树站在桌边，看着白盘里的两瓣苹果。",
+        "enText": "Dad cuts an apple in the kitchen. Beside the table, Xiaoshu watches two apple halves on a white plate.",
+        "illustrationPrompt": "Medium-wide kitchen view: Xiaoshu, a five-year-old Chinese boy with short black hair, white short-sleeved shirt, yellow overalls, and red shoes, watches his father in a teal sweater and brown trousers place two fresh apple halves on a white plate; warm morning light, curious expressions, no text in image"
+      },
+      {
+        "page": 2,
+        "zhText": "爸爸往一瓣果肉上滴了几滴柠檬汁，另一瓣什么也没加。小树凑近看。",
+        "enText": "Dad drips a little lemon juice onto one half. He leaves the other plain, and Xiaoshu leans in to look.",
+        "illustrationPrompt": "Close tabletop view: Dad gently squeezes lemon over one apple half on the white plate while the other stays plain; Xiaoshu leans close with bright curious eyes, kitchen softly blurred behind, no text in image"
+      },
+      {
+        "page": 3,
+        "zhText": "两瓣苹果看起来几乎一样。小树猜，它们等一会儿还会一样吗？",
+        "enText": "The halves look almost the same. Xiaoshu wonders if they will still match after a while.",
+        "illustrationPrompt": "Overhead close view of the white plate with one lemon-dotted apple half and one plain half; Xiaoshu's small hands rest safely on the table edge as he studies them, thoughtful mood, no text in image"
+      },
+      {
+        "page": 4,
+        "zhText": "小树去窗边搭积木。回来时，他发现没滴柠檬汁的那瓣颜色深了一点。",
+        "enText": "Xiaoshu goes to build by the window. When he returns, the plain apple looks a little darker.",
+        "illustrationPrompt": "Wide kitchen scene: Xiaoshu returns from a small block tower near the window and notices the plate on the table; the plain apple half is just slightly darker than the lemon-treated one, his eyebrows lift in surprise, no text in image"
+      },
+      {
+        "page": 5,
+        "zhText": "他俯身细看：白盘没变，柠檬汁那瓣也更浅。变色的是露出的果肉。",
+        "enText": "He bends close: the plate has not changed, and the lemony half is paler. The exposed apple flesh has changed color.",
+        "illustrationPrompt": "Tight side close-up of Xiaoshu inspecting both apple halves on the clean white plate; the plain cut surface is faintly tan while the lemony surface stays pale, focused curious expression, no text in image"
+      },
+      {
+        "page": 6,
+        "zhText": "爸爸说，刀切开苹果时，果肉里的许多细胞也被切破了。",
+        "enText": "Dad explains that cutting the apple also breaks many cells inside its flesh.",
+        "illustrationPrompt": "Medium shot at the kitchen table: Dad points gently toward the cut surfaces while Xiaoshu listens and looks closely; the plate sits between them, calm explanatory moment, no text in image"
+      },
+      {
+        "page": 7,
+        "zhText": "细胞破了，里面一些物质就更容易碰到空气中的氧气。小树看看果肉表面。",
+        "enText": "When cells break, some substances inside can meet oxygen in the air more easily. Xiaoshu studies the cut surface.",
+        "illustrationPrompt": "Close view of the apple halves with open air around their cut surfaces; Xiaoshu watches from the side as Dad gestures toward the exposed flesh, simple realistic kitchen scene, no text in image"
+      },
+      {
+        "page": 8,
+        "zhText": "果肉里的酶会帮助这些物质和氧气反应。变化一点点累积，颜色渐渐变褐。",
+        "enText": "Enzymes in the flesh help those substances react with oxygen. As the change builds, the apple slowly turns brown.",
+        "illustrationPrompt": "Macro storybook view of the plain apple's cut flesh gradually showing a soft tan-brown tint, with no visible fantasy symbols; Xiaoshu observes through a small magnifying glass, accurate grounded science illustration, no text in image"
+      },
+      {
+        "page": 9,
+        "zhText": "小树比较两瓣：滴过柠檬汁的颜色浅些。柠檬汁里的酸和维生素C能减慢褐变。",
+        "enText": "Xiaoshu compares the halves: the one with lemon juice is paler. Lemon's acid and vitamin C slow the browning.",
+        "illustrationPrompt": "Overhead comparison of both apple halves on the white plate, plain half lightly brown and lemon-treated half paler; Xiaoshu points from one to the other, pleased by his observation, no text in image"
+      },
+      {
+        "page": 10,
+        "zhText": "爸爸把苹果收进盒子里。小树发现，少接触空气，也能让变色慢一些。",
+        "enText": "Dad puts the apple pieces in a container. Xiaoshu notices that less contact with air can also slow the color change.",
+        "illustrationPrompt": "Medium kitchen close shot: Dad places the apple pieces into a clear lidded food container while Xiaoshu watches carefully; the white plate is beside them, gentle practical action, no text in image"
+      },
+      {
+        "page": 11,
+        "zhText": "吃苹果时，小树认出两种颜色。他咬一口，清甜的果汁在嘴里散开。",
+        "enText": "At snack time, Xiaoshu recognizes the two colors. He takes a bite, and the sweet apple juice fills his mouth.",
+        "illustrationPrompt": "Warm medium shot at the kitchen table: Xiaoshu safely eats an apple piece with Dad beside him; the white plate and container sit nearby, relaxed happy faces, no text in image"
+      },
+      {
+        "page": 12,
+        "zhText": "小树看着剩下的苹果又想：放进冰箱，变褐色会不会更慢呢？",
+        "enText": "Looking at the apple left on the plate, Xiaoshu wonders: would it turn brown more slowly in the fridge?",
+        "illustrationPrompt": "Wide evening kitchen view: Xiaoshu gazes thoughtfully at the remaining apple on the white plate while the refrigerator stands nearby and Dad smiles softly; cozy light, open-ended curiosity, no text in image"
+      }
+    ],
+    "ageLabel": "4-8 岁",
+    "publishedAt": "2027-01-01",
+    "order": 62,
+    "comingSoon": true
+  },
+  "imagePromptKit": {
+    "globalStyle": "Premium dreamy 3D cartoon fairytale illustration, whimsical lighting, magical atmosphere, rounded clay-like character materials, elegant storybook scene, consistent camera, lighting, material, and color palette across the whole series.",
+    "characterConsistency": "Keep Xiaoshu the same on every page: a five-year-old Chinese boy with short black hair, a white short-sleeved shirt, yellow overalls, and small red shoes; his father has short black hair and wears a teal sweater and brown trousers.",
+    "negative": "No text, letters, labels, or watermarks; no scary imagery; no fantasy beings or literal faces on fruit, enzymes, oxygen, or the sun; no incorrect science visuals; no child holding or using a knife."
+  }
+}

@@ -1,0 +1,99 @@
+{
+  "_draft": "UNREVIEWED DRAFT — review text, generate images, then move into src/lib/library/ (see scripts/README.md)",
+  "book": {
+    "englishTitle": "Why Does a Snail Leave a Silvery Trail?",
+    "englishSlug": "why-does-a-snail-leave-a-silvery-trail",
+    "id": "wo-niu-wei-shen-me-liu-xia-yin-xian",
+    "seriesId": "haoqi",
+    "title": "蜗牛爬过为什么会留下银线",
+    "subtitle": "雨后花园里，一道亮光引出小发现",
+    "question": "蜗牛爬过为什么会留下银线？",
+    "moral": {
+      "zh": "蜗牛用腹足分泌的黏液帮助附着和滑行，减少摩擦擦伤；留下的薄薄黏液会反射光线，角度不同，看起来就有明有暗。",
+      "en": "A snail’s foot makes mucus that helps it grip and glide, reducing friction and scrapes. The thin trail reflects light, so it looks brighter or dimmer from different angles."
+    },
+    "pages": [
+      {
+        "page": 1,
+        "zhText": "雨停了，小树和妈妈来到花园。石阶边，一道细细的银线闪了一下。",
+        "enText": "The rain has stopped. Xiaoshu and Mom step into the garden. A thin silvery line glints beside the stone path.",
+        "illustrationPrompt": "Wide view of a rain-fresh garden, Xiaoshu in yellow overalls and red shoes beside his mother near a wet stone path, both noticing a faint shiny trail, curious expressions, soft post-rain light, no text in image"
+      },
+      {
+        "page": 2,
+        "zhText": "小树蹲下来，顺着银线找去。叶子下面，一只蜗牛正慢慢爬行。",
+        "enText": "Xiaoshu crouches and follows the silvery line. Beneath a leaf, a snail is slowly crawling.",
+        "illustrationPrompt": "Medium low-angle view beside a leafy garden bed, Xiaoshu crouching at a respectful distance and pointing along the trail toward a snail under a leaf, Mom nearby, focused gentle curiosity, no text in image"
+      },
+      {
+        "page": 3,
+        "zhText": "他没有伸手，只把脸凑近些看。蜗牛宽宽的腹足贴着湿石头。",
+        "enText": "He keeps his hands to himself and leans closer to look. The snail’s broad foot rests against the damp stone.",
+        "illustrationPrompt": "Close ground-level view of the snail’s broad underside on wet stone, Xiaoshu watching from nearby without touching, hands held back, Mom calmly beside him, no text in image"
+      },
+      {
+        "page": 4,
+        "zhText": "瞧，蜗牛的腹足一小段一小段地收缩、舒展，像一道道小波浪。",
+        "enText": "Look! Tiny sections of the snail’s foot tighten and relax in waves as it moves.",
+        "illustrationPrompt": "Close side view of a snail gliding along a damp stone, subtle wave-like muscle movement visible along its broad foot, Xiaoshu and Mom softly watching in the background, no text in image"
+      },
+      {
+        "page": 5,
+        "zhText": "“它怎么贴得住？”小树问。妈妈指指腹足下那层薄薄的黏液。",
+        "enText": "“How does it stay attached?” Xiaoshu asks. Mom points out the thin layer of mucus beneath the foot.",
+        "illustrationPrompt": "Medium close view of Mom pointing gently toward the snail’s contact with the stone while Xiaoshu listens, snail remains undisturbed, clear damp surface and soft garden details, no text in image"
+      },
+      {
+        "page": 6,
+        "zhText": "黏液让蜗牛既能贴稳，又能滑动，还能保护柔软的腹足，免得它被擦伤。",
+        "enText": "The mucus helps the snail grip and glide. It also protects the soft foot from scrapes.",
+        "illustrationPrompt": "Low close view showing the snail gliding smoothly over a rough-edged garden stone with a thin moist layer beneath its foot, Xiaoshu observing from a safe distance, no text in image"
+      },
+      {
+        "page": 7,
+        "zhText": "蜗牛爬过后，石头上留下一层很薄的黏液。小树发现，银线就在这里。",
+        "enText": "After the snail passes, a very thin layer of mucus remains on the stone. Xiaoshu spots the silvery trail.",
+        "illustrationPrompt": "Ground-level view of the snail moving onward, a fine wet trail left behind on the stone, Xiaoshu following it with his eyes, Mom beside him, no text in image"
+      },
+      {
+        "page": 8,
+        "zhText": "斜斜的阳光照来，薄薄的湿痕反射亮光，银线一下子清楚了。",
+        "enText": "Slanting sunlight reaches the damp trail. Light reflects from the thin wet layer, making the silvery line stand out.",
+        "illustrationPrompt": "Close view of angled sunlight falling across the snail trail on a garden stone, the wet line catching a bright glint, Xiaoshu’s attentive face visible nearby, no text in image"
+      },
+      {
+        "page": 9,
+        "zhText": "小树挪到一旁，银线变暗；再换个角度看，它又亮起来。",
+        "enText": "Xiaoshu steps to one side, and the trail looks dimmer. From another angle, it shines again.",
+        "illustrationPrompt": "Medium view of Xiaoshu taking a small step sideways to compare the trail’s changing brightness, Mom watches with a warm smile, sunlight and wet stone clearly visible, no text in image"
+      },
+      {
+        "page": 10,
+        "zhText": "旁边的干石头没有银光。小树看看湿痕，又看看蜗牛走过的方向。",
+        "enText": "The dry stone nearby does not shine. Xiaoshu compares it with the damp trail and follows the snail’s path with his eyes.",
+        "illustrationPrompt": "Slight overhead view of a dry stone beside the shiny damp trail, Xiaoshu comparing the two surfaces while the snail continues farther along the path, Mom nearby, no text in image"
+      },
+      {
+        "page": 11,
+        "zhText": "“黏液帮它走路，薄薄的湿痕还会反光。”小树轻声说，继续跟着银线看。",
+        "enText": "“The mucus helps it move, and the thin wet trail reflects light,” Xiaoshu says softly, following the line with his eyes.",
+        "illustrationPrompt": "Medium view of Xiaoshu thoughtfully watching the trail continue across the garden stone, Mom listening beside him, snail visible ahead among damp leaves, no text in image"
+      },
+      {
+        "page": 12,
+        "zhText": "蜗牛爬进叶影里，银线渐渐看不见了。小树望着湿叶：雨滴为什么也会发亮？",
+        "enText": "The snail slips into the leafy shade, and its trail fades from view. Xiaoshu looks at a wet leaf: why do raindrops shine too?",
+        "illustrationPrompt": "Wide garden view with the snail partly hidden under leaves, the trail fading into shade, Xiaoshu looking up at bright raindrops on a leaf while Mom stands beside him, thoughtful and calm, no text in image"
+      }
+    ],
+    "ageLabel": "4-8 岁",
+    "publishedAt": "2027-01-01",
+    "order": 63,
+    "comingSoon": true
+  },
+  "imagePromptKit": {
+    "globalStyle": "Premium dreamy 3D cartoon fairytale illustration, whimsical lighting, magical atmosphere, rounded clay-like character materials, elegant storybook scene, consistent camera, lighting, material, and color palette across the whole series.",
+    "characterConsistency": "Xiaoshu is always the same five-year-old Chinese boy with short black hair, a white short-sleeved shirt, yellow overalls, and little red shoes; his mother has shoulder-length dark hair and wears a teal cardigan and a cream skirt.",
+    "negative": "No text, letters, captions, watermarks, logos, scary imagery, touching or handling the snail, incorrect science visuals, or a literal face on the sun explaining things as fact."
+  }
+}
