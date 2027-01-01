@@ -45,6 +45,22 @@ describe("English library titles and URLs", () => {
     expect(unknownBook.headers.get("location")).toBeNull();
   });
 
+  it("preserves the original science book URLs and query strings after translation", () => {
+    const origin = "https://storybloom.test";
+    const books = getPublishedBooks("haoqi").filter(book => book.order >= 49 && book.order <= 58);
+    expect(books).toHaveLength(10);
+    for (const book of books) {
+      const oldPath = "/en/library/science-stories/" + book.id;
+      const path = libraryBookPath(book, "en");
+      expect(path).not.toBe(oldPath);
+      const redirect = middleware(new NextRequest(origin + oldPath + "?lang=en&ref=book"));
+      expect(redirect.status).toBe(308);
+      expect(redirect.headers.get("location")).toBe(origin + path + "?lang=en&ref=book");
+      expect(middleware(new NextRequest(origin + path)).status).toBe(200);
+      expect(libraryBookPath(book, "zh")).toBe("/library/haoqi/" + book.id);
+    }
+  });
+
   it("publishes English metadata with the localized slug and reciprocal alternates", () => {
     const book = getBook("richang", "yao-huang-de-di-yi-ke-xiao-ru-ya")!;
     const series = getSeries("richang")!;

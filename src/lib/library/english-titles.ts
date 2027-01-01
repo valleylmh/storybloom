@@ -236,6 +236,16 @@ export const ENGLISH_BOOKS: Record<string, { title: string; slug: string }> = {
   "haoqi/shui-dao-wei-shen-me-zhang-zai-shui-tian": { title: "Why Does Rice Grow in Water?", slug: "why-does-rice-grow-in-water" },
   "haoqi/qiu-yin-wei-shen-me-zai-tu-li-zuan": { title: "Why Do Earthworms Burrow in the Soil?", slug: "why-do-earthworms-burrow-in-the-soil" },
   "haoqi/cai-yuan-de-hua-wei-shen-me-bian-cheng-gua": { title: "How Do Garden Flowers Turn into Gourds?", slug: "how-do-garden-flowers-turn-into-gourds" },
+  "haoqi/ma-yi-wei-shen-me-yao-pai-dui-zou": { title: "Why Do Ants Walk in a Line?", slug: "why-do-ants-walk-in-a-line" },
+  "haoqi/shui-li-de-kuai-zi-wei-shen-me-wan-le": { title: "Why Does a Chopstick Look Bent in Water?", slug: "why-does-a-chopstick-look-bent-in-water" },
+  "haoqi/yu-mi-wei-shen-me-hui-bian-cheng-bao-mi-hua": { title: "How Does Corn Turn into Popcorn?", slug: "how-does-corn-turn-into-popcorn" },
+  "haoqi/zuo-zai-che-li-wei-shen-me-shu-zai-wang-hou-pao": { title: "Why Do Trees Seem to Move Backward When We Ride in a Car?", slug: "why-do-trees-seem-to-move-backward" },
+  "haoqi/la-lian-wei-shen-me-yi-la-jiu-he-qi-lai-le": { title: "How Does a Zipper Work?", slug: "how-does-a-zipper-work" },
+  "haoqi/bi-hu-wei-shen-me-neng-zai-qiang-shang-pa": { title: "How Do Geckos Climb Walls?", slug: "how-do-geckos-climb-walls" },
+  "haoqi/fei-ji-na-me-zhong-wei-shen-me-neng-fei-shang-tian": { title: "How Can Such a Heavy Airplane Fly?", slug: "how-can-a-heavy-airplane-fly" },
+  "haoqi/wei-shen-me-shui-zhao-le-hai-hui-zuo-meng": { title: "Why Do We Dream When We Sleep?", slug: "why-do-we-dream" },
+  "haoqi/ci-tie-wei-shen-me-neng-ge-kong-xi-dong-xi": { title: "How Can a Magnet Pull Things Without Touching Them?", slug: "how-do-magnets-pull-without-touching" },
+  "haoqi/xi-gua-wei-shen-me-zhang-zai-di-shang-ping-guo-que-zhang-zai-shu-shang": { title: "Why Do Watermelons Grow on the Ground and Apples on Trees?", slug: "why-do-watermelons-grow-on-the-ground-and-apples-on-trees" },
 
   // 唐诗
   "tangshi/yong-e": { title: "Ode to the Goose", slug: "ode-to-the-goose" },

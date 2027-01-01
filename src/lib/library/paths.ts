@@ -41,6 +41,12 @@ for (const contentId of Object.keys(ENGLISH_BOOKS)) {
   const [seriesId, id] = contentId.split("/");
   const destination = libraryBookPath({ seriesId, id }, "en");
   legacyPaths.set(`/en/library/${contentId}`, destination);
+  // Before a translated title exists the public URL uses the English series
+  // slug and the original book ID. Keep bookmarks working after translation.
+  const previous = librarySeriesPath(seriesId, "en") + "/" + id;
+  if (seriesId === "haoqi" && previous !== destination) {
+    legacyPaths.set(previous, destination);
+  }
   // Proverbs were originally published under the idiom series.
   if (seriesId === "yanyu" && !ENGLISH_BOOKS[`chengyu/${id}`]) {
     legacyPaths.set(`/en/library/chengyu/${id}`, destination);
