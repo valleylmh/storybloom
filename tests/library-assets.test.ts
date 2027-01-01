@@ -8,6 +8,19 @@ afterEach(() => {
 });
 
 describe("library-assets helper", () => {
+  it("versions only the redrawn curiosity images and keeps canonical paths for exports", async () => {
+    vi.stubEnv("NEXT_PUBLIC_LIBRARY_ASSET_BASE_URL", ASSET_BASE);
+    vi.resetModules();
+    const { libraryAssetUrl, toLibraryAssetPath } = await import("@/lib/library-assets");
+    const prefix = "/library/haoqi/ma-yi-wei-shen-me-yao-pai-dui-zou/";
+    const first = prefix + "1.webp";
+    expect(libraryAssetUrl(first)).toBe(ASSET_BASE + first + "?v=eb71c3ddae");
+    expect(toLibraryAssetPath(libraryAssetUrl(first))).toBe(first);
+    for (const path of [prefix + "2.webp", prefix + "1.webp?custom=1", "/library/haoqi/other/1.webp"]) {
+      expect(libraryAssetUrl(path)).toBe(ASSET_BASE + path);
+    }
+  });
+
   it("never chooses a shared CDN or remote recording for an unconfigured fork", async () => {
     vi.stubEnv("NEXT_PUBLIC_STUDIO_WORKER", "1");
     vi.stubEnv("NEXT_PUBLIC_LIBRARY_ASSET_BASE_URL", "");
