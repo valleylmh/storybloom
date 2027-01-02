@@ -68,6 +68,18 @@ describe("storybook playback state machine", () => {
     expect(retrying).toMatchObject({ status: "loading", error: null });
   });
 
+  it.each(["playing", "paused"] as const)("keeps the %s session when restoring the mini player's language", (status) => {
+    const timeline = playbackReducer(createInitialPlaybackState({ languageMode: "zh" }), {
+      type: "TIMELINE_POSITION", pageIndex: 2, positionMs: 6_400, durationMs: 12_000,
+    });
+    const snapshot = status === "playing"
+      ? playbackReducer(timeline, { type: "PLAY_STARTED", source: "cloud" })
+      : playbackReducer(timeline, { type: "PAUSED", positionMs: 6_400 });
+    const restored = playbackReducer(snapshot, { type: "SERIES_LANGUAGE_RESTORED", languageMode: "en" });
+    expect(restored).toEqual({ ...snapshot, languageMode: "en" });
+    expect(restored).toMatchObject({ status, pageIndex: 2, positionMs: 6_400 });
+  });
+
   it("cancels the previous mode state before restarting in a new language", () => {
     const playing = playbackReducer(createInitialPlaybackState(), {
       type: "PLAY_STARTED",

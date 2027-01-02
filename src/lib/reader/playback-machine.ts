@@ -45,6 +45,7 @@ export type PlaybackEvent =
   | { type: "STOPPED" }
   | { type: "PAGE_SELECTED"; pageIndex: number; continuePlayback: boolean }
   | { type: "LANGUAGE_CHANGED"; languageMode: BrowserNarrationMode; restart: boolean }
+  | { type: "SERIES_LANGUAGE_RESTORED"; languageMode: BrowserNarrationMode }
   | { type: "AUTO_ADVANCE_CHANGED"; autoAdvance: boolean }
   | { type: "HIGHLIGHT_CHANGED"; highlight: BrowserNarrationMode | null }
   | { type: "TIMELINE_POSITION"; pageIndex: number; positionMs: number; durationMs: number }
@@ -150,6 +151,8 @@ export function playbackReducer(
           : null,
         error: null,
       };
+    case "SERIES_LANGUAGE_RESTORED":
+      return { ...state, languageMode: event.languageMode };
     case "LANGUAGE_CHANGED":
       return {
         ...state,

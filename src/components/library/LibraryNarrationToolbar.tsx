@@ -1064,7 +1064,14 @@ export default function LibraryNarrationToolbar({
 
   const handlePrimaryAction = useCallback(() => {
     if (!turnModeActive) onRequestTurnMode();
-    switch (stateRef.current.status) {
+    // The shared player can already be running before the reader's first effects settle.
+    const live = usesSeriesPlayer && contentId
+      ? seriesAudioPlayer.getActiveStateForBook(contentId)
+      : null;
+    const status = live?.phase === "playing" || live?.phase === "paused" || live?.phase === "loading"
+      ? live.phase
+      : stateRef.current.status;
+    switch (status) {
       case "loading":
         return;
       case "playing":
@@ -1089,6 +1096,7 @@ export default function LibraryNarrationToolbar({
       }
     }
   }, [
+    contentId,
     initialPositionMs,
     onRequestTurnMode,
     pausePlayback,
@@ -1097,6 +1105,7 @@ export default function LibraryNarrationToolbar({
     resumePlayback,
     startPagePlayback,
     turnModeActive,
+    usesSeriesPlayer,
   ]);
 
   const handleLanguageModeChange = useCallback(
@@ -1442,12 +1451,19 @@ export default function LibraryNarrationToolbar({
     previousLanguageModeRef.current = languageMode;
     const restart = languageRestartRef.current;
     languageRestartRef.current = false;
+    // On return the parent restores the live language after the toolbar has
+    // already applied the player snapshot. A manual switch stops that session.
+    if (!restart && usesSeriesPlayer && contentId &&
+        seriesAudioPlayer.getActiveStateForBook(contentId)?.languageMode === languageMode) {
+      dispatch({ type: "SERIES_LANGUAGE_RESTORED", languageMode });
+      return;
+    }
     dispatch({ type: "LANGUAGE_CHANGED", languageMode, restart });
     if (restart) {
       const timer = window.setTimeout(() => void startPagePlayback(0), 0);
       return () => window.clearTimeout(timer);
     }
-  }, [languageMode, startPagePlayback]);
+  }, [contentId, languageMode, startPagePlayback, usesSeriesPlayer]);
 
   useEffect(() => {
     dispatch({ type: "AUTO_ADVANCE_CHANGED", autoAdvance });
