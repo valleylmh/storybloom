@@ -40,7 +40,7 @@ jobs:
           pnpm exec vitest run --maxWorkers=2
           tests/library-english-titles.test.ts tests/library-english-generation.test.ts tests/locale.test.ts
           tests/ai-providers.test.ts tests/cloudflare-unified.test.ts tests/route-error.test.ts
-          tests/image-circuit.test.ts tests/mengmaai-verification.test.ts
+          tests/image-circuit.test.ts tests/mengmaai-verification.test.ts tests/image-gateway-log.test.ts
           tests/illustration-client-concurrency.test.ts tests/illustration-route.test.ts
           tests/image-to-image-providers.test.ts tests/text-generation-executor.test.ts
           tests/library-reader-playback-controls.test.ts tests/library-feedback-api.test.ts

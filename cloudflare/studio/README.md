@@ -117,3 +117,12 @@ The separate media Worker has no domain routes in Git. Before managing that
 Worker, copy its config to wrangler.local.jsonc in the same directory and set
 the zone and routes for /library/* and /library-audio/v1/* there. Deploy that
 Worker separately with the local file. Keep private files out of Git.
+
+### 远程生图网关异常
+
+在 Worker 实时日志中筛选 `illustration.gateway_error`。本地脚本可查看标准错误输出。历史查询取决于所在环境的日志留存策略。新事件不保存请求地址、鉴权信息、提示词、参考图、原始异常或上游任务 ID。
+
+- 用 `traceId` 串联同一次网关调用的异常。按 `story`、`page`、`provider` 和 `attempt`（如有）关联 `illustration.provider_attempt`、`illustration.channel_error` 和 `illustration.commit`。轮询错误可能自行恢复，需检查最终结果。
+- `stage` 区分首次提交 `submit`、等待轮询 `poll_wait`、第 `poll` 次查询 `poll` 和下载 `download`。`duration` 是当前阶段耗时，`elapsedMs` 和 `remainingMs` 是本次调用的累计时间与剩余预算，均为毫秒。
+- `headersMs` 和 `httpStatus` 仅在收到响应头后出现。HTTP 200 后仍可能发生响应体中断或上游验证要求。`cfRay` 可用于关联 Cloudflare 请求。没有状态码不能证明请求未被接受，勿直接重发付费请求。
+- `reason` 和可选的 `networkCode` 用于区分 DNS、连接、TLS、超时及断连。运行时未暴露细节时保留粗分类。`errorClass` 沿用项目原有的错误分类。连续可重试的轮询失败仅记录前 3 次和之后每 10 次，最终超时单独记录。

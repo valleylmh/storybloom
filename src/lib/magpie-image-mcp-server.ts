@@ -1,4 +1,5 @@
 import "server-only";
+import { imageGatewayLog } from "./image-gateway-log";
 import { imageModel, imageOptions, magpieEndpoint } from "./ai/config";
 
 import { readImageResponse, imageResponseError, ImageResponseError, isVerificationResponse, withImageCircuit } from "@/lib/image-circuit";
@@ -216,12 +217,14 @@ async function parseHttpMcpResponse(response: Response): Promise<JsonRpcResponse
 }
 
 export async function callMagpieHttpSingleModel(input: {
+  provider?: string;
   url: string;
   token: string | null;
   arguments: Record<string, unknown>;
   deadline: number;
 }): Promise<string> {
   const mengmaai = String(input.arguments.model).startsWith("mengmaai/");
+  const trace = imageGatewayLog(input.provider ?? "magpie", input.deadline);
   const baseHeaders: Record<string, string> = {
     "User-Agent": "StoryBloom/1.0",
     ...(input.token ? { Authorization: `Bearer ${input.token}` } : {}),
@@ -240,6 +243,7 @@ export async function callMagpieHttpSingleModel(input: {
       body: JSON.stringify({ jsonrpc: "2.0", id, method, params }),
       signal: AbortSignal.timeout(remaining),
     });
+    trace.received(response);
     if (!response.ok) {
       throw imageResponseError(response, await readImageResponse(response));
     }
@@ -270,12 +274,14 @@ export async function callMagpieHttpSingleModel(input: {
 
     const fileUrl = result._meta?.["usemagpie.ai/files"]?.[0]?.url;
     if (typeof fileUrl === "string" && fileUrl.trim()) {
+      trace.begin("download");
       const targetUrl = resolveMagpieFileUrl(fileUrl.trim(), input.url);
       const fileRes = await fetch(targetUrl, {
         method: "GET", redirect: "manual",
         headers: baseHeaders,
         signal: AbortSignal.timeout(Math.max(1, input.deadline - Date.now())),
       });
+      trace.received(fileRes);
       if (!fileRes.ok) {
         throw new GenerationProviderError("upstream_5xx", `Magpie file download HTTP ${fileRes.status}`);
       }
@@ -289,12 +295,14 @@ export async function callMagpieHttpSingleModel(input: {
     const text = extractTextFromResult(result);
     const httpUrlMatch = text.match(/https?:\/\/[^\s"'<>]+/i);
     if (httpUrlMatch?.[0]) {
+      trace.begin("download");
       const targetUrl = resolveMagpieFileUrl(httpUrlMatch[0], input.url);
       const fileRes = await fetch(targetUrl, {
         method: "GET", redirect: "manual",
         headers: baseHeaders,
         signal: AbortSignal.timeout(Math.max(1, input.deadline - Date.now())),
       });
+      trace.received(fileRes);
       if (fileRes.ok) {
         const headerType = fileRes.headers.get("content-type")?.split(";")[0]?.trim() || "";
         const contentType = headerType.startsWith("image/") ? headerType : "image/png";
@@ -303,6 +311,8 @@ export async function callMagpieHttpSingleModel(input: {
           return { dataUri: `data:${contentType};base64,${bytes.toString("base64")}` };
         }
       }
+      // A text link can be provisional. Preserve polling but record the failed read.
+      if (pendingId) trace.failure(new GenerationProviderError("invalid_response"));
     }
 
     if (pendingId) return { pendingId };
@@ -310,20 +320,23 @@ export async function callMagpieHttpSingleModel(input: {
     throw new GenerationProviderError("invalid_response", "Magpie MCP completed without an image.");
   };
 
-  let current = await resolveToolResult(
+  let current = await trace.observe(async () => resolveToolResult(
     await rpc("tools/call", { name: "generate_image", arguments: input.arguments }),
-  );
+  ));
   if (current.dataUri) return current.dataUri;
 
   let pendingId = current.pendingId;
   while (pendingId) {
-    await waitForPoll(input.deadline);
+    trace.begin("poll_wait");
+    await trace.observe(() => waitForPoll(input.deadline));
+    trace.begin("poll");
     let polled: MagpieToolResult;
     try {
       polled = await rpc("tools/call", {
         name: "generation_result", arguments: { id: pendingId },
       });
     } catch (error) {
+      trace.failure(error);
       if (mengmaai && error instanceof ImageResponseError &&
           (error.httpStatus === 428 || error.reason === "verification_required")) throw error;
       const kind = classifyGenerationError(error);
@@ -333,9 +346,11 @@ export async function callMagpieHttpSingleModel(input: {
       continue;
     }
     if (polled.isError) {
-      throw new GenerationProviderError("upstream_5xx", extractTextFromResult(polled));
+      const error = new GenerationProviderError("upstream_5xx", extractTextFromResult(polled));
+      trace.failure(error);
+      throw error;
     }
-    current = await resolveToolResult(polled).catch(() => { throw unresolvedJob(); });
+    current = await trace.observe(() => resolveToolResult(polled)).catch(() => { throw unresolvedJob(); });
     if (current.dataUri) return current.dataUri;
     pendingId = current.pendingId ?? pendingId;
   }
@@ -561,6 +576,7 @@ export async function requestMagpieMcpImage(input: {
               : {}),
           };
           return await callMagpieHttpSingleModel({
+            provider: circuitRoute,
             url: cfg.url,
             token: cfg.token,
             arguments: args,

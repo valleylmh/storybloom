@@ -1515,7 +1515,7 @@ async function requestRegistered(
     if (entry.type === "mcp") {
       try {
         return await withImageCircuit(provider, entry.model, () => callMagpieHttpSingleModel({
-          url: entry.baseUrl, token: apiKey, deadline: Date.now() + timeoutMs,
+          provider, url: entry.baseUrl, token: apiKey, deadline: Date.now() + timeoutMs,
           arguments: { model: entry.model, n: 1, size,
             prompt: book ? prompt : withOrderedReferences(prompt, references),
             ...(references.length ? {reference_images: references.map(ref => ref.dataUri)} : {}),
