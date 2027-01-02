@@ -1,6 +1,6 @@
 import { credential, hasRegisteredImages, imageModel, imageOptions, imageOrder, registeredImage, withImageSlot, type RegisteredImage } from "./ai/config";
 import { recordIllustrationTime, slowIllustrationProvider } from "./illustration-latency";
-import { isDynamicPool } from "./illustration-dispatch";
+import { illustrationLimit, isDynamicPool } from "./illustration-dispatch";
 import { ImageResponseError, imageLogContext, readImageResponse, imageResponseError, ImageCircuitOpen, withImageCircuit } from "@/lib/image-circuit";
 import type {
   GenerationMode,
@@ -498,7 +498,7 @@ export function getImageToImageProviderForPage(pageNumber: number, pageCount = M
 
 export async function getSlowIllustrationProvider(reference: boolean) {
   const pool = reference ? getConfiguredImageToImageProviders() : getConfiguredImageProviders();
-  if (!isDynamicPool(new Set(pool))) return undefined;
+  if (pool.length < 4 || !isDynamicPool(new Set(pool))) return undefined;
   return slowIllustrationProvider(pool, p => getImageProviderModel(p) ?? p);
 }
 
@@ -719,7 +719,7 @@ async function getImageToImageReferenceImages(options?: IllustrationOptions) {
                     "warn",
                   );
                   // Do not let concurrent pages silently lose a shared visual anchor.
-                  if (process.env.NEXT_PUBLIC_STORY_IMAGE_CONCURRENCY === "4") {
+                  if (illustrationLimit() >= 3) {
                     throw new GenerationProviderError("not_found", "Story reference expired.");
                   }
                   return null;
@@ -1925,7 +1925,7 @@ async function generateWithProvider(
   options?: IllustrationOptions
 ) {
   const budget =
-    provider === "cpa" || provider === "openai" || provider === "orbitix" || provider === "magpie" || provider === "mengmaai" || provider === "lupi"
+    isRegistered(provider) || provider === "cpa" || provider === "openai" || provider === "orbitix" || provider === "magpie" || provider === "mengmaai" || provider === "lupi"
       ? 1_800
       : 800;
   const wardrobe = formatPageWardrobe(options?.wardrobe, options?.familyCharacters, budget);
@@ -2296,7 +2296,8 @@ export async function regeneratePage(
     getConfiguredImageProviders().includes(page.imagePlannedProvider)
       ? page.imagePlannedProvider : undefined;
   const referenceProvider = usesFamilyPhoto || customCharacterReferenceToken
-    ? (process.env.NEXT_PUBLIC_STORY_IMAGE_CONCURRENCY === "4" && page.imageAttemptId && page.imagePlannedProvider
+    ? (illustrationLimit() >= 3 && page.imageAttemptId && page.imagePlannedProvider &&
+        getConfiguredImageToImageProviders().includes(page.imagePlannedProvider)
         ? page.imagePlannedProvider : getImageToImageProviderForPage(page.page))
     : undefined;
   const generated = await generateIllustration(page.illustrationPrompt, seed, {

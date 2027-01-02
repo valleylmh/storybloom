@@ -1,12 +1,16 @@
 import type { ImageProvider, StoryPage } from "@/types";
 import { isRecentPendingIllustration } from "./illustration-request-policy";
 
-// Validate each mode separately. Never add an unconfigured route to either pool.
+// This setting is shared by the browser build and the server. Limit each
+// book to four simultaneous submissions even with a larger provider list.
+export function illustrationLimit() {
+  const raw = process.env.NEXT_PUBLIC_STORY_IMAGE_CONCURRENCY;
+  return raw && /^[1-4]$/.test(raw) ? Number(raw) : 2;
+}
+
 export function isDynamicPool(routes: Set<ImageProvider | undefined>) {
-  return process.env.NEXT_PUBLIC_STORY_IMAGE_CONCURRENCY === "4" &&
-    routes.size === 4 && !routes.has(undefined) &&
-    (Array.from(routes).every(route => route?.startsWith("ai-")) ||
-      (routes.has("magpie") && routes.has("orbitix") && routes.has("mengmaai") && routes.has("lupi")));
+  return illustrationLimit() >= 3 && routes.size >= 3 &&
+    !routes.has(undefined) && !routes.has("cpa") && !routes.has("pollinations");
 }
 
 export function chooseIdleProvider(

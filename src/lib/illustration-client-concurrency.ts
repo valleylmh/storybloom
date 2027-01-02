@@ -1,4 +1,4 @@
-import { isDynamicPool } from "./illustration-dispatch";
+import { illustrationLimit, isDynamicPool } from "./illustration-dispatch";
 import { getInitialIllustrationAction } from "./illustration-request-policy";
 import type { StoryPage } from "@/types";
 
@@ -19,10 +19,12 @@ export function getLiveIllustrationConcurrency(
     return 1;
   }
 
-  if (process.env.NEXT_PUBLIC_STORY_IMAGE_CONCURRENCY === "4") {
-    if (pages.length && pages.every(p => p.imageDeferredProvider)) return 3;
-    const routes = new Set(pages.map(p => p.imagePlannedProvider || p.imageProvider).filter(Boolean));
-    if (routes.size >= 4 && pages.every(p => p.imagePlannedProvider || p.imageProvider)) return 4;
+  const limit = illustrationLimit();
+  if (limit === 1) return 1;
+  const routes = new Set(pages.map(p => p.imagePlannedProvider || p.imageProvider));
+  if (isDynamicPool(routes)) {
+    if (pages.every(p => p.imageDeferredProvider)) routes.delete(pages[0].imageDeferredProvider);
+    return Math.min(limit, routes.size);
   }
   return DEFAULT_LIVE_ILLUSTRATION_CONCURRENCY;
 }
@@ -41,10 +43,10 @@ export function nextIllustrations(
   const queued = candidates.filter(p => getInitialIllustrationAction(p) === "start" &&
     !held.has(p.page) && (p.referencePendingUntil ?? 0) <= now);
   const providers = new Set([...running, ...queued].map(provider).filter(Boolean));
-  const limit = process.env.NEXT_PUBLIC_STORY_IMAGE_CONCURRENCY === "3" && providers.size > 1
+  // Preserve the explicitly opted-in three-request mode for legacy mixed books.
+  const limit = illustrationLimit() === 3 && providers.size > 1
     ? 3 : getLiveIllustrationConcurrency(pages);
-  const dynamic = (limit === 4 && isDynamicPool(new Set(pages.map(provider)))) ||
-    (limit === 3 && pages.every(p => p.imageDeferredProvider));
+  const dynamic = isDynamicPool(new Set(pages.map(provider)));
   const chosen = [...resume];
   while (running.length < limit && queued.length) {
     const busy = new Set(running.map(provider).filter(Boolean));
@@ -54,7 +56,6 @@ export function nextIllustrations(
     queued.sort((a, b) => rank(a) - rank(b));
     const page = queued.shift()!;
     const route = provider(page);
-    if (limit === 4 && !dynamic && (!route || busy.has(route))) continue;
     if (route === "cpa" && busy.has("cpa")) continue;
     running.push(page);
     chosen.push(page);

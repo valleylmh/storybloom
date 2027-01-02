@@ -201,3 +201,47 @@ it.each([
   expect(aiConfig).toThrow("Invalid AI provider configuration");
   expect(fetcher).not.toHaveBeenCalled();
 });
+
+it("mixes built-in and independent models on one gateway without reusing a retired route", async () => {
+  vi.stubEnv("NEXT_PUBLIC_STORY_IMAGE_CONCURRENCY", "4");
+  vi.stubEnv("MAGPIE_IMAGE_MCP_URL",baseUrl);
+  vi.stubEnv("MAGPIE_IMAGE_GATEWAY_KEY","fake");
+  vi.stubEnv("ORBITIX_API_KEY","retired");
+  vi.stubEnv("IMAGE_TO_IMAGE_PROVIDER_ORDER","orbitix");
+  const routes = ["magpie","ai-north","ai-south","lupi"];
+  config({
+    imageProviders:["north","south"].map(id => ({...secondary,id,model:id})),
+    routing:{images:"ai-south,magpie",references:routes.map(id=>id+":1").join(",")},
+  });
+  expect(getProviderForPage(1)).toBe("ai-south");
+  const plan=Array.from({length:8},(_,i)=>getImageToImageProviderForPage(i+1));
+  expect(plan).toEqual([...routes,...routes]);
+  expect(isDynamicPool(new Set(plan))).toBe(true);
+  const {requestBookImage}=await import("@/lib/image-generator");
+  const dataUri="data:image/png;base64,YWJj";
+  let peak=0,active=0;
+  fetcher.mockImplementation(async()=>{
+    peak=Math.max(peak,++active);
+    await new Promise(resolve=>setTimeout(resolve,10));
+    active--;
+    return Response.json({result:{content:[{type:"image",data:"YWJj",mimeType:"image/png"}]}});
+  });
+  await Promise.all(routes.map((_,i)=>requestBookImage("scene",[{dataUri,label:"hero"}],"1024x1024",i+1)));
+  expect(peak).toBe(4);
+  const args=fetcher.mock.calls.map(([url,init])=>{
+    expect(url).toBe(baseUrl);
+    return JSON.parse(init.body).params.arguments;
+  });
+  expect(args.map(a=>a.model)).toEqual(expect.arrayContaining(["north","south"]));
+  expect(args.every(a=>a.reference_images[0]===dataUri)).toBe(true);
+});
+
+it.each([
+  {images:"ai-primary",references:"ai-primary"},
+  {images:"ai-unknown",references:"ai-secondary"},
+  {images:"magpie"},
+])("rejects unsafe or incomplete mixed routing", routing=>{
+  config({imageProviders:[primary,secondary],routing});
+  expect(aiConfig).toThrow("Invalid AI provider configuration");
+  expect(fetcher).not.toHaveBeenCalled();
+});

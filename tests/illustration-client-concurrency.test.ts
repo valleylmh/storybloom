@@ -35,7 +35,7 @@ describe("four-channel scheduling", () => {
     expect(nextIllustrations(pages,new Set(),1,false,new Set()).map(p=>p.page)).toEqual([1,2,3,4]);
     const done = pages.map(p=>p.page === 4 ? {...p,imageStatus:"complete" as const} : p);
     expect(nextIllustrations(done,new Set([1,2,3]),5,false,new Set()).map(p=>p.page)).toEqual([5]);
-    expect(getLiveIllustrationConcurrency(pages.slice(0,3))).toBe(2);
+    expect(getLiveIllustrationConcurrency(pages.slice(0,3))).toBe(3);
     expect(getLiveIllustrationConcurrency([...pages,{}])).toBe(2);
   });
   it("respects pending references and held pages", () => {
@@ -75,4 +75,22 @@ it("prefers a healthy idle channel to one that just failed even if the latter ha
     })) as import("@/types").StoryPage[];
     expect(chooseIdleProvider(routes,pages,"orbitix")).toBe("magpie");
   } finally { vi.unstubAllEnvs(); }
+});
+
+describe("configurable illustration limits", () => {
+  afterEach(()=>vi.unstubAllEnvs());
+  const pages = (["magpie","ai-first","ai-second","lupi"] as const)
+    .map((imagePlannedProvider,i)=>({page:i+1,imageStatus:"pending",imagePlannedProvider})) as import("@/types").StoryPage[];
+  it.each([1,2,3,4])("caps distinct lanes at %i",limit=>{
+    vi.stubEnv("NEXT_PUBLIC_STORY_IMAGE_CONCURRENCY",String(limit));
+    expect(nextIllustrations(pages,new Set(),1,false,new Set())).toHaveLength(limit);
+  });
+  it("keeps a deferred channel out of the first wave", async()=>{
+    vi.stubEnv("NEXT_PUBLIC_STORY_IMAGE_CONCURRENCY","4");
+    const {chooseIdleProvider}=await import("@/lib/illustration-dispatch");
+    const work=pages.map(p=>({...p,imageDeferredProvider:"ai-first" as const}));
+    expect(getLiveIllustrationConcurrency(work)).toBe(3);
+    const routes=new Set(work.map(p=>p.imagePlannedProvider));
+    expect(chooseIdleProvider(routes,work,"ai-first")).not.toBe("ai-first");
+  });
 });

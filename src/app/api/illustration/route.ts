@@ -1,4 +1,4 @@
-import { chooseIdleProvider } from "@/lib/illustration-dispatch";
+import { chooseIdleProvider, illustrationLimit } from "@/lib/illustration-dispatch";
 import { after, NextRequest, NextResponse } from "next/server";
 import crypto from "node:crypto";
 import { z } from "zod";
@@ -174,7 +174,7 @@ async function markPagePending(
         : getProviderForPage(pageNumber, pageCount);
       // Recompute inside the story CAS so simultaneous tabs see reserved lanes.
       if (!regenerate && !latestStory.candidateFor &&
-          process.env.NEXT_PUBLIC_STORY_IMAGE_CONCURRENCY === "4") {
+          illustrationLimit() >= 3) {
         const providerForPage = reference ? getImageToImageProviderForPage : getProviderForPage;
         const routes = new Set(latestStory.pages.map(p => providerForPage(p.page, pageCount)));
         plannedProvider = chooseIdleProvider(routes, latestStory.pages, plannedProvider);

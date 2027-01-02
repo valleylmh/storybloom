@@ -74,17 +74,28 @@ const schema = z.object({
   }).strict().optional(),
 }).strict().superRefine((config,ctx) => {
   const builtin = ["magpie","mengmaai","lupi","agnes","orbitix","openai","dashscope","cpa"];
-  for (const value of [config.routing?.images, config.routing?.references]) {
-    if (value?.split(",").some(item => !builtin.includes(item.split(":")[0]))) {
-      ctx.addIssue({code:"custom",message:"Unknown built-in route"});
+  const entries = config.imageProviders ?? [];
+  const routes = config.routing;
+  const named = new Map(entries.map(entry => [`ai-${entry.id}`, entry]));
+  for (const mode of ["images", "references"] as const) {
+    for (const item of routes?.[mode]?.split(",") ?? []) {
+      const id = item.split(":")[0];
+      if (builtin.includes(id)) continue;
+      const entry = named.get(id);
+      if (!entry || (mode === "references" && !entry.supportsReference)) {
+        ctx.addIssue({code:"custom",message:"Unknown or unsupported image route"});
+      }
     }
   }
-  const entries = config.imageProviders ?? [];
+  // In mixed mode never infer a reference destination from the text-only order.
+  if (entries.length && (routes?.images || routes?.references) &&
+      !(routes.images && routes.references)) {
+    ctx.addIssue({code:"custom",message:"Mixed routing requires both orders"});
+  }
   if (entries.some(e => e.type === "mcp" && (e.maxAttempts !== undefined || e.retryDelayMs !== undefined))) {
     ctx.addIssue({code:"custom", message:"MCP uses job polling, not HTTP retries"});
   }
   if (new Set(entries.map(e => e.id)).size !== entries.length ||
-      (entries.length && (config.routing?.images || config.routing?.references)) ||
       (config.speech && config.routing?.speechProvider)) {
     ctx.addIssue({code:"custom", message:"Duplicate or conflicting routes"});
   }
@@ -157,11 +168,13 @@ export function registeredImage(id: string) {
   return images()?.find(entry => "ai-" + entry.id === id);
 }
 export function imageOrder(reference:boolean) {
+  const routes = aiConfig().routing;
+  const order = reference ? routes?.references : routes?.images;
+  if (order !== undefined) return order;
   const list = images();
   if (list) return list.filter(e => !reference || e.supportsReference)
     .map(e => "ai-" + e.id + (e.weight ? ":" + e.weight : "")).join(",");
-  const routes = aiConfig().routing;
-  return reference ? routes?.references : routes?.images;
+  return undefined;
 }
 export function imageOptions() {
   return aiConfig().imageSettings ?? {};

@@ -32,12 +32,12 @@
 - 通道 ID 使用唯一小写字母开头的短标识，后续可含数字、连字符、下划线。页面记录使用 ai- 前缀。不要用邮箱或密钥作 ID。密钥名可用 `*_API_KEY`、`*_GATEWAY_KEY`，也可用 `IMAGE_PRIMARY_KEY` 等按功能命名的变量。
 - 只选择明确支持参考图的通道接收参考图片。未指定权重时按顺序回退，显式权重按页分配。权重 1–32，并发上限 1–16，默认每实例每通道 1 个，跨实例仍受平台和服务商限制。四个不同通道配合 NEXT_PUBLIC_STORY_IMAGE_CONCURRENCY=4 可启用动态调度。
 - MCP 需支持 HTTP JSON-RPC tools/call、generate_image 和异步 generation_result。生成结果不确定时停止自动重发。内置服务保留原有的冷却、重试、模型选择和专用协议。
-- 旧部署可只将非敏感设置集中到 routing 对象。images 和 references 分别对应两种旧顺序，imageModels 按内置路由名覆盖模型，manuscriptModel、libraryProvider、libraryModel 和 speechProvider 分别对应原稿、绘本搜索与朗读。内置服务仍从各自的旧环境变量读取密钥。不要同时设置同一功能的内置路由和自定义列表。
+- 旧部署可只将非敏感设置集中到 routing 对象。images 和 references 分别对应两种旧顺序，imageModels 按内置路由名覆盖模型，manuscriptModel、libraryProvider、libraryModel 和 speechProvider 分别对应原稿、绘本搜索与朗读。内置服务仍从各自的旧环境变量读取密钥。内置与自定义通道可以混用，规则见下文。
 - 迁移时先保留旧设置，核对模型选择和样例请求，验证后再删除重复的普通变量。若需回滚，恢复旧变量并撤下 JSON。错误配置会报错，避免悄悄转发给其他服务。
 
 ## 集中管理内置生图服务
 
-把下列字段合并到原有的 `AI_PROVIDERS_CONFIG`，保留已有文字、朗读和搜索设置。示例使用占位域名，密钥仍通过服务端 Secret 单独提供。内置路由与自定义 `imageProviders` 列表二选一。
+把下列字段合并到原有的 `AI_PROVIDERS_CONFIG`，保留已有文字、朗读和搜索设置。示例使用占位域名，密钥仍通过服务端 Secret 单独提供。
 
 ```json
 {
@@ -61,6 +61,27 @@
 - `magpie` 支持完整网关地址、模型、尺寸、超时、`resolution` 和 `quality`。文稿和绘本搜索沿用该网关。`mengmaai` 和 `lupi` 共用网关，分别可设置模型和超时。MCP 任务继续轮询，避免重复提交。
 - 超时为 1000–300000 毫秒。`maxAttempts` 含首次请求，范围 1–10。自定义 OpenAI 兼容通道也可指定 `maxAttempts`、`retryDelayMs`，默认只尝试一次。工作台每个通道只发起一次请求。结果不确定时仍遵守防重复扣费规则。
 - 服务端并发与前端 `NEXT_PUBLIC_STORY_IMAGE_CONCURRENCY` 分开配置。Next.js 按整个环境变量覆盖 JSON，开发环境使用不同网关时需提供完整配置。先部署兼容代码，再迁移变量。回退旧版本前先还原旧变量和旧 JSON。
+
+## 同一网关使用多个模型
+
+自定义通道用 `ai-<id>` 接入路由。每个 ID 独立记录耗时、并发和熔断状态。下例两个模型共用网关和密钥，与两个已配置的内置服务组成四条参考图通道。只在受信任的网关引用对应的密钥名称。
+
+```json
+{
+  "imageProviders": [
+    {"id":"north","type":"mcp","baseUrl":"https://gateway.example.org/mcp","apiKeyEnv":"ART_GATEWAY_KEY","model":"model-a","supportsReference":true},
+    {"id":"south","type":"mcp","baseUrl":"https://gateway.example.org/mcp","apiKeyEnv":"ART_GATEWAY_KEY","model":"model-b","supportsReference":true}
+  ],
+  "routing": {
+    "images":"openai,ai-north,agnes",
+    "references":"openai:1,ai-north:1,ai-south:1,agnes:1"
+  }
+}
+```
+
+- 显式混用时同时填写 `images` 和 `references`。只从对应列表选择和回退。自定义通道接收参考图前必须声明 `supportsReference: true`。未配置两个顺序时仍按自定义列表及其权重生成路由。
+- 未带权重的列表按顺序回退。等权并行时各项填写 `:1`。替换模型时可以换用新 ID，让新模型独立积累速度记录。
+- GitHub Actions 仓库变量 `NEXT_PUBLIC_STORY_IMAGE_CONCURRENCY` 可设置 1–4，默认 4。调整上限后重新部署以同步浏览器与 Worker。仅更改服务商时更新运行时 JSON 即可。动态调度要求至少三条可用且不同的通道，四条通道中有一条持续过慢时可暂降到三路。旧版 CPA 仍串行提交。
 
 ## 部署与公开素材
 
